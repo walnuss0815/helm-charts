@@ -18,13 +18,6 @@ master realm does not exist yet) are referenced from the Secret
 {{- end }}
 Replace the temporary accounts with permanent ones and remove them afterwards.
 {{- end }}
-{{- if include "keycloak.bootstrapAdminGenerate" . }}
-
-WARNING: bootstrap admin credentials are generated. This only works with the Helm
-CLI. Argo CD and `helm template` cannot look up the existing Secret and generate
-new credentials on every render, which no longer match the account Keycloak
-created on its first start. Use secretKeyRef with a GitOps-managed Secret instead.
-{{- end }}
 {{- if eq .Values.build.mode "prebuilt" }}
 
 build.mode is "prebuilt": the build options of the image must match the chart's

@@ -258,34 +258,11 @@ first start**. Later changes to these values have no effect. The accounts are
 marked as temporary: create permanent admin accounts and delete the temporary
 ones afterwards.
 
-The chart stores the usernames and inline or generated values in the Secret
+The chart stores the usernames and inline values in the Secret
 `<fullname>-bootstrap-admin` with the keys `username`, `password`, `client-id`
-and `client-secret`. Values from `secretKeyRef` stay in their Secret.
-
-### Generated credentials
-
-`bootstrapAdmin.user.password.generate` and
-`bootstrapAdmin.client.clientSecret.generate` create random values on the first
-install and keep them on upgrades by reading the existing Secret (`lookup`).
-The Secret is annotated with `helm.sh/resource-policy: keep`, so that a
-`helm uninstall` followed by an install against a kept database does not
-replace the credentials. Note the consequences:
-
-- The Secret outlives the release. If you also remove the database (the
-  bundled CNPG cluster is kept on uninstall while `postgres.keep` is `true`;
-  deleting it also deletes its volumes), the kept credentials belong to an
-  account that no longer exists. Delete the Secret manually before
-  reinstalling, so that new credentials are generated.
-- Reinstalling under the same release name and namespace adopts the Secret.
-  Under another name that resolves to the same Secret name (e.g. with
-  `fullnameOverride`), the install fails because the Secret already exists.
-
-> **Only use `generate` with the Helm CLI or in CI.** Argo CD and
-> `helm template` cannot read the existing Secret: every render produces new
-> values, the application stays out of sync and the Secret no longer matches
-> the account Keycloak created on its first start. With Argo CD, reference a
-> Secret created by a generator instead, e.g. the External Secrets
-> [`Password` generator](https://external-secrets.io/latest/api/generator/password/).
+and `client-secret`. Values from `secretKeyRef` stay in their Secret. With
+GitOps, reference a Secret created by a generator, e.g. the External Secrets
+[`Password` generator](https://external-secrets.io/latest/api/generator/password/).
 
 ## Managing Keycloak with the edp-keycloak-operator
 
@@ -494,5 +471,25 @@ the bundled database and the other Keycloak pods. Add identity providers, LDAP,
 SMTP or an external database with `networkPolicy.egress.extraEgress`.
 
 {{ template "chart.valuesSection" . }}
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `extraEnv` | `env` |
+| `extraEnvFrom` | `env` (map values are `valueFrom` objects) |
+| `extraVolumes` | `volumes` |
+| `extraVolumeMounts` | `volumeMounts` |
+| `bootstrapAdmin.user.password.generate` | `bootstrapAdmin.user.password.value` or `bootstrapAdmin.user.password.secretKeyRef` |
+| `bootstrapAdmin.client.clientSecret.generate` | `bootstrapAdmin.client.clientSecret.value` or `bootstrapAdmin.client.clientSecret.secretKeyRef` |
+| `postgres.enablePDB` | removed, derived from `postgres.instances` |
+
+Rendering fails if an old key is set. Behaviour changes:
+
+- `generate` was removed because it needed `lookup` and random values, which change on every render without cluster access. Before upgrading, set `value` or `secretKeyRef`. Keycloak created the admin account on its first start and ignores these values afterwards, so the existing account is not changed. To keep the generated value in the chart-managed Secret `<fullname>-bootstrap-admin`, read it first (`kubectl get secret <fullname>-bootstrap-admin -o jsonpath='{.data.password}' | base64 -d`, or `client-secret`) and set it as `value`, or copy it into your own Secret for `secretKeyRef`. The Secret no longer carries `helm.sh/resource-policy: keep`.
+- The CloudNativePG `Cluster` creates its PodDisruptionBudgets only if `postgres.instances` is greater than 1. Previously `postgres.enablePDB` defaulted to `true`, which blocked node drains with a single instance.
+- `postgres.nodeSelector` and `postgres.tolerations` are new. They are merged into the `Cluster`'s `spec.affinity`; rendering fails if `postgres.affinity.nodeSelector` or `postgres.affinity.tolerations` is set as well.
+- `env` entries replace chart variables of the same name instead of adding a duplicate. `env` is also set in the build init container. `envFrom` is a new Kubernetes `envFrom` list for the Keycloak container.
+- The pods carry a `checksum/secret` annotation and restart when a chart-managed Secret changes.
 
 {{ template "helm-docs.versionFooter" . }}

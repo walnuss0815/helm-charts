@@ -1,9 +1,9 @@
 {{- with .Values.persistence.workspaces }}
 {{- if and .enabled (not .existingClaim) }}
-apiVersion: v1
 kind: PersistentVolumeClaim
+apiVersion: v1
 metadata:
-  name: {{ printf "%s-workspaces" (include "openchamber.fullname" $) }}
+  name: {{ include "openchamber.fullname" $ }}-workspaces
   labels:
     {{- include "openchamber.labels" $ | nindent 4 }}
   {{- if or .keep .annotations }}
@@ -17,15 +17,17 @@ metadata:
   {{- end }}
 spec:
   accessModes:
-    {{- toYaml .accessModes | nindent 4 }}
+  {{- range .accessModes }}
+    - {{ . | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .size | quote }}
-  {{- if .storageClass }}
-  {{- if eq "-" .storageClass }}
+  {{- with .storageClass }}
+  {{- if eq "-" . }}
   storageClassName: ""
   {{- else }}
-  storageClassName: {{ .storageClass | quote }}
+  storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
 {{- end }}

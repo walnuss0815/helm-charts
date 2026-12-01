@@ -294,6 +294,32 @@ ssh:
       # @section -- Application
       key: ""
 
+# -- Pod-level security context. The image runs as user `openchamber`
+# (UID/GID 1000)
+# @section -- Security
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context. The root filesystem stays writable
+# because git, npm, bun and the agent's tools write to several locations in
+# the home directory and `/tmp`
+# @section -- Security
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+
 service:
   # -- Kubernetes Service type
   # @section -- Networking
@@ -358,32 +384,6 @@ httpRoute:
             type: PathPrefix
             value: /
 
-# -- Pod-level security context. The image runs as user `openchamber`
-# (UID/GID 1000)
-# @section -- Security
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-  fsGroupChangePolicy: OnRootMismatch
-  seccompProfile:
-    type: RuntimeDefault
-
-# -- Container-level security context. The root filesystem stays writable
-# because git, npm, bun and the agent's tools write to several locations in
-# the home directory and `/tmp`
-# @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop:
-      - ALL
-  readOnlyRootFilesystem: false
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-
 # -- CPU and memory requests and the memory limit of the container. Agents,
 # language servers and builds run inside this container, so raise the memory
 # limit for larger projects
@@ -428,8 +428,8 @@ readinessProbe:
   failureThreshold: 3
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`. An entry with the name of a variable the chart
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry with the name of a variable the chart
 # sets replaces it
 # @section -- Environment
 env: {}

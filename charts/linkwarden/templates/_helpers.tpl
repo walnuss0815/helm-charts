@@ -131,13 +131,6 @@ emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeL
 {{- end }}
 
 {{/*
-Returns "true" when a secret entry references an existing Secret.
-*/}}
-{{- define "linkwarden.secretRefSet" -}}
-{{- if and .secretKeyRef .secretKeyRef.name .secretKeyRef.key -}}true{{- end -}}
-{{- end }}
-
-{{/*
 Returns "true" when the chart renders the DATABASE_* variables, the database
 wait and the database checks: always with the bundled cluster, and with an
 external database unless `env.DATABASE_URL` is set.
@@ -187,7 +180,7 @@ Name of the chart-managed Secret with the database credentials (`username` and
 Returns "true" when a database password source is configured.
 */}}
 {{- define "linkwarden.databasePasswordProvided" -}}
-{{- if or .Values.postgres.password.value (include "linkwarden.secretRefSet" .Values.postgres.password) .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
+{{- if or .Values.postgres.password.value (.Values.postgres.password.secretKeyRef | default dict).name .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -196,7 +189,7 @@ Name of the Secret that bootstraps the CNPG cluster role (`username`/`password`)
 {{- define "linkwarden.bootstrapSecretName" -}}
 {{- if .Values.postgres.bootstrapSecretOverride -}}
 {{- .Values.postgres.bootstrapSecretOverride -}}
-{{- else if include "linkwarden.secretRefSet" .Values.postgres.password -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
 {{- tpl .Values.postgres.password.secretKeyRef.name . -}}
 {{- else -}}
 {{- include "linkwarden.databaseCredentialName" . -}}
@@ -213,7 +206,7 @@ valueFrom:
   secretKeyRef:
     name: {{ .Values.postgres.bootstrapSecretOverride }}
     key: password
-{{- else if include "linkwarden.secretRefSet" .Values.postgres.password -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
 valueFrom:
   secretKeyRef:
     name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}

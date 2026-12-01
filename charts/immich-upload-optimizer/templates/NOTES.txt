@@ -26,7 +26,7 @@ Notes:
   through this Service.
 - The optimization/transcoding rules live in the tasks ConfigMap
   (`config.tasks`). You can reference `${TOKEN}` placeholders in a task `command`
-  and resolve them via `extraEnv`/`extraEnvFrom` (e.g. Kubernetes Secrets).
+  and resolve them via `env`/`envFrom` (e.g. Kubernetes Secrets).
 - For hardware-accelerated video transcoding, request the accelerator device in
   `resources`, and add the matching `nodeSelector`/`tolerations` so the pod is
   scheduled onto an accelerator node.

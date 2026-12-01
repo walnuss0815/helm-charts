@@ -1,6 +1,6 @@
 # Base CI values for the Immich Upload Optimizer chart.
 #
-# Exercises the tasks ConfigMap, `extraEnv`/`extraEnvFrom` value sources (a plain
+# Exercises the tasks ConfigMap, `env`/`envFrom` value sources (a plain
 # value, an existing Secret via secretKeyRef, and a ConfigMap via configMapRef),
 # the hardware accelerator resource in the root `resources` block, and node
 # scheduling values.
@@ -13,10 +13,8 @@ config:
       command: cjxl --lossless_jpeg=1 {{.folder}}/{{.name}}.{{.extension}} {{.folder}}/{{.name}}-new.jxl && rm {{.folder}}/{{.name}}.{{.extension}}
       extensions: [jpeg, jpg, png]
 
-extraEnv:
+env:
   API_TOKEN: "test-api-token"
-
-extraEnvFrom:
   TRANSCODE_PASSWORD:
     secretKeyRef:
       name: transcode-secret
@@ -25,6 +23,10 @@ extraEnvFrom:
     configMapKeyRef:
       name: ffmpeg-extra-args-cm
       key: args
+
+envFrom:
+  - configMapRef:
+      name: ffmpeg-extra-args-cm
 
 resources:
   requests:

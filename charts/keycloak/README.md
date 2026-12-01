@@ -2,7 +2,7 @@
 
 ![Version: 0.2.0](https://img.shields.io/badge/Version-0.2.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 26.8.2](https://img.shields.io/badge/AppVersion-26.8.2-informational?style=flat-square)
 
-A Helm chart for Keycloak, the open source identity and access management solution, with an optional CloudNativePG database.
+Keycloak, the open source identity and access management solution, with a bundled CloudNativePG database
 
 **Homepage:** <https://www.keycloak.org>
 
@@ -261,34 +261,11 @@ first start**. Later changes to these values have no effect. The accounts are
 marked as temporary: create permanent admin accounts and delete the temporary
 ones afterwards.
 
-The chart stores the usernames and inline or generated values in the Secret
+The chart stores the usernames and inline values in the Secret
 `<fullname>-bootstrap-admin` with the keys `username`, `password`, `client-id`
-and `client-secret`. Values from `secretKeyRef` stay in their Secret.
-
-### Generated credentials
-
-`bootstrapAdmin.user.password.generate` and
-`bootstrapAdmin.client.clientSecret.generate` create random values on the first
-install and keep them on upgrades by reading the existing Secret (`lookup`).
-The Secret is annotated with `helm.sh/resource-policy: keep`, so that a
-`helm uninstall` followed by an install against a kept database does not
-replace the credentials. Note the consequences:
-
-- The Secret outlives the release. If you also remove the database (the
-  bundled CNPG cluster is kept on uninstall while `postgres.keep` is `true`;
-  deleting it also deletes its volumes), the kept credentials belong to an
-  account that no longer exists. Delete the Secret manually before
-  reinstalling, so that new credentials are generated.
-- Reinstalling under the same release name and namespace adopts the Secret.
-  Under another name that resolves to the same Secret name (e.g. with
-  `fullnameOverride`), the install fails because the Secret already exists.
-
-> **Only use `generate` with the Helm CLI or in CI.** Argo CD and
-> `helm template` cannot read the existing Secret: every render produces new
-> values, the application stays out of sync and the Secret no longer matches
-> the account Keycloak created on its first start. With Argo CD, reference a
-> Secret created by a generator instead, e.g. the External Secrets
-> [`Password` generator](https://external-secrets.io/latest/api/generator/password/).
+and `client-secret`. Values from `secretKeyRef` stay in their Secret. With
+GitOps, reference a Secret created by a generator, e.g. the External Secrets
+[`Password` generator](https://external-secrets.io/latest/api/generator/password/).
 
 ## Managing Keycloak with the edp-keycloak-operator
 
@@ -498,244 +475,248 @@ SMTP or an external database with `networkPolicy.egress.extraEgress`.
 
 ## Values
 
-### Pod
+### General
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| affinity | object | `{}` | Affinity rules for pod scheduling |
-| extraEnv | object | `{}` | Additional environment variables as a map of variable name to value. Values are rendered with `tpl`. Also set in the build init container |
-| extraEnvFrom | object | `{}` | Additional environment variables as a map of variable name to a Kubernetes `valueFrom` object, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`. Use `KCRAW_*` names for secrets that may contain `$` |
-| extraVolumeMounts | list | `[]` | Additional volume mounts of the Keycloak container |
-| extraVolumes | list | `[]` | Additional volumes |
-| initContainers | list | `[]` | Additional init containers, run before the theme and build init containers. With `build.mode: initContainer`, mount the volume `keycloak-home` to add providers (`providers/`) before the build. For themes, prefer `themes.custom` |
-| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/live","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Liveness probe configuration. Empty disables the probe |
-| nodeSelector | object | `{}` | Node selector for pod scheduling |
-| podAnnotations | object | `{}` | Annotations to add to the pods |
-| podLabels | object | `{}` | Labels to add to the pods |
-| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context |
-| priorityClassName | string | `""` | Priority class name of the pods |
-| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/ready","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Readiness probe configuration. Empty disables the probe |
-| replicaCount | int | `1` | Number of Keycloak replicas. Replicas form a cluster through the database (`jdbc-ping`). Ignored when `autoscaling.enabled` is `true` |
-| resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | Resource requests and limits. Always set a memory limit: the JVM sizes its heap relative to it. Use at least `2Gi` for production |
-| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context of the Keycloak and build containers. `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto` |
-| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health/started","port":"management"},"periodSeconds":5,"timeoutSeconds":2}` | Startup probe configuration. Empty disables the probe. Paths of probes on the `management` port are prefixed with `keycloak.httpRelativePath` and the scheme follows `tls.enabled` |
+| nameOverride | string | `""` | Override the chart name |
+| fullnameOverride | string | `""` | Override the full resource name |
+| image.repository | string | `"quay.io/keycloak/keycloak"` | Container image repository |
+| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set. The chart requires Keycloak 26.6 or newer (`KCRAW_` environment variables); this is only checked for plain `X.Y.Z` tags of the official image |
+| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
+| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
+| serviceAccount.automount | bool | `false` | Automatically mount the service account's API credentials. Keycloak does not need the Kubernetes API |
+| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
+| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
+| replicaCount | int | `1` | Number of pod replicas. Replicas form a cluster through the database (`jdbc-ping`). Ignored when `autoscaling.enabled` is `true` |
 | strategy | object | `{"type":"Recreate"}` | Deployment update strategy. `Recreate` stops all pods before starting the new version, which minor and major Keycloak upgrades require. `RollingUpdate` is only safe for configuration changes and patch upgrades with 2+ replicas |
+| podAnnotations | object | `{}` | Annotations to add to the pod |
+| podLabels | object | `{}` | Labels to add to the pod |
 | terminationGracePeriodSeconds | int | `30` | Grace period for the pod shutdown. Must be longer than Keycloak's `shutdown-delay` plus `shutdown-timeout` (default `1s` + `10s`) |
-| tmpSizeLimit | string | `"256Mi"` | Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit |
-| tolerations | list | `[]` | Tolerations for pod scheduling |
-| topologySpreadConstraints | list | `[]` | Topology spread constraints, e.g. to spread replicas across nodes |
+| initContainers | list | `[]` | Additional init containers, run before the theme and build init containers. With `build.mode: initContainer`, mount the volume `keycloak-home` to add providers (`providers/`) before the build. For themes, prefer `themes.custom` |
 
-### Availability
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| autoscaling.behavior | object | `{}` | Scaling behavior of the HorizontalPodAutoscaler |
-| autoscaling.enabled | bool | `false` | Create a HorizontalPodAutoscaler. Requires at least one of the two utilization targets |
-| autoscaling.maxReplicas | int | `4` | Maximum number of replicas |
-| autoscaling.minReplicas | int | `2` | Minimum number of replicas |
-| autoscaling.targetCPUUtilizationPercentage | int | `80` | Target average CPU utilization in percent. Empty disables the CPU metric |
-| autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target average memory utilization in percent. Empty disables the memory metric |
-| podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget. Useful with 2+ replicas |
-| podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of unavailable pods, used if `minAvailable` is not set. `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually |
-| podDisruptionBudget.minAvailable | string | `""` | Minimum number of available pods, e.g. `1`. Takes precedence over `maxUnavailable` if set. Empty is unset; `0` is a valid value |
-
-### Bootstrap admin
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| bootstrapAdmin.client.clientId | string | `"temp-admin"` | Client ID of the temporary admin service account |
-| bootstrapAdmin.client.clientSecret.generate | bool | `false` | Generate a random client secret on the first install and keep it on upgrades (via `lookup`). Only for the Helm CLI or CI: Argo CD and `helm template` generate a new value on every render |
-| bootstrapAdmin.client.clientSecret.secretKeyRef.key | string | `""` | Key within the Secret |
-| bootstrapAdmin.client.clientSecret.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| bootstrapAdmin.client.clientSecret.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| bootstrapAdmin.client.enabled | bool | `false` | Create a temporary admin service account client (`KC_BOOTSTRAP_ADMIN_CLIENT_ID` and `_SECRET`) for the client credentials grant |
-| bootstrapAdmin.user.enabled | bool | `true` | Create a temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME` and `_PASSWORD`) |
-| bootstrapAdmin.user.password.generate | bool | `false` | Generate a random password on the first install and keep it on upgrades (via `lookup`). Only for the Helm CLI or CI: Argo CD and `helm template` generate a new value on every render |
-| bootstrapAdmin.user.password.secretKeyRef.key | string | `""` | Key within the Secret |
-| bootstrapAdmin.user.password.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| bootstrapAdmin.user.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| bootstrapAdmin.user.username | string | `"admin"` | Username of the temporary admin user |
-
-### Build
+### Application
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | build.mode | string | `"initContainer"` | How the optimized Keycloak build is created. `initContainer`: an init container copies the Keycloak distribution of `image` into an `emptyDir`, runs `kc.sh build` with the chart's build options and Keycloak starts with `--optimized` from there. Works with the stock image and a read-only root filesystem. `prebuilt`: `image` already contains an optimized build whose build options match the chart's values, Keycloak starts with `--optimized`. `auto`: Keycloak starts without `--optimized` and rebuilds itself on start when build options differ, which needs a writable root filesystem |
-| build.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"512Mi"}}` | Resource requests and limits of the build init container. The build runs a JVM, which sizes its heap relative to the memory limit |
+| build.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the build init container. The build runs a JVM, which sizes its heap relative to the memory limit |
 | build.sizeLimit | string | `"1Gi"` | Size limit of the `emptyDir` holding the Keycloak distribution (about 200Mi) and the Keycloak data directory. Only used with `mode: initContainer` |
-
-### Other
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
-
-### Global
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| fullnameOverride | string | `""` | Override the full resource name |
-| nameOverride | string | `""` | Override the chart name |
-
-### Gateway API
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
-| httpRoute.enabled | bool | `false` | Create a Gateway API HTTPRoute. With `tls.enabled`, a `BackendTLSPolicy` is needed for HTTPS to the backend |
-| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames matched by the HTTPRoute |
-| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
-| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules. Each rule supports `matches`, `filters` and `timeouts`; the backend is always the Keycloak Service |
-
-### Image
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| image.repository | string | `"quay.io/keycloak/keycloak"` | Keycloak image repository |
-| image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set. The chart requires Keycloak 26.6 or newer (`KCRAW_` environment variables); this is only checked for plain `X.Y.Z` tags of the official image |
-| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
-
-### Ingress
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| ingress.annotations | object | `{}` | Annotations to add to the Ingress. With `tls.enabled`, configure the controller to use HTTPS to the backend (e.g. `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`) |
-| ingress.className | string | `""` | Ingress class name |
-| ingress.enabled | bool | `false` | Create an Ingress |
-| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and paths |
-| ingress.tls | list | `[]` | Ingress TLS configuration |
-
-### Keycloak
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| keycloak.config | object | `{"spi-sticky-session-encoder--infinispan--should-attach-route":"false"}` | Additional Keycloak options as a map of option name to value, rendered as `KC_*` environment variables in a ConfigMap, e.g. `http-max-queued-requests: 1000`. See [all configuration](https://www.keycloak.org/server/all-config). Do not put secrets here; use `extraEnvFrom`. The default disables the deprecated sticky session route |
-| keycloak.features | list | `[]` | Features to enable (`KC_FEATURES`, a build option), e.g. `token-exchange` |
-| keycloak.featuresDisabled | list | `[]` | Features to disable (`KC_FEATURES_DISABLED`, a build option) |
 | keycloak.hostname | string | `""` | Public address of Keycloak (`KC_HOSTNAME`), preferably a full URL such as `https://sso.example.com`. Required unless `hostnameStrict` is `false` |
 | keycloak.hostnameAdmin | string | `""` | Address of the Admin Console (`KC_HOSTNAME_ADMIN`), e.g. an internal-only URL. Empty serves it on `hostname` |
 | keycloak.hostnameBackchannelDynamic | bool | `false` | Resolve backchannel URLs (token, userinfo, ...) from the request (`KC_HOSTNAME_BACKCHANNEL_DYNAMIC`). Enable when clients, e.g. the edp-keycloak-operator, reach Keycloak via the internal Service URL. Requires `hostname` to be a full URL |
 | keycloak.hostnameStrict | bool | `true` | Only accept the configured `hostname` (`KC_HOSTNAME_STRICT`). Set to `false` only if the proxy overwrites the `Host` header |
 | keycloak.httpRelativePath | string | `""` | Path Keycloak serves its resources under (`KC_HTTP_RELATIVE_PATH`, a build option), e.g. `/auth`. Empty serves them under `/`. The management interface and the probes inherit it |
-| keycloak.javaOptsAppend | string | `""` | Additional JVM options (`JAVA_OPTS_APPEND`), e.g. `-Djava.net.preferIPv4Stack=true` |
-| keycloak.javaOptsHeap | string | `""` | JVM heap options (`JAVA_OPTS_KC_HEAP`). Empty uses the image default, which sizes the heap relative to the container memory limit (`-XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=50`) |
-| keycloak.logConsoleOutput | string | `"default"` | Console log format (`KC_LOG_CONSOLE_OUTPUT`): `default` or `json` |
-| keycloak.logLevel | string | `"info"` | Log level (`KC_LOG_LEVEL`), e.g. `info` or `info,org.keycloak:debug` |
-| keycloak.metricsEnabled | bool | `false` | Expose Prometheus metrics on the management port under `/metrics` (`KC_METRICS_ENABLED`, a build option). Also enables the database health check |
 | keycloak.proxyHeaders | string | `"xforwarded"` | Reverse proxy headers Keycloak trusts (`KC_PROXY_HEADERS`): `xforwarded`, `forwarded` or empty. The proxy must overwrite these headers. Must be empty with TLS passthrough |
 | keycloak.proxyTrustedAddresses | list | `[]` | IP addresses or CIDRs of the proxies whose headers are trusted (`KC_PROXY_TRUSTED_ADDRESSES`). Empty trusts all addresses |
-
-### Network policy
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| networkPolicy.egress.enabled | bool | `false` | Restrict egress traffic. Allows DNS, the bundled database, the Keycloak cluster traffic and `extraEgress` |
-| networkPolicy.egress.extraEgress | list | `[]` | Additional egress rules, e.g. for an external database, identity providers, LDAP or SMTP |
-| networkPolicy.enabled | bool | `false` | Create a NetworkPolicy for the Keycloak pods. It always allows the cluster traffic (ports 7800 and 57800) between Keycloak pods |
-| networkPolicy.ingressFrom | list | `[]` | Peers allowed to reach the HTTP(S) port, in the NetworkPolicy `from` format, e.g. the namespace of the Ingress controller. Empty allows all sources |
-| networkPolicy.managementFrom | list | `[]` | Peers allowed to reach the management port (health, metrics), e.g. Prometheus. Empty allows no source besides the Keycloak pods |
-
-### PostgreSQL
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`nodeSelector`, `tolerations`, `enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
-| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
-| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
-| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
-| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
-| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
-| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
-| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
-| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
-| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
-| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store |
-| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
-| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
-| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
-| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Keycloak database password. Takes precedence over `password` |
-| postgres.database | string | `"keycloak"` | Name of the Keycloak database |
-| postgres.enablePDB | bool | `true` | Create the PodDisruptionBudgets of the CNPG cluster (`enablePDB`). With a single instance, they block node drains until the instance is moved manually |
-| postgres.enabled | bool | `true` | Deploy a CloudNativePG `Cluster`. Set to `false` to use an external database |
-| postgres.host | string | `""` | Host of an external database. Required when `enabled` is `false` |
-| postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository of the CNPG cluster instances |
-| postgres.image.tag | string | `"18.6-standard-trixie"` | PostgreSQL image tag. Keycloak supports PostgreSQL 14 to 18. Changing the major version triggers a CNPG major upgrade |
-| postgres.initdb | object | `{}` | Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart |
-| postgres.instances | int | `1` | Number of PostgreSQL instances in the CNPG cluster. Use 2+ for high availability |
-| postgres.keep | bool | `true` | Keep the CNPG Cluster and the database PVCs it owns when the release is uninstalled or the Argo CD Application is deleted (`helm.sh/resource-policy: keep`). The cluster keeps running until it is deleted manually, see Database in the README |
-| postgres.parameters | object | `{}` | PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"` |
-| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | PostgreSQL password of `username`. If no source is set and `enabled` is `true`, CloudNativePG generates a random password in the `<fullname>-postgresql-app` Secret. Required when `enabled` is `false` |
-| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret |
-| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `username`) and `password`, so `key` must be `password` |
-| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| postgres.podMonitor.enabled | bool | `false` | Create a Prometheus Operator PodMonitor for the PostgreSQL instances (replaces the deprecated CNPG `enablePodMonitor`) |
-| postgres.podMonitor.labels | object | `{}` | Extra labels to add to the PodMonitor |
-| postgres.podSecurityContext | object | `{}` | Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`) |
-| postgres.poolMaxSize | int | `50` | Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`). Keep `replicas * poolMaxSize` below the `max_connections` of the database |
-| postgres.port | int | `5432` | Port of an external database. Only used when `enabled` is `false` |
-| postgres.recovery.enabled | bool | `false` | Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created |
-| postgres.recovery.objectStoreName | string | `""` | Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store |
-| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
-| postgres.recovery.serverName | string | `""` | Folder name of the source cluster inside the object store. Defaults to the Cluster name |
-| postgres.recovery.volumeSnapshots | object | `{}` | Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format |
-| postgres.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Resource requests and limits of the PostgreSQL instances |
-| postgres.securityContext | object | `{}` | Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults |
-| postgres.storage.size | string | `"10Gi"` | Size of the PostgreSQL PVC |
-| postgres.storage.storageClass | string | `""` | Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass |
-| postgres.tls.caSecretKeyRef.key | string | `""` | Key within the Secret. Defaults to `ca.crt` |
-| postgres.tls.caSecretKeyRef.name | string | `""` | Name of the Secret with the CA certificate (PEM) of the database server. Defaults to the CNPG CA Secret `<fullname>-postgresql-ca` with the bundled cluster. Required for `verify-server` with an external database |
-| postgres.tls.mode | string | `""` | TLS mode of the database connection (`KC_DB_TLS_MODE`): `disabled` (driver default, encrypts if the server offers TLS without verifying it) or `verify-server` (requires TLS and verifies the server certificate). Empty uses `verify-server` with the bundled cluster and `disabled` with an external database |
-| postgres.urlProperties | string | `""` | Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the leading `?`, e.g. `?ApplicationName=keycloak` |
-| postgres.username | string | `"keycloak"` | Name of the database role Keycloak uses (`KC_DB_USERNAME`). Owns the database in the CNPG cluster |
-
-### Service
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| service.annotations | object | `{}` | Annotations to add to the Service |
-| service.httpsPort | int | `8443` | HTTPS port of the Service. Only exposed with `tls.enabled` |
-| service.managementPort | int | `9000` | Management port (health and metrics). It is served by the separate `<fullname>-management` Service, which is always of type `ClusterIP`. Never route it through an Ingress or a Gateway |
-| service.port | int | `8080` | HTTP port of the Service. Only exposed when HTTP is enabled |
-| service.type | string | `"ClusterIP"` | Service type |
-
-### Service account
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
-| serviceAccount.automount | bool | `false` | Automatically mount the service account token. Keycloak does not need the Kubernetes API |
-| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
-| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
-
-### Monitoring
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| serviceMonitor.annotations | object | `{}` | Annotations to add to the ServiceMonitor |
-| serviceMonitor.enabled | bool | `false` | Create a Prometheus Operator ServiceMonitor for the management port. Requires `keycloak.metricsEnabled` |
-| serviceMonitor.honorLabels | bool | `false` | Keep the labels of the scraped metrics over the server-side labels |
-| serviceMonitor.interval | string | `"30s"` | Scrape interval |
-| serviceMonitor.labels | object | `{}` | Extra labels to add to the ServiceMonitor |
-| serviceMonitor.scrapeTimeout | string | `"10s"` | Scrape timeout |
+| keycloak.features | list | `[]` | Features to enable (`KC_FEATURES`, a build option), e.g. `token-exchange` |
+| keycloak.featuresDisabled | list | `[]` | Features to disable (`KC_FEATURES_DISABLED`, a build option) |
+| keycloak.metricsEnabled | bool | `false` | Expose Prometheus metrics on the management port under `/metrics` (`KC_METRICS_ENABLED`, a build option). Also enables the database health check |
+| keycloak.logLevel | string | `"info"` | Log level (`KC_LOG_LEVEL`), e.g. `info` or `info,org.keycloak:debug` |
+| keycloak.logConsoleOutput | string | `"default"` | Console log format (`KC_LOG_CONSOLE_OUTPUT`): `default` or `json` |
+| keycloak.javaOptsHeap | string | `""` | JVM heap options (`JAVA_OPTS_KC_HEAP`). Empty uses the image default, which sizes the heap relative to the container memory limit (`-XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=50`) |
+| keycloak.javaOptsAppend | string | `""` | Additional JVM options (`JAVA_OPTS_APPEND`), e.g. `-Djava.net.preferIPv4Stack=true` |
+| keycloak.config | object | `{"spi-sticky-session-encoder--infinispan--should-attach-route":"false"}` | Additional Keycloak options as a map of option name to value, rendered as `KC_*` environment variables in a ConfigMap, e.g. `http-max-queued-requests: 1000`. See [all configuration](https://www.keycloak.org/server/all-config). Do not put secrets here; use `env` with a `valueFrom` object. The default disables the deprecated sticky session route |
 
 ### Themes
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| themes.cache | bool | `true` | Cache themes, templates and static resources. Set to `false` only while developing a theme |
 | themes.custom | list | `[]` | Custom themes. Each entry needs a `name` and one source: `image` (copied by an init container, or mounted as an ImageVolume with `imageVolume: true`) or `configMap` (directory themes only). `type` is `directory` (default, mounted at `themes/<name>`) or `jar` (a theme archive such as Keycloakify output, added as `providers/<name>.jar`; not with `build.mode: prebuilt`). `path` is the theme location in the image, default `/theme` or `/theme.jar`. `image.repository` and `image.tag` are rendered with `tpl` |
-| themes.initContainerResources | object | `{"limits":{"memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | Resource requests and limits of the init containers copying themes from images |
-| themes.sizeLimit | string | `"512Mi"` | Size limit of the `emptyDir` the theme init containers copy into. Empty for no limit |
 | themes.welcomeTheme | string | `""` | Theme of the welcome page (`spi-theme--welcome-theme`). Empty uses the default theme |
+| themes.cache | bool | `true` | Cache themes, templates and static resources. Set to `false` only while developing a theme |
+| themes.initContainerResources | object | `{"limits":{"memory":"64Mi"},"requests":{"cpu":"10m","memory":"16Mi"}}` | CPU and memory requests and the memory limit of the init containers copying themes from images |
+| themes.sizeLimit | string | `"512Mi"` | Size limit of the `emptyDir` the theme init containers copy into. Empty for no limit |
+
+### Bootstrap admin
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| bootstrapAdmin.user.enabled | bool | `true` | Create a temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME` and `_PASSWORD`) |
+| bootstrapAdmin.user.username | string | `"admin"` | Username of the temporary admin user |
+| bootstrapAdmin.user.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Required if `bootstrapAdmin.user.enabled` is `true` and no `secretKeyRef` is set |
+| bootstrapAdmin.user.password.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| bootstrapAdmin.user.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| bootstrapAdmin.client.enabled | bool | `false` | Create a temporary admin service account client (`KC_BOOTSTRAP_ADMIN_CLIENT_ID` and `_SECRET`) for the client credentials grant |
+| bootstrapAdmin.client.clientId | string | `"temp-admin"` | Client ID of the temporary admin service account |
+| bootstrapAdmin.client.clientSecret.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Required if `bootstrapAdmin.client.enabled` is `true` and no `secretKeyRef` is set |
+| bootstrapAdmin.client.clientSecret.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| bootstrapAdmin.client.clientSecret.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
 
 ### TLS
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | tls.enabled | bool | `false` | Serve HTTPS on port 8443 with the certificate from `secretName`. The management interface (health, metrics) then uses HTTPS as well |
-| tls.httpEnabled | bool | `false` | Keep the plain HTTP listener on port 8080 in addition to HTTPS |
 | tls.secretName | string | `""` | Name of an existing `kubernetes.io/tls` Secret with `tls.crt` and `tls.key`, e.g. issued by cert-manager. Keycloak reloads it periodically |
+| tls.httpEnabled | bool | `false` | Keep the plain HTTP listener on port 8080 in addition to HTTPS |
+
+### Security
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context |
+| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context of the Keycloak and build containers. `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto` |
+
+### Networking
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| service.type | string | `"ClusterIP"` | Kubernetes Service type |
+| service.annotations | object | `{}` | Annotations to add to the Service |
+| service.port | int | `8080` | Service port. HTTP port, only exposed when HTTP is enabled |
+| service.httpsPort | int | `8443` | HTTPS port of the Service. Only exposed with `tls.enabled` |
+| service.managementPort | int | `9000` | Management port (health and metrics). It is served by the separate `<fullname>-management` Service, which is always of type `ClusterIP`. Never route it through an Ingress or a Gateway |
+| ingress.enabled | bool | `false` | Specifies whether an Ingress should be created |
+| ingress.className | string | `""` | Ingress class name |
+| ingress.annotations | object | `{}` | Annotations to add to the Ingress. With `tls.enabled`, configure the controller to use HTTPS to the backend (e.g. `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`) |
+| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and their paths |
+| ingress.tls | list | `[]` | Ingress TLS configuration |
+| httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created. With `tls.enabled`, a `BackendTLSPolicy` is needed for HTTPS to the backend |
+| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
+| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
+| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
+| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters. Each rule supports `matches`, `filters` and `timeouts`; the backend is always the Keycloak Service |
+| networkPolicy.enabled | bool | `false` | Create a NetworkPolicy for the Keycloak pods. It always allows the cluster traffic (ports 7800 and 57800) between Keycloak pods |
+| networkPolicy.ingressFrom | list | `[]` | Peers allowed to reach the HTTP(S) port, in the NetworkPolicy `from` format, e.g. the namespace of the Ingress controller. Empty allows all sources |
+| networkPolicy.managementFrom | list | `[]` | Peers allowed to reach the management port (health, metrics), e.g. Prometheus. Empty allows no source besides the Keycloak pods |
+| networkPolicy.egress.enabled | bool | `false` | Restrict egress traffic. Allows DNS, the bundled database, the Keycloak cluster traffic and `extraEgress` |
+| networkPolicy.egress.extraEgress | list | `[]` | Additional egress rules, e.g. for an external database, identity providers, LDAP or SMTP |
+
+### Resources
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | CPU and memory requests and the memory limit of the container. Always set a memory limit: the JVM sizes its heap relative to it. Use at least `2Gi` for production |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health/started","port":"management"},"periodSeconds":5,"timeoutSeconds":2}` | Startup probe configuration. Empty (`{}`) disables the probe. Paths of probes on the `management` port are prefixed with `keycloak.httpRelativePath` and the scheme follows `tls.enabled` |
+| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/live","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Liveness probe configuration. Empty (`{}`) disables the probe |
+| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/ready","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+| autoscaling.enabled | bool | `false` | Specifies whether a Horizontal Pod Autoscaler should be created. Requires at least one of the two utilization targets |
+| autoscaling.minReplicas | int | `2` | Minimum number of replicas |
+| autoscaling.maxReplicas | int | `4` | Maximum number of replicas |
+| autoscaling.targetCPUUtilizationPercentage | int | `80` | Target average CPU utilization in percent. Empty disables the CPU metric |
+| autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target average memory utilization in percent. Empty disables the memory metric |
+| autoscaling.behavior | object | `{}` | Scaling behavior of the HorizontalPodAutoscaler |
+
+### Environment
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| env | object | `{}` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry named like one of the chart's own variables replaces it. Also set in the build init container. Use `KCRAW_*` names for secrets that may contain `$` |
+| envFrom | list | `[]` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax |
+
+### Storage
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| tmpSizeLimit | string | `"256Mi"` | Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit |
+| volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
+| volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
+
+### Database
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| postgres.enabled | bool | `true` | Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used |
+| postgres.keep | bool | `true` | Keep the CNPG Cluster and the database PVCs it owns when the release is uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running until it is deleted manually, see Database in the README |
+| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
+| postgres.host | string | `""` | Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false` |
+| postgres.port | int | `5432` | Port of the external database |
+| postgres.username | string | `"keycloak"` | Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster |
+| postgres.database | string | `"keycloak"` | Name of the database |
+| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | Database password. Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret) |
+| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `username`) and `password`, so `key` must be `password` |
+| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| postgres.tls.mode | string | `""` | TLS mode of the database connection (`KC_DB_TLS_MODE`): `disabled` (driver default, encrypts if the server offers TLS without verifying it) or `verify-server` (requires TLS and verifies the server certificate). Empty uses `verify-server` with the bundled cluster and `disabled` with an external database |
+| postgres.tls.caSecretKeyRef.name | string | `""` | Name of the Secret with the CA certificate (PEM) of the database server. Defaults to the CNPG CA Secret `<fullname>-postgresql-ca` with the bundled cluster. Required for `verify-server` with an external database |
+| postgres.tls.caSecretKeyRef.key | string | `""` | Key within the Secret. Defaults to `ca.crt` |
+| postgres.urlProperties | string | `""` | Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the leading `?`, e.g. `?ApplicationName=keycloak` |
+| postgres.poolMaxSize | int | `50` | Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`). Keep `replicas * poolMaxSize` below the `max_connections` of the database |
+| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Keycloak database password. Takes precedence over `password` |
+| postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository of the CNPG cluster instances |
+| postgres.image.tag | string | `"18.6-standard-trixie"` | PostgreSQL image tag. Keycloak supports PostgreSQL 14 to 18. Changing the major version triggers a CNPG major upgrade |
+| postgres.instances | int | `1` | Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability |
+| postgres.parameters | object | `{}` | PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"` |
+| postgres.initdb | object | `{}` | Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart |
+| postgres.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | CPU and memory requests and the memory limit of the PostgreSQL instances |
+| postgres.podSecurityContext | object | `{}` | Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`) |
+| postgres.securityContext | object | `{}` | Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults |
+| postgres.nodeSelector | object | `{}` | Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector` |
+| postgres.tolerations | list | `[]` | Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations` |
+| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
+| postgres.storage.storageClass | string | `""` | Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass |
+| postgres.storage.size | string | `"10Gi"` | Storage size of each instance of the bundled `Cluster` |
+| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
+| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
+| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
+| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
+| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
+| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
+| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
+| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
+| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
+| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
+| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store |
+| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
+| postgres.recovery.enabled | bool | `false` | Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created |
+| postgres.recovery.objectStoreName | string | `""` | Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store |
+| postgres.recovery.serverName | string | `""` | Folder name of the source cluster inside the object store. Defaults to the Cluster name |
+| postgres.recovery.volumeSnapshots | object | `{}` | Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format |
+| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
+| postgres.podMonitor.enabled | bool | `false` | Create a Prometheus Operator PodMonitor for the PostgreSQL instances (replaces the deprecated CNPG `enablePodMonitor`) |
+| postgres.podMonitor.labels | object | `{}` | Extra labels to add to the PodMonitor |
+
+### Monitoring
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| serviceMonitor.enabled | bool | `false` | Specifies whether a Prometheus Operator ServiceMonitor should be created for the management port. Requires `keycloak.metricsEnabled` |
+| serviceMonitor.interval | string | `"30s"` | Scrape interval |
+| serviceMonitor.scrapeTimeout | string | `"10s"` | Scrape timeout |
+| serviceMonitor.annotations | object | `{}` | Annotations to add to the ServiceMonitor |
+| serviceMonitor.labels | object | `{}` | Extra labels to add to the ServiceMonitor |
+| serviceMonitor.honorLabels | bool | `false` | Keep the labels of the scraped metrics over the server-side labels |
+
+### Scheduling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| nodeSelector | object | `{}` | Node labels for pod assignment |
+| tolerations | list | `[]` | Tolerations for pod assignment |
+| affinity | object | `{}` | Affinity rules for pod assignment |
+| topologySpreadConstraints | list | `[]` | Topology spread constraints, e.g. to spread replicas across nodes |
+| priorityClassName | string | `""` | Priority class name of the pods |
+| podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget. Useful with 2+ replicas |
+| podDisruptionBudget.minAvailable | string | `""` | Minimum number of available pods, e.g. `1`. Takes precedence over `maxUnavailable` if set. Empty is unset; `0` is a valid value |
+| podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of unavailable pods, used if `minAvailable` is not set. `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually |
+
+### Extras
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `extraEnv` | `env` |
+| `extraEnvFrom` | `env` (map values are `valueFrom` objects) |
+| `extraVolumes` | `volumes` |
+| `extraVolumeMounts` | `volumeMounts` |
+| `bootstrapAdmin.user.password.generate` | `bootstrapAdmin.user.password.value` or `bootstrapAdmin.user.password.secretKeyRef` |
+| `bootstrapAdmin.client.clientSecret.generate` | `bootstrapAdmin.client.clientSecret.value` or `bootstrapAdmin.client.clientSecret.secretKeyRef` |
+| `postgres.enablePDB` | removed, derived from `postgres.instances` |
+
+Rendering fails if an old key is set. Behaviour changes:
+
+- `generate` was removed because it needed `lookup` and random values, which change on every render without cluster access. Before upgrading, set `value` or `secretKeyRef`. Keycloak created the admin account on its first start and ignores these values afterwards, so the existing account is not changed. To keep the generated value in the chart-managed Secret `<fullname>-bootstrap-admin`, read it first (`kubectl get secret <fullname>-bootstrap-admin -o jsonpath='{.data.password}' | base64 -d`, or `client-secret`) and set it as `value`, or copy it into your own Secret for `secretKeyRef`. The Secret no longer carries `helm.sh/resource-policy: keep`.
+- The CloudNativePG `Cluster` creates its PodDisruptionBudgets only if `postgres.instances` is greater than 1. Previously `postgres.enablePDB` defaulted to `true`, which blocked node drains with a single instance.
+- `postgres.nodeSelector` and `postgres.tolerations` are new. They are merged into the `Cluster`'s `spec.affinity`; rendering fails if `postgres.affinity.nodeSelector` or `postgres.affinity.tolerations` is set as well.
+- `env` entries replace chart variables of the same name instead of adding a duplicate. `env` is also set in the build init container. `envFrom` is a new Kubernetes `envFrom` list for the Keycloak container.
+- The pods carry a `checksum/secret` annotation and restart when a chart-managed Secret changes.
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

@@ -1,0 +1,122 @@
+{{- if .Values.postgres.enabled }}
+{{- $pg := .Values.postgres -}}
+{{- $bk := $pg.backup -}}
+{{- $rec := $pg.recovery -}}
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ include "linkwarden.databaseClusterName" . }}
+  labels:
+    {{- include "linkwarden.labels" . | nindent 4 }}
+    app.kubernetes.io/component: postgresql
+  {{- if or $pg.keep $pg.annotations }}
+  annotations:
+    {{- if $pg.keep }}
+    helm.sh/resource-policy: keep
+    {{- end }}
+    {{- with $pg.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  description: Linkwarden PostgreSQL cluster
+  imageName: {{ include "linkwarden.databaseImage" . }}
+  instances: {{ $pg.instances }}
+  enablePDB: {{ gt (int $pg.instances) 1 }}
+  {{- with $pg.parameters }}
+  postgresql:
+    parameters:
+      {{- range $key, $value := . }}
+      {{ $key }}: {{ toString $value | quote }}
+      {{- end }}
+  {{- end }}
+  {{- with $pg.podSecurityContext }}
+  podSecurityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $pg.securityContext }}
+  securityContext:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $pg.resources }}
+  resources:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- /* CloudNativePG only knows these fields below spec.affinity */ -}}
+  {{- $affinity := deepCopy ($pg.affinity | default dict) }}
+  {{- with $pg.nodeSelector }}
+  {{- $_ := set $affinity "nodeSelector" . }}
+  {{- end }}
+  {{- with $pg.tolerations }}
+  {{- $_ := set $affinity "tolerations" . }}
+  {{- end }}
+  {{- with $affinity }}
+  affinity:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  storage:
+    {{- with $pg.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+    size: {{ $pg.storage.size | quote }}
+  {{- if include "linkwarden.walArchivingEnabled" . }}
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ include "linkwarden.backupObjectStoreName" . }}
+        {{- with $bk.objectStore.serverName }}
+        serverName: {{ . }}
+        {{- end }}
+  {{- end }}
+  {{- if and $bk.enabled (or $bk.target (eq $bk.method "volumeSnapshot")) }}
+  backup:
+    {{- with $bk.target }}
+    target: {{ . }}
+    {{- end }}
+    {{- if eq $bk.method "volumeSnapshot" }}
+    volumeSnapshot:
+      {{- toYaml $bk.volumeSnapshot | nindent 6 }}
+    {{- end }}
+  {{- end }}
+  bootstrap:
+    {{- if $rec.enabled }}
+    recovery:
+      {{- with $rec.volumeSnapshots }}
+      volumeSnapshots:
+        {{- toYaml . | nindent 8 }}
+      {{- else }}
+      source: backup-source
+      {{- end }}
+      database: {{ $pg.database }}
+      owner: {{ $pg.username }}
+      {{- if include "linkwarden.databasePasswordProvided" . }}
+      secret:
+        name: {{ include "linkwarden.bootstrapSecretName" . }}
+      {{- end }}
+      {{- with $rec.recoveryTarget }}
+      recoveryTarget:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- else }}
+    initdb:
+      database: {{ $pg.database }}
+      owner: {{ $pg.username }}
+      {{- if include "linkwarden.databasePasswordProvided" . }}
+      secret:
+        name: {{ include "linkwarden.bootstrapSecretName" . }}
+      {{- end }}
+      {{- with (omit ($pg.initdb | default dict) "database" "owner" "secret") }}
+      {{- toYaml . | nindent 6 }}
+      {{- end }}
+    {{- end }}
+  {{- if and $rec.enabled (not $rec.volumeSnapshots) }}
+  externalClusters:
+    - name: backup-source
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ $rec.objectStoreName | default (include "linkwarden.backupObjectStoreName" .) }}
+          serverName: {{ $rec.serverName | default (include "linkwarden.databaseClusterName" .) }}
+  {{- end }}
+{{- end }}

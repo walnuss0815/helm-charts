@@ -1,3 +1,11 @@
+{{- include "linkwarden.validateValues" . }}
+{{- $env := .Values.env | default dict }}
+{{- $userEnv := $env }}
+{{- $chartEnv := dict "NEXTAUTH_URL" .Values.nextauth.url "NEXT_PUBLIC_DISABLE_REGISTRATION" .Values.auth.disableRegistration "UID" (.Values.securityContext.runAsUser | default 1000) "GID" (.Values.securityContext.runAsGroup | default 1000) }}
+{{- if include "linkwarden.databaseManaged" . }}
+{{- $_ := merge $chartEnv (dict "DATABASE_HOST" (include "linkwarden.databaseHost" .) "DATABASE_PORT" (include "linkwarden.databasePort" .) "DATABASE_NAME" .Values.postgres.database "DATABASE_USER" .Values.postgres.username) }}
+{{- $userEnv = omit $env "DATABASE_HOST" "DATABASE_PORT" "DATABASE_NAME" "DATABASE_USER" "DATABASE_PASSWORD" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -14,10 +22,11 @@ spec:
       {{- include "linkwarden.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "linkwarden.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
@@ -33,6 +42,35 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if include "linkwarden.databaseManaged" . }}
+      initContainers:
+        # The app runs its database migrations on start and exits if the
+        # database is not reachable yet. -U: without it pg_isready gives up
+        # when the UID has no passwd entry in the image
+        - name: wait-for-database
+          image: {{ include "linkwarden.databaseImage" . }}
+          command:
+            - sh
+            - -c
+            - until pg_isready -h "$(DATABASE_HOST)" -p "$(DATABASE_PORT)" -U "$(DATABASE_USER)"; do sleep 2; done
+          env:
+            - name: DATABASE_HOST
+              value: {{ include "linkwarden.databaseHost" . | quote }}
+            - name: DATABASE_PORT
+              value: {{ include "linkwarden.databasePort" . | quote }}
+            - name: DATABASE_USER
+              value: {{ .Values.postgres.username | quote }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           {{- with .Values.securityContext }}
@@ -46,77 +84,31 @@ spec:
               containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
-            - name: NEXTAUTH_URL
-              value: {{ .Values.nextauth.url }}
+            {{- range $name, $value := $chartEnv }}
+            {{- if not (hasKey $env $name) }}
+            - name: {{ $name }}
+              value: {{ toString $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if not (hasKey $env "NEXTAUTH_SECRET") }}
             - name: NEXTAUTH_SECRET
-              {{- if not (or .Values.nextauth.secret.value (and .Values.nextauth.secret.secretKeyRef.name .Values.nextauth.secret.secretKeyRef.key)) }}
-              {{- fail "nextauth.secret is required: set nextauth.secret.value or nextauth.secret.secretKeyRef.name and nextauth.secret.secretKeyRef.key" }}
-              {{- end }}
-              {{- include "linkwarden.secretEnvVar" (dict "root" $ "secret" .Values.nextauth.secret) | indent 14 }}
-            - name: NEXT_PUBLIC_DISABLE_REGISTRATION
-              value: {{ .Values.auth.disableRegistration | quote }}
-            {{- if .Values.postgres.enabled }}
-            - name: DATABASE_HOST
               valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.postgres.secret.name . }}
-                  key: host
-            - name: DATABASE_PORT
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.postgres.secret.name . }}
-                  key: port
-            - name: DATABASE_NAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.postgres.secret.name . }}
-                  key: database
-            - name: DATABASE_USER
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.postgres.secret.name . }}
-                  key: username
+                {{- include "linkwarden.secretKeyRef" (dict "root" $ "secret" .Values.nextauth.secret "path" "nextauth.secret" "key" "nextauth-secret") | nindent 16 }}
+            {{- end }}
+            {{- if include "linkwarden.databaseManaged" . }}
+            {{- if not (hasKey $env "DATABASE_PASSWORD") }}
             - name: DATABASE_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .Values.postgres.secret.name . }}
-                  key: password
-            # Note: intentionally not sourced from the postgres subchart's own
-            # `uri` secret key - that key is broken there (an int port value
-            # formatted with `%s`, producing an invalid connection string).
-            # Composing it here from the vars above (already correct) avoids
-            # that bug entirely. Also intentionally not reusing
-            # .Values.database.url.value - that field is documented as "only
-            # used if postgres.enabled is false" and customizing it shouldn't
-            # silently affect this branch too.
+              {{- include "linkwarden.databasePasswordEnv" . | nindent 14 }}
+            {{- end }}
+            {{- with pick $env "DATABASE_HOST" "DATABASE_PORT" "DATABASE_NAME" "DATABASE_USER" "DATABASE_PASSWORD" }}
+            {{- include "linkwarden.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+            # Kubernetes expands $(VAR) only for variables defined above
             - name: DATABASE_URL
               value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)"
-            {{- else if .Values.database.enabled }}
-            - name: DATABASE_HOST
-              value: {{ .Values.database.host }}
-            - name: DATABASE_PORT
-              value: {{ .Values.database.port | quote }}
-            - name: DATABASE_NAME
-              value: {{ .Values.database.name }}
-            - name: DATABASE_USER
-              {{- include "linkwarden.secretEnvVar" (dict "root" $ "secret" .Values.database.username) | indent 14 }}
-            - name: DATABASE_PASSWORD
-              {{- include "linkwarden.secretEnvVar" (dict "root" $ "secret" .Values.database.password) | indent 14 }}
-            # Note: DATABASE_URL must come after the vars it references via
-            # $(...) - Kubernetes only resolves $(VAR) references to
-            # variables defined earlier in the same env list.
-            - name: DATABASE_URL
-              {{- include "linkwarden.secretEnvVar" (dict "root" $ "secret" .Values.database.url) | indent 14 }}
-            {{- else if not (or .Values.env.DATABASE_URL .Values.envFrom) }}
-            {{- fail "a database is required: set postgres.enabled=true or database.enabled=true (or provide DATABASE_URL via env or envFrom)" }}
             {{- end }}
-            - name: UID
-              value: {{ .Values.securityContext.runAsUser | default 1000 | quote }}
-            - name: GID
-              value: {{ .Values.securityContext.runAsGroup | default 1000 | quote }}
-            {{- range $key, $value := .Values.env }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
+            {{- with $userEnv }}
+            {{- include "linkwarden.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
           {{- with .Values.envFrom }}
           envFrom:
@@ -141,12 +133,17 @@ spec:
             # own expected data directory layout inside the container.
             - name: data
               mountPath: /data/data
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
         - name: data
-          persistentVolumeClaim:
-            claimName: '{{ include "linkwarden.fullname" $ }}-data'
+          {{- include "linkwarden.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

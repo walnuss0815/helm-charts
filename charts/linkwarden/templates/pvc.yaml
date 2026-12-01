@@ -1,30 +1,34 @@
+{{- with .Values.persistence.data }}
+{{- if and .enabled (not .existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
   name: {{ include "linkwarden.fullname" $ }}-data
   labels:
     {{- include "linkwarden.labels" $ | nindent 4 }}
-  {{- if or .Values.persistence.data.keep .Values.persistence.data.annotations }}
+  {{- if or .keep .annotations }}
   annotations:
-    {{- if .Values.persistence.data.keep }}
+    {{- if .keep }}
     helm.sh/resource-policy: keep
     {{- end }}
-    {{- with .Values.persistence.data.annotations }}
+    {{- with .annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
   {{- end }}
 spec:
   accessModes:
-  {{- range .Values.persistence.data.accessModes }}
+  {{- range .accessModes }}
     - {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.persistence.data.size | quote }}
-  {{- with .Values.persistence.data.storageClass }}
+      storage: {{ .size | quote }}
+  {{- with .storageClass }}
   {{- if eq "-" . }}
   storageClassName: ""
   {{- else }}
   storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
+{{- end }}
+{{- end }}

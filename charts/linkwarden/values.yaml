@@ -2,113 +2,148 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the linkwarden deployment
+## @section General
+
+# -- Number of pod replicas
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration
 image:
   # -- Container image repository
+  # @section -- General
   repository: ghcr.io/linkwarden/linkwarden
   # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
-  # -- Image tag. Defaults to `v<Chart.AppVersion>` if not set
+  # -- Image tag. Defaults to the chart's `appVersion` if not set, prefixed with `v`
+  # @section -- General
   tag: ""
 
-# -- Image pull secrets for private registries
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
   # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials
-  automount: true
+  # -- Automatically mount the service account's API credentials. Linkwarden
+  # does not need access to the Kubernetes API
+  # @section -- General
+  automount: false
   # -- Annotations to add to the service account
+  # @section -- General
   annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
+# @section -- General
 podAnnotations: {}
 
 # -- Labels to add to the pod
+# @section -- General
 podLabels: {}
 
-# -- Pod security context configuration
-podSecurityContext:
-  fsGroup: 1000
-  fsGroupChangePolicy: OnRootMismatch
+## @section Application
 
-# -- Container security context configuration
-securityContext:
-  capabilities:
-    drop:
-    - ALL
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  seccompProfile:
-    type: RuntimeDefault
-  allowPrivilegeEscalation: false
+nextauth:
+  # -- Public URL of the NextAuth API endpoint (`NEXTAUTH_URL`). Must be the
+  # real, externally reachable URL in any non-local deployment: NextAuth uses
+  # it for redirect and callback validation, so behind an Ingress it must
+  # match the Ingress host, not localhost
+  # @section -- Application
+  url: "http://localhost:3000/api/v1/auth"
+  # -- NextAuth session-signing secret (`NEXTAUTH_SECRET`). Required: set
+  # `value` or `secretKeyRef`
+  # @section -- Application
+  secret:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`
+    # @section -- Application
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret
+      # @section -- Application
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
+      key: ""
 
-# -- Service configuration
+auth:
+  # -- Disable new user registration (`NEXT_PUBLIC_DISABLE_REGISTRATION`)
+  # @section -- Application
+  disableRegistration: false
+
+## @section Networking
+
 service:
-  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
   # -- Service port
+  # @section -- Networking
   port: 3000
 
-# -- Ingress configuration
 ingress:
-  # -- Enable ingress
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
   # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hosts configuration
+  # -- Ingress hosts and their paths
+  # @section -- Networking
   hosts:
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
-  # -- TLS configuration
+  # -- Ingress TLS configuration
+  # @section -- Networking
   tls: []
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Expose the service via gateway-api HTTPRoute
-# Requires Gateway API resources and suitable controller installed within the cluster
-# (see: https://gateway-api.sigs.k8s.io/guides/)
 httpRoute:
-  # -- HTTPRoute enabled
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
   annotations: {}
-  # -- Which Gateways this Route is attached to
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
   parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
-  # -- Hostnames matching HTTP header
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches
+  # @section -- Networking
   hostnames:
-  - chart-example.local
-  # -- List of rules and filters applied
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
   rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
   #   filters:
   #   - type: RequestHeaderModifier
   #     requestHeaderModifier:
@@ -117,163 +152,314 @@ httpRoute:
   #         value: this-is-the-only-value
   #       remove:
   #       - User-Agent
-  # - matches:
-  #   - path:
-  #       type: PathPrefix
-  #       value: /echo
-  #     headers:
-  #     - name: version
-  #       value: v2
 
-# -- Resource limits and requests for the linkwarden container
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+## @section Security
 
-# -- Liveness probe configuration
+# -- Pod-level security context
+# @section -- Security
+podSecurityContext:
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+# -- Container-level security context. Also used by the `wait-for-database`
+# init container. `runAsUser` and `runAsGroup` are passed to Linkwarden as
+# `UID` and `GID`
+# @section -- Security
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+  allowPrivilegeEscalation: false
+
+## @section Resources
+
+# -- CPU and memory requests and the memory limit of the container
+# @section -- Resources
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 livenessProbe:
   httpGet:
     path: /
     port: http
   initialDelaySeconds: 10
 
-# -- Readiness probe configuration
+# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 readinessProbe:
   httpGet:
     path: /
     port: http
   initialDelaySeconds: 10
 
-# -- Node selector for pod assignment
+## @section Environment
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
+# my-secret, key: api-key}}`. An entry replaces the chart's variable of the
+# same name. `DATABASE_URL` is only allowed with `postgres.enabled: false`
+# @section -- Environment
+env: {}
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+## @section Storage
+
+persistence:
+  data:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. Holds the archived
+    # pages, screenshots and uploads
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Keep the created PersistentVolumeClaim when the release is
+    # uninstalled (`helm.sh/resource-policy: keep`)
+    # @section -- Storage
+    keep: true
+    # -- Annotations to add to the PersistentVolumeClaim
+    # @section -- Storage
+    annotations: {}
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "2Gi"
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+## @section Database
+
+postgres:
+  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
+  # @section -- Database
+  enabled: true
+  # -- Keep the CNPG Cluster and the database PVCs it owns when the release is
+  # uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running
+  # until it is deleted manually, see Database in the README
+  # @section -- Database
+  keep: true
+  # -- Annotations to add to the CNPG Cluster
+  # @section -- Database
+  annotations: {}
+  # -- Host of the external database. Ignored if `enabled` is `true`. Required
+  # if `enabled` is `false`, unless `env.DATABASE_URL` is set
+  # @section -- Database
+  host: ""
+  # -- Port of the external database
+  # @section -- Database
+  port: 5432
+  # -- Name of the database
+  # @section -- Database
+  database: linkwarden
+  # -- Database user. Owns the database in the CNPG cluster
+  # @section -- Database
+  username: linkwarden
+  # -- Database password. Required for an external database; optional for the
+  # bundled `Cluster`, which generates one if not set (CloudNativePG stores it
+  # in the `<fullname>-postgresql-app` Secret)
+  # @section -- Database
+  password:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`
+    # @section -- Database
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret. With the bundled cluster, the Secret also
+      # bootstraps the database: it must be of type `kubernetes.io/basic-auth`
+      # with the keys `username` (equal to `username`) and `password`, so `key`
+      # must be `password`
+      # @section -- Database
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Database
+      key: ""
+  # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
+  # `username` and `password` keys, used to bootstrap the CNPG cluster and as
+  # the Linkwarden database password. Takes precedence over `password`
+  # @section -- Database
+  bootstrapSecretOverride: ""
+  image:
+    # -- PostgreSQL image repository of the CNPG cluster instances and the
+    # `wait-for-database` init container
+    # @section -- Database
+    repository: ghcr.io/cloudnative-pg/postgresql
+    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+    # -- PostgreSQL image tag. Changing the major version triggers a CNPG major
+    # upgrade
+    # @section -- Database
+    tag: "18.6-standard-trixie"
+  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
+  # created if greater than 1. Use 2+ for high availability
+  # @section -- Database
+  instances: 1
+  storage:
+    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
+    # @section -- Database
+    storageClass: ""
+    # -- Storage size of each instance of the bundled `Cluster`
+    # @section -- Database
+    size: 8Gi
+  # -- CPU and memory requests and the memory limit of the PostgreSQL instances
+  # @section -- Database
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
+  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
+  # @section -- Database
+  initdb: {}
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`)
+  # @section -- Database
+  podSecurityContext: {}
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults
+  # @section -- Database
+  securityContext: {}
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}
+  backup:
+    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
+    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
+    # @section -- Database
+    enabled: false
+    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
+    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
+    # @section -- Database
+    method: plugin
+    # -- Backup schedule as a six-field cron expression including seconds
+    # (e.g. `0 0 3 * * *` = daily at 03:00)
+    # @section -- Database
+    schedule: "0 0 3 * * *"
+    # -- Take a backup immediately when the `ScheduledBackup` is created
+    # @section -- Database
+    immediate: false
+    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
+    # @section -- Database
+    target: ""
+    objectStore:
+      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
+      # `configuration`. Set to `false` to reference an existing one via `name`
+      # @section -- Database
+      create: true
+      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
+      # @section -- Database
+      name: ""
+      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
+      # `s3Credentials`, `wal`, `data`, ...). See the
+      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
+      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
+      # @section -- Database
+      configuration: {}
+      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
+      # @section -- Database
+      retentionPolicy: 30d
+      # -- Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`)
+      # @section -- Database
+      instanceSidecarConfiguration: {}
+      # -- Folder name of this cluster inside the object store. Defaults to the
+      # Cluster name. Must differ from `recovery.serverName` when restoring
+      # from the same object store
+      # @section -- Database
+      serverName: ""
+    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
+    # @section -- Database
+    volumeSnapshot: {}
+  recovery:
+    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
+    # Only applies when the Cluster is created
+    # @section -- Database
+    enabled: false
+    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
+    # @section -- Database
+    objectStoreName: ""
+    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
+    # @section -- Database
+    serverName: ""
+    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
+    # `bootstrap.recovery.volumeSnapshots` format
+    # @section -- Database
+    volumeSnapshots: {}
+    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
+    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
+    # @section -- Database
+    recoveryTarget: {}
+  podMonitor:
+    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # @section -- Database
+    enabled: false
+    # -- Extra labels to add to the PodMonitor
+    # @section -- Database
+    labels: {}
+
+## @section Scheduling
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
 nodeSelector: {}
 
 # -- Tolerations for pod assignment
+# @section -- Scheduling
 tolerations: []
 
 # -- Affinity rules for pod assignment
+# @section -- Scheduling
 affinity: {}
+
+## @section Extras
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
+# @section -- Extras
 extraManifests: []
-
-# -- Extra environment variables (templated), keyed by variable name
-env: {}
-
-# -- Populate environment variables in bulk from existing ConfigMaps and/or Secrets.
-# Follows the standard Kubernetes envFrom schema:
-# https://kubernetes.io/docs/tasks/inject-data-application/distribute-credentials-secure/#configure-all-key-value-pairs-in-a-secret-as-container-environment-variables
-envFrom: []
-# - configMapRef:
-#     name: my-configmap
-# - secretRef:
-#     name: my-secret
-
-# -- Persistence configuration for the linkwarden data directory
-persistence:
-  data:
-    # -- Keep the data PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # archived pages, screenshots and uploads. Delete it manually with
-    # `kubectl delete pvc <fullname>-data`
-    keep: true
-    # -- Annotations for the data PVC
-    annotations: {}
-    # -- Storage class for the data PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the data PVC
-    size: "2Gi"
-    # -- Access modes for the data PVC
-    accessModes:
-      - ReadWriteOnce
-
-# -- NextAuth configuration
-nextauth:
-  # -- Public URL of the NextAuth API endpoint. Must be set to the real,
-  # externally-reachable URL in any non-local deployment - NextAuth uses
-  # this for redirect/callback validation, so a stale/incorrect value here
-  # is a functional and security concern (e.g. behind an Ingress, this must
-  # match the Ingress host, not localhost)
-  url: "http://localhost:3000/api/v1/auth"
-  # -- NextAuth session-signing secret configuration. Must be set via `.value` or `.secretKeyRef` - there is no default
-  secret:
-    # -- Plain-text secret value. Ignored if `secretKeyRef.name` is set
-    value: ""
-    # -- Reference to an existing secret containing the NextAuth secret
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-
-# -- Authentication configuration
-auth:
-  # -- Disable new user registration
-  disableRegistration: false
-
-# -- Bundled PostgreSQL subchart configuration (disabled by default; mainly intended for
-# testing/CI - see [postgres chart](../postgres) for all available options). When enabled,
-# this takes precedence over `database.*` for wiring the DATABASE_* env vars.
-postgres:
-  # -- Enable the bundled PostgreSQL subchart instead of an external database via `database.*`
-  enabled: false
-  # -- Secret configuration for database credentials, also used by this chart to know which
-  # secret to read DATABASE_* env vars from
-  secret:
-    # -- Create a new secret for database credentials. Its random password is regenerated
-    # on every render, so use it for CI only. For GitOps set `false` and point `name` at a
-    # Secret with the keys `host`, `port`, `database`, `username` and `password`
-    create: true
-    # -- Name of the secret (supports Helm templating)
-    name: '{{ .Release.Name }}-db'
-
-# -- External database connection configuration. Only used if `postgres.enabled` is `false` and `database.enabled` is `true`
-database:
-  # -- Enable configuring an external database connection. One of
-  # `postgres.enabled` or `database.enabled` must be `true` unless
-  # `DATABASE_URL` is set via `env` or `envFrom`
-  enabled: false
-  # -- Full database connection URL configuration. Defaults to composing the URL from the individual host/port/name/username/password fields below via Kubernetes env var interpolation
-  url:
-    # -- Plain-text URL value. Ignored if `secretKeyRef.name` is set
-    value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)"
-    # -- Reference to an existing secret containing the full database URL
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-  # -- Database hostname
-  host: ""
-  # -- Database port
-  port: 5432
-  # -- Database name
-  name: linkwarden
-  # -- Database username configuration. Must be set via `.value` or `.secretKeyRef` - there is no default
-  username:
-    # -- Plain-text username value. Ignored if `secretKeyRef.name` is set
-    value: ""
-    # -- Reference to an existing secret containing the database username
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-  # -- Database password configuration. Must be set via `.value` or `.secretKeyRef` - there is no default
-  password:
-    # -- Plain-text password value. Ignored if `secretKeyRef.name` is set
-    value: ""
-    # -- Reference to an existing secret containing the database password
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""

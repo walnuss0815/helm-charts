@@ -1,6 +1,0 @@
-dependencies:
-- name: postgres
-  repository: https://walnuss0815.github.io/helm-charts
-  version: 1.1.1
-digest: sha256:d8926faabc7a37deb433dfe4870f64e459499ba347a766e758722c81ba7b225a
-generated: "2026-11-13T06:06:43.490715328Z"

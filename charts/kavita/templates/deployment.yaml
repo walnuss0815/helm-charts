@@ -45,6 +45,14 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+          {{- with .Values.env }}
+          env:
+            {{- include "kavita.env" (dict "env" . "root" $) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -67,11 +75,9 @@ spec:
           {{- end }}
       volumes:
         - name: config
-          persistentVolumeClaim:
-            claimName: {{ include "kavita.fullname" $ }}-config
+          {{- include "kavita.volumeSource" (dict "root" $ "name" "config" "shared" false) | nindent 10 }}
         - name: library
-          persistentVolumeClaim:
-            claimName: {{ include "kavita.fullname" $ }}-library
+          {{- include "kavita.volumeSource" (dict "root" $ "name" "library" "shared" false) | nindent 10 }}
       {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
       {{- end }}

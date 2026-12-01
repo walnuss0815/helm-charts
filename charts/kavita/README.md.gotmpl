@@ -1,0 +1,26 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+## Running as root
+
+The Kavita image has no non-root user and the upstream project does not
+document running it as one, so the chart runs the container as root. The
+config volume of existing installations is owned by root as well. To run as
+non-root, set `runAsNonRoot`, `runAsUser`, `runAsGroup` and `fsGroup` in
+`podSecurityContext` (for example to `1000`) and make sure the config and
+library volumes belong to that user. `fsGroup` does not change ownership on
+hostPath or NFS volumes.
+
+{{ template "chart.valuesSection" . }}

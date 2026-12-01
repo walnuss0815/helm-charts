@@ -1176,6 +1176,20 @@ entries:
   immich-kiosk:
   - apiVersion: v2
     appVersion: 0.48.0
+    created: "2026-12-01T13:56:48.899896767Z"
+    description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
+    digest: 44057765e11725811f72d0b33c1f6a40118597a6edf2bb4579dd9ce709fe574f
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-kiosk
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-kiosk-1.0.0/immich-kiosk-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
+    appVersion: 0.48.0
     created: "2026-11-25T00:03:59.215781019Z"
     description: A Helm chart for Immich Kiosk
     digest: 33d1108f1e612358309783241143ebe2a0ea40137b6ca1a09bc40acb36749afc
@@ -1567,6 +1581,22 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/immich-kiosk-0.1.1/immich-kiosk-0.1.1.tgz
     version: 0.1.1
   immich-upload-optimizer:
+  - apiVersion: v2
+    appVersion: v0.5.6
+    created: "2026-12-01T13:56:49.016054196Z"
+    description: A Helm chart for Immich Upload Optimizer, the smart upload proxy
+      that optimizes images losslessly and transcodes videos with hardware acceleration
+      before they reach Immich
+    digest: bfcf4d5d8abe16120db6decca1b5e1d996b59598b33a8902e73edada28119aac
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-upload-optimizer
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-upload-optimizer-1.0.0/immich-upload-optimizer-1.0.0.tgz
+    version: 1.0.0
   - apiVersion: v2
     appVersion: v0.5.6
     created: "2026-11-24T03:31:05.621660566Z"
@@ -2381,6 +2411,25 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/odoo-0.1.0/odoo-0.1.0.tgz
     version: 0.1.0
   openchamber:
+  - apiVersion: v2
+    appVersion: v2.7.2
+    created: "2026-12-01T13:56:49.129596629Z"
+    description: A Helm chart for OpenChamber, a web workspace for running and reviewing
+      AI coding work with OpenCode
+    digest: 5cbe85b63f4a47c07da9cbad836d5035e78ed3cb3ac9afdb747ba88594859bb1
+    home: https://openchamber.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: openchamber
+    sources:
+    - https://github.com/openchamber/openchamber
+    - https://github.com/coyotle/openchamber
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/openchamber-1.0.0/openchamber-1.0.0.tgz
+    version: 1.0.0
   - apiVersion: v2
     appVersion: v2.7.2
     created: "2026-11-16T01:43:39.249244229Z"
@@ -5659,4 +5708,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-01T13:56:18.647638796Z"
+generated: "2026-12-01T13:56:49.129938704Z"

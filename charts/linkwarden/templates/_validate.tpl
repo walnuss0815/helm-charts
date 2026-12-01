@@ -5,11 +5,22 @@ Included once from the main workload template.
 {{- define "linkwarden.validateValues" -}}
 {{- $pg := .Values.postgres -}}
 
-{{- if .Values.database }}
+{{- if hasKey .Values "database" }}
 {{- fail "database was removed: use postgres (see Upgrading in the chart README)" }}
 {{- end }}
 {{- if hasKey $pg "secret" }}
 {{- fail "postgres.secret was removed: use postgres.password or postgres.bootstrapSecretOverride (see Upgrading in the chart README)" }}
+{{- end }}
+{{- if hasKey $pg "persistence" }}
+{{- fail "postgres.persistence was removed: the bundled PostgreSQL subchart was replaced by CloudNativePG, use postgres.storage (see Upgrading in the chart README)" }}
+{{- end }}
+{{- if hasKey $pg "service" }}
+{{- fail "postgres.service was removed: the bundled PostgreSQL subchart was replaced by CloudNativePG, whose Service is <fullname>-postgresql-rw (see Upgrading in the chart README)" }}
+{{- end }}
+{{- range $key, $_ := $pg.initdb }}
+{{- if contains "." $key }}
+{{- fail (printf "postgres.initdb.%s looks like an init script of the removed PostgreSQL subchart: use postgres.initdb.postInitApplicationSQL (see Upgrading in the chart README)" $key) }}
+{{- end }}
 {{- end }}
 {{- if and $pg.enabled (hasKey (.Values.env | default dict) "DATABASE_URL") }}
 {{- fail "env.DATABASE_URL is set while postgres.enabled is true: set postgres.enabled: false to use your own database" }}
@@ -43,7 +54,7 @@ Included once from the main workload template.
 {{- fail "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false (or set env.DATABASE_URL)" -}}
 {{- end -}}
 {{- end -}}
-{{- if and $pg.enabled (include "linkwarden.secretRefSet" $pg.password) (ne (toString $pg.password.secretKeyRef.key) "password") -}}
+{{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") -}}
 {{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" -}}
 {{- end -}}
 

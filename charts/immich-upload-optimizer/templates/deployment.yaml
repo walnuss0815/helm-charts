@@ -56,7 +56,7 @@ spec:
               (list "IUO_FILTER_PATH" .Values.filterPath)
               (list "IUO_FILTER_FORM_KEY" .Values.filterFormKey)
             }}
-            {{- if not (hasKey $.Values.env (first $pair)) }}
+            {{- if not (hasKey ($.Values.env | default dict) (first $pair)) }}
             - name: {{ first $pair }}
               value: {{ last $pair | quote }}
             {{- end }}

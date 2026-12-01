@@ -4,7 +4,7 @@ description: Immich Kiosk slideshow for displaying Immich photos on kiosk device
 type: application
 version: 1.0.0
 # renovate: image=ghcr.io/damongolding/immich-kiosk
-appVersion: "0.48.0"
+appVersion: "0.48.1"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

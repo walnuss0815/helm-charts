@@ -44,22 +44,24 @@ This repository contains Helm charts for self-hosted applications. Every chart f
 - **Annotations:** Lines must follow the description in this order: `# @default -- <text>` when the literal default would be misleading (e.g. `not set` for secret objects; never repeat the literal default), then `# @section -- <name>`. Use `# @ignored` to hide internal keys. Do not use `# @raw`; it inserts line breaks that break the Markdown values table.
 - **Examples:** Descriptions may contain short inline examples in backticks (e.g. `` `nvidia.com/gpu: "1"` ``). Never put fenced code blocks or multi-line YAML in a `# --` block; they render as one broken line. Put longer examples in the chart's `README.md.gotmpl`. Keep commented-out example values on the lines *below* the key, not inside the `# --` block. Ingress examples use `className`, never `kubernetes.io/ingress.class`.
 - **Style:** No trailing period in descriptions. Links are inline Markdown links, never `# ref:` lines.
-- **Sections:** Group the README values table with `# @section -- <name>` (exact spacing) after a key's description. Keys without a section are listed under "Other Values", which must stay empty. `## @section <name>` lines are optional, human-only headings in `values.yaml`; `helm-docs` ignores them. Use only these names, in this order:
+- **Sections:** Group the README values table with `# @section -- <name>` (exact spacing) after a key's description. Keys without a section are listed under "Other Values", which must stay empty. `## @section <name>` lines are optional, human-only headings in `values.yaml`; `helm-docs` ignores them. Use only these names, in this order, both for the sections and for the blocks of `values.yaml` from top to bottom:
 
   | Section | Keys |
   |---------|------|
   | `General` | `replicaCount`, `image`, `imagePullSecrets`, `nameOverride`, `fullnameOverride`, `serviceAccount`, `podAnnotations`, `podLabels` |
   | `Application` | app settings; a chart may split them into further named sections such as `SSO` or `SMTP` |
-  | `Networking` | `service`, `ingress`, `httpRoute` |
   | `Security` | `podSecurityContext`, `securityContext` |
+  | `Networking` | `service`, `ingress`, `httpRoute`, `networkPolicy` |
   | `Resources` | `resources`, probes, `autoscaling` |
   | `Environment` | `env`, `envFrom` |
   | `Storage` | `persistence`, `volumes`, `volumeMounts` |
-  | `Database` | `postgres` |
+  | `Database` | `postgres` (including `postgres.podMonitor`) |
   | `Cache` | `redis`, `valkey` |
-  | `Monitoring` | `serviceMonitor` |
-  | `Scheduling` | `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints` |
+  | `Monitoring` | `serviceMonitor`, `podMonitor` |
+  | `Scheduling` | `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `podDisruptionBudget` |
   | `Extras` | `extraManifests` |
+
+- **Order:** CI runs `helm-docs` with `--sort-values-order=file`, so the README lists sections and rows in the order of `values.yaml`.
 
 - **Standard wording:** Describe recurring keys the same way in every chart, copying the text verbatim. A chart may append a chart-specific fact (e.g. `image.tag`: "..., prefixed with `v`").
 
@@ -94,7 +96,7 @@ This repository contains Helm charts for self-hosted applications. Every chart f
   | `resources` | CPU and memory requests and the memory limit of the container |
   | `autoscaling.*` | Horizontal Pod Autoscaler: `enabled` creates it, `minReplicas` / `maxReplicas` bound the replica count, `targetCPUUtilizationPercentage` is the CPU target |
   | `livenessProbe` / `readinessProbe` / `startupProbe` | Liveness / readiness / startup probe configuration. Empty (`{}`) disables the probe |
-  | `env` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `` `API_KEY: {secretKeyRef: {name: my-secret, key: api-key}}` `` |
+  | `env` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `` `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}` `` |
   | `envFrom` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax |
   | `volumes` | Additional volumes, using the Kubernetes `volumes` syntax |
   | `volumeMounts` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
@@ -119,7 +121,7 @@ This repository contains Helm charts for self-hosted applications. Every chart f
   | `postgres.storage.size` | Storage size of each instance of the bundled `Cluster` |
   | `redis.host` | Host of the Redis-compatible server. Empty uses the bundled Valkey |
   | `<secret>.value` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-  | `<secret>.secretKeyRef.name` / `.key` | Name of an existing Secret / Key within the Secret. `key` is required if `name` is set |
+  | `<secret>.secretKeyRef.name` / `.key` | Name of an existing Secret / Key within the Secret. Required if `name` is set |
   | `extraManifests` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
 
 - **Key names:** Never use YAML 1.1 boolean words (`no`, `yes`, `on`, `off`, `y`, `n`) as keys. Helm parses them as booleans, so templates cannot look them up.
@@ -152,6 +154,9 @@ Every chart has the `helm create` files, with these rules:
 
 A chart without a Service has no Ingress, HTTPRoute or test pod.
 
+- `templates/httproute.yaml` is identical in every chart; copy `charts/webdav/templates/httproute.yaml` (it passes every rule field except `backendRefs` through).
+- The test pod uses the pinned `busybox:1.36.1` image, the restricted `securityContext` and `automountServiceAccountToken: false`, as in `charts/tika/templates/tests/test-connection.yaml`. It runs `wget -q -T 10` against an endpoint that returns 2xx, or `nc -z -w 10` if the app has no unauthenticated 2xx endpoint.
+
 ### 7.2 Env and volumes
 Every chart has all four keys, even if empty. Multi-component charts use the same keys per component (e.g. `server.env`).
 
@@ -162,7 +167,8 @@ Every chart has all four keys, even if empty. Multi-component charts use the sam
 | `volumes` | list | Kubernetes `volumes`, as in `helm create` |
 | `volumeMounts` | list | Kubernetes `volumeMounts`, as in `helm create` |
 
-- A `_helpers.tpl` define `<chart>.env` renders `env`: a map value is rendered as `valueFrom`; any other value (numbers and booleans included) is rendered with `tpl`, then as a quoted string. User `env` entries come after the chart's own variables. `envFrom` is rendered with `toYaml`.
+- A `_helpers.tpl` define `<chart>.env` renders `env`: a map value is rendered as `valueFrom`; any other value (numbers and booleans included) is rendered with `tpl`, then as a quoted string. `envFrom` is rendered with `toYaml`.
+- The chart's own variables come first, then the user `env` entries. A chart variable is skipped if `env` sets the same name (`{{- if not (hasKey (.Values.env | default dict) "<NAME>") }}`), so a same-name `env` entry replaces it and no container has a duplicate env name.
 - Never use `extraEnv`, `extraEnvFrom`, a map-typed `envFrom`, `extraVolumes` or `extraVolumeMounts`.
 
 ### 7.3 Persistence
@@ -180,17 +186,19 @@ persistence:
 - PVC names (`<fullname>-<name>`, unless the chart already names them differently), `accessModes` and `size` defaults never change in an existing chart, so an upgrade adopts the existing PVC and never patches immutable fields.
 - `existingClaim` set: mount it and create no PVC, whatever `enabled` says. It is rendered with `tpl` (parent charts pass template strings).
 - `enabled: false` and no `existingClaim`: mount an `emptyDir` (with an optional `sizeLimit`). A volume shared by several pods fails rendering instead, naming the key.
-- The PVC is rendered only if `enabled` and no `existingClaim`. `keep` sets `helm.sh/resource-policy: keep`. `storageClass`: empty omits the field, `-` renders `storageClassName: ""`. Copy the template from `charts/handbrake-web/templates/pvc.yaml`.
+- The PVC is rendered only if `enabled` and no `existingClaim`. `keep` sets `helm.sh/resource-policy: keep`. `storageClass`: empty omits the field, `-` renders `storageClassName: ""`. Copy the template from `charts/webdav/templates/pvc.yaml` (one volume) or `charts/paperless-ai/templates/pvc.yaml` (a `range` over several volumes). Every PVC template takes its name from `<chart>.claimName`, never from a separate `printf`.
 - Two `_helpers.tpl` defines resolve a volume: `<chart>.claimName` (the `existingClaim` rendered with `tpl`, else the PVC name if enabled, else empty) and `<chart>.volumeSource` (the `persistentVolumeClaim`, the shared-volume failure, or the `emptyDir`).
 
 ### 7.4 Secrets
 - A secret object is `{value, secretKeyRef: {name, key}}`. `value` is plain text; if the chart used `tpl` on it before, it still does, before storing it.
-- A chart-managed Secret (`templates/secret.yaml`) is rendered only for values that are set and have no `secretKeyRef.name`. The Secret is `Opaque` with `data` base64-encoded. The pod reads it through `secretKeyRef`; the value is never written into the pod spec. Reference: `charts/text-embeddings-inference/templates/secret.yaml`.
+- A chart-managed Secret (`templates/secret.yaml`) is rendered only for values that are set and have no `secretKeyRef.name`. The Secret is `Opaque` with `data` base64-encoded. The pod reads it through `secretKeyRef`; the value is never written into the pod spec. Reference: `charts/webdav/templates/secret.yaml`.
+- Two `_helpers.tpl` defines handle a secret object, copied from `charts/webdav/templates/_helpers.tpl`: `<chart>.secretConfigured` (true if `value` or `secretKeyRef.name` is set) and `<chart>.secretKeyRef` (the user's Secret if `secretKeyRef.name` is set, else the chart-managed one). A chart with a single secret may inline the same logic (`charts/text-embeddings-inference`).
 - `secretKeyRef.name` set: use that Secret (`name` and `key` rendered with `tpl`). `key` is then required: rendering fails with `<path>.secretKeyRef.key is required when <path>.secretKeyRef.name is set`, and never falls back to `.value`.
-- An env entry for a secret is rendered only if `value` or `secretKeyRef.name` is set (helper `<chart>.secretConfigured`). A required secret keeps its `fail` message, checked with the same helper.
+- An env entry for a secret is rendered only if `<chart>.secretConfigured` is true, as `valueFrom:` followed by `<chart>.secretKeyRef`. A required secret keeps its `fail` message, checked with the same helper.
 - Existing chart-managed Secrets keep their names, because renaming changes `bootstrap.initdb.secret.name` on existing `Cluster`s. New ones are named `<fullname>` or `<fullname>-<purpose>`.
 - Pods that consume a chart-managed Secret carry `checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}`.
 - Exception: an env value that only composes other variables with `$(VAR)` (e.g. a database URL) stays a plain `value:`, because Kubernetes expands `$(VAR)` only there. It contains no secret itself.
+- Exception: an app that reads its secrets from files (`*_FILE` variables, e.g. `charts/immich-kiosk`) mounts the same Secrets as files instead of using `secretKeyRef`.
 
 ### 7.5 Required values and bundled dependencies
 - A value without a sensible default (credentials, hostnames, upstream URLs) is required: the chart fails with a message naming the key and giving an example (`required` or `fail`). `ci/base-values.yaml` sets these.
@@ -215,7 +223,7 @@ postgres:
   image: {repository: ghcr.io/cloudnative-pg/postgresql, tag: "18.6-standard-trixie"}
   instances: 1
   storage: {storageClass: "", size: 8Gi}
-  resources: {}            # requests and memory limit
+  resources: {...}         # small requests and a memory limit, e.g. 100m/256Mi, limit 1Gi
   parameters: {}
   initdb: {}               # passed to bootstrap.initdb except database/owner/secret
   podSecurityContext: {}
@@ -229,7 +237,7 @@ postgres:
 ```
 
 - `enablePDB` is rendered as `gt (int $pg.instances) 1`; there is no `postgres.enablePDB` key.
-- `nodeSelector` and `tolerations` are separate keys, merged into `spec.affinity` and rejected if also set inside `postgres.affinity` (see `charts/immich/templates/postgres-cluster.yaml` and `_validate.tpl`).
+- `nodeSelector` and `tolerations` are separate keys, merged into `spec.affinity` and rejected if also set inside `postgres.affinity` (see `charts/keycloak/templates/postgres-cluster.yaml` and `_validate.tpl`).
 - Credentials: if a password is supplied, the chart-managed Secret (or the user's Secret) is the `initdb.secret` and the app reads from it, so CloudNativePG creates no `<cluster>-app`; otherwise the app reads `<cluster>-app`. The host is `<cluster>-rw` if bundled, `postgres.host` if external. An app that needs a URL builds it with `$(VAR)` (see 7.4).
 - `managed.roles`, where used, renders every defaulted field (`ensure`, `connectionLimit`, `inherit`, `login`, `superuser`); otherwise the API server defaults cause permanent diffs.
 - The `Cluster` name and `storage.size` of an existing chart never change. New charts use `8Gi`.
@@ -241,7 +249,7 @@ Charts that need Redis use the Valkey subchart toggle `valkey.enabled: true` and
 
 ### 7.8 Upgrade safety
 Helm silently ignores unknown values, and for volumes and databases that means empty data. Therefore:
-- **Removed-key guard:** a breaking chart fails rendering if a removed, renamed or retyped key is set, naming the new key. Put one `if` per old key in `templates/_validate.tpl` inside the define `<chart>.validateValues`, checking the highest removed node (`.Values.database`, not `.Values.database.host`); its parent maps must still exist in `values.yaml`. The message format is `<old> was removed: use <new> (see Upgrading in the chart README)`. Include the define on the first line of the main workload template: `{{- include "<chart>.validateValues" . }}`. Charts that already have `_validate.tpl` add their guards there. Keep a guard for at least one major. Reference: `charts/immich/templates/_validate.tpl`.
+- **Removed-key guard:** a breaking chart fails rendering if a removed, renamed or retyped key is set, naming the new key. Put one `if` per old key in `templates/_validate.tpl` inside the define `<chart>.validateValues`, checking the highest removed node (`.Values.database`, not `.Values.database.host`) with `hasKey` on its parent map (`hasKey .Values "database"`, `hasKey .Values.postgres "persistence"`), so an empty or falsy old value fails too; the parent maps must still exist in `values.yaml`. The message format is `<old> was removed: use <new> (see Upgrading in the chart README)`. Include the define on the first line of the main workload template: `{{- include "<chart>.validateValues" . }}`. Charts that already have `_validate.tpl` add their guards there. Keep a guard for at least one major. Reference: `charts/webdav/templates/_validate.tpl` (and `charts/keycloak/templates/_validate.tpl`).
 - **Upgrade note:** a breaking chart's `README.md.gotmpl` has a section `## Upgrading to vN.0.0` (N = current major in `Chart.yaml` + 1) with an old key to new key table and every behaviour change. If an upgrade can delete data (e.g. an old bundled database), the note tells the user the backup step to run before upgrading.
 - **Upgrade check:** render the last released chart (`git archive origin/main charts/<chart>`) and the new one with equivalent values: PVC names and specs, Secret names, `Cluster` names and `postgres.storage.size` must be identical, except for Secrets added on purpose. Rendering with each old key set must fail with the new-key hint.
 - **Commits:** breaking commits use `!` and a `BREAKING CHANGE:` footer, see 6.

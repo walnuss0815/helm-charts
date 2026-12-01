@@ -16,6 +16,7 @@
           kubernetes-helm
           chart-testing
           helm-docs
+          kubeconform
         ];
       };
     };

@@ -44,7 +44,6 @@
         "charts/immich/**",
         "charts/keycloak/**",
         "charts/linkwarden/**",
-        "charts/odoo/**",
         "charts/paperless-ngx/**"
       ],
       "matchUpdateTypes": [

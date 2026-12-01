@@ -1,4 +1,0 @@
-{{- range .Values.extraManifests }}
----
-{{ tpl (ternary . (toYaml .) (kindIs "string" .)) $ }}
-{{- end }}

@@ -32,7 +32,8 @@ extraArgs:
   - --max-batch-tokens=2048
 
 persistence:
-  enabled: true
+  data:
+    enabled: true
 
 resources:
   limits:
@@ -54,8 +55,8 @@ curl http://127.0.0.1:8080/v1/embeddings \
 
 Models are downloaded from Hugging Face into `/data` on first start. The cache
 only holds downloadable models and needs no backup. Without
-`persistence.enabled`, an `emptyDir` is used and the model is downloaded again
-on every pod start.
+`persistence.data.enabled` or `persistence.data.existingClaim`, an `emptyDir` is
+used and the model is downloaded again on every pod start.
 
 Pods are replaced with the `Recreate` strategy, so a new pod never waits for a
 `ReadWriteOnce` cache volume that the old pod still holds. All replicas stop
@@ -112,68 +113,138 @@ batch size > 8" is harmless.
 ## Resources
 
 TEI runs inference on all CPU cores it can see. Set `env.RAYON_NUM_THREADS` to
-match the CPU limit. On nodes with many cores, also limit the tokenizer threads,
+match the CPU request. On nodes with many cores, also limit the tokenizer threads,
 e.g. `extraArgs: ["--tokenization-workers=2"]`; the default is the node's core
 count.
 
 ## Values
 
+### General
+
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| affinity | object | `{}` | Affinity rules for the pod |
-| apiKey | object | not set | API key clients must send as `Authorization: Bearer <key>` (`API_KEY`). Health and metrics endpoints stay public |
-| apiKey.secretKeyRef.key | string | `""` | Key within the Secret |
-| apiKey.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| apiKey.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| env | object | `{"RAYON_NUM_THREADS":"1"}` | Additional environment variables as a map of variable name to value. Values are rendered with `tpl`. Overrides the chart-set `PORT`, `HF_HOME` and `HUGGINGFACE_HUB_CACHE` (changing `PORT` breaks the probes). `RAYON_NUM_THREADS` should match the CPU limit |
-| envFrom | object | `{}` | Additional environment variables as a map of variable name to a Kubernetes `valueFrom` object, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
-| extraArgs | list | `[]` | Additional arguments for `text-embeddings-router`, e.g. `--max-batch-tokens=2048` (see the README on long-context models), `--auto-truncate` or `--tokenization-workers=2` |
-| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
-| fullnameOverride | string | `""` | Override the full resource name |
-| httpRoute | object | `{"annotations":{},"enabled":false,"hostnames":["chart-example.local"],"parentRefs":[{"name":"gateway","sectionName":"http"}],"rules":[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]}` | Expose the service via a Gateway API HTTPRoute. Requires the Gateway API CRDs and a suitable controller in the cluster (see: https://gateway-api.sigs.k8s.io/guides/) |
-| httpRoute.annotations | object | `{}` | HTTPRoute annotations |
-| httpRoute.enabled | bool | `false` | Enable an HTTPRoute |
-| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames matching the HTTP Host header |
-| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways this route is attached to |
-| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | Routing rules |
+| replicaCount | int | `1` | Number of pod replicas. Each replica downloads and caches the model on its own |
+| image.repository | string | `"ghcr.io/huggingface/text-embeddings-inference"` | Container image repository. Tags are prefixed by hardware: `cpu-<version>` (amd64), `cpu-arm64-<version>` for arm64, and tags without `cpu-` (e.g. `89-<version>`) for NVIDIA GPUs |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| image.repository | string | `"ghcr.io/huggingface/text-embeddings-inference"` | Image repository. Tags are prefixed by hardware: `cpu-<version>` (amd64), `cpu-arm64-<version>` for arm64, and tags without `cpu-` (e.g. `89-<version>`) for NVIDIA GPUs |
 | image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set |
 | imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
-| ingress.annotations | object | `{}` | Ingress annotations, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: 10m` |
-| ingress.className | string | `""` | Ingress class name |
-| ingress.enabled | bool | `false` | Enable an Ingress |
-| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and paths |
-| ingress.tls | list | `[]` | Ingress TLS configuration |
-| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":30,"timeoutSeconds":10}` | Liveness probe configuration. Empty disables the probe |
-| model.id | string | `"sentence-transformers/all-MiniLM-L6-v2"` | Hugging Face model ID or local path passed as `--model-id`. The small default suits tests; e.g. `BAAI/bge-m3` is a strong multilingual model |
-| model.revision | string | `""` | Model revision (commit, branch or tag) passed as `--revision`. Empty uses the default branch |
 | nameOverride | string | `""` | Override the chart name |
-| nodeSelector | object | `{}` | Node selector for the pod |
-| persistence.accessModes | list | `["ReadWriteOnce"]` | Access modes |
-| persistence.annotations | object | `{}` | Annotations for the PVC |
-| persistence.enabled | bool | `false` | Store the model cache (`/data`) on a PVC so restarts skip the download. It only holds downloadable models and needs no backup. When disabled, an `emptyDir` is used |
-| persistence.existingClaim | string | `""` | Use an existing PVC instead of creating one |
-| persistence.size | string | `"5Gi"` | Size of the PVC |
-| persistence.sizeLimit | string | `""` | Size limit of the `emptyDir` used when persistence is disabled |
-| persistence.storageClass | string | `""` | Storage class. Empty uses the cluster default; `-` sets `storageClassName: ""` |
+| fullnameOverride | string | `""` | Override the full resource name |
+| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
+| serviceAccount.automount | bool | `false` | Automatically mount the service account's API credentials. Text Embeddings Inference does not need access to the Kubernetes API |
+| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
+| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
 | podAnnotations | object | `{}` | Annotations to add to the pod |
 | podLabels | object | `{}` | Labels to add to the pod |
-| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. Runs as a non-root user; `fsGroup` makes the model cache writable |
-| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration. Empty disables the probe |
-| replicaCount | int | `1` | Number of replicas. Each replica downloads and caches the model on its own |
-| resources | object | `{"limits":{"cpu":"1","memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Resource requests and limits sized for the default small model. Larger models need more, e.g. about 3-4Gi memory for `BAAI/bge-m3` on CPU with `--max-batch-tokens=2048` (see the README) |
-| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000}` | Container security context. The root filesystem is read-only; the model cache (`/data`) and `/tmp` are writable volumes |
+
+### Application
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| model.id | string | `"sentence-transformers/all-MiniLM-L6-v2"` | Hugging Face model ID or local path passed as `--model-id`. The small default suits tests; e.g. `BAAI/bge-m3` is a strong multilingual model |
+| model.revision | string | `""` | Model revision (commit, branch or tag) passed as `--revision`. Empty uses the default branch |
+| extraArgs | list | `[]` | Additional arguments for `text-embeddings-router`, e.g. `--max-batch-tokens=2048` (see the README on long-context models), `--auto-truncate` or `--tokenization-workers=2` |
+| apiKey | object | not set | API key clients must send as `Authorization: Bearer <key>` (`API_KEY`). Health and metrics endpoints stay public |
+| apiKey.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| apiKey.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| apiKey.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+
+### Security
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context. Runs as a non-root user; `fsGroup` makes the model cache writable |
+| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000}` | Container-level security context. The root filesystem is read-only; the model cache (`/data`) and `/tmp` are writable volumes |
+
+### Networking
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| service.type | string | `"ClusterIP"` | Kubernetes Service type |
 | service.port | int | `8080` | Service port. Traffic is forwarded to container port 8080 |
-| service.type | string | `"ClusterIP"` | Service type |
-| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
-| serviceAccount.automount | bool | `false` | Automatically mount the ServiceAccount's API credentials. Text Embeddings Inference does not need access to the Kubernetes API |
-| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
-| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
-| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration. Empty disables the probe. The first start downloads the model, so up to 10 minutes are allowed |
-| tolerations | list | `[]` | Tolerations for the pod |
-| volumeMounts | list | `[]` | Additional volume mounts |
-| volumes | list | `[]` | Additional volumes |
+| ingress.enabled | bool | `false` | Specifies whether an Ingress should be created |
+| ingress.className | string | `""` | Ingress class name |
+| ingress.annotations | object | `{}` | Annotations to add to the Ingress, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: 10m` |
+| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and their paths |
+| ingress.tls | list | `[]` | Ingress TLS configuration |
+| httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created. Requires the [Gateway API](https://gateway-api.sigs.k8s.io/guides/) CRDs and a suitable controller in the cluster |
+| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
+| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
+| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
+| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters |
+
+### Resources
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | CPU and memory requests and the memory limit of the container, sized for the default small model. Larger models need more, e.g. about 3-4Gi memory for `BAAI/bge-m3` on CPU with `--max-batch-tokens=2048` (see the README) |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration. Empty (`{}`) disables the probe. The first start downloads the model, so up to 10 minutes are allowed |
+| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":30,"timeoutSeconds":10}` | Liveness probe configuration. Empty (`{}`) disables the probe |
+| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+
+### Environment
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| env | object | `{"RAYON_NUM_THREADS":"1"}` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry named `PORT`, `HF_HOME`, `HUGGINGFACE_HUB_CACHE` or `API_KEY` replaces the chart's own value (changing `PORT` breaks the probes). `RAYON_NUM_THREADS` should match the CPU request |
+| envFrom | list | `[]` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax |
+
+### Storage
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| persistence.data.enabled | bool | `false` | Create a PersistentVolumeClaim for the model cache (`/data`) so restarts skip the download. It only holds downloadable models and needs no backup. If `false` and `existingClaim` is not set, an `emptyDir` is used |
+| persistence.data.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
+| persistence.data.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`) |
+| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
+| persistence.data.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
+| persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
+| persistence.data.size | string | `"5Gi"` | Size of the PersistentVolumeClaim |
+| persistence.data.sizeLimit | string | `""` | Size limit of the `emptyDir` used if no PersistentVolumeClaim is used |
+| volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
+| volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
+
+### Monitoring
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| serviceMonitor.enabled | bool | `false` | Specifies whether a Prometheus Operator ServiceMonitor should be created |
+| serviceMonitor.labels | object | `{}` | Additional labels for the ServiceMonitor, e.g. to match the `serviceMonitorSelector` of the Prometheus resource |
+| serviceMonitor.interval | string | `""` | Scrape interval, e.g. `30s`. Empty uses the Prometheus default |
+
+### Scheduling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| nodeSelector | object | `{}` | Node labels for pod assignment |
+| tolerations | list | `[]` | Tolerations for pod assignment |
+| affinity | object | `{}` | Affinity rules for pod assignment |
+
+### Extras
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `persistence.enabled` | `persistence.data.enabled` |
+| `persistence.existingClaim` | `persistence.data.existingClaim` |
+| `persistence.annotations` | `persistence.data.annotations` |
+| `persistence.storageClass` | `persistence.data.storageClass` |
+| `persistence.accessModes` | `persistence.data.accessModes` |
+| `persistence.size` | `persistence.data.size` |
+| `persistence.sizeLimit` | `persistence.data.sizeLimit` |
+| `envFrom` (map of `NAME: valueFrom`) | `env` (same entries); `envFrom` is now a Kubernetes `envFrom` list |
+
+Rendering fails if an old key is set. Behaviour changes:
+
+- The PersistentVolumeClaim name (`<fullname>-data`), access modes and size are unchanged, so an upgrade adopts the existing PVC.
+- The created PersistentVolumeClaim is kept when the release is uninstalled (`persistence.data.keep: true`, `helm.sh/resource-policy: keep`).
+- `persistence.data.existingClaim` is now used even if `persistence.data.enabled` is `false`.
+- `resources.limits.cpu` was removed, so the container is no longer throttled. `env.RAYON_NUM_THREADS` should match the CPU request.
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

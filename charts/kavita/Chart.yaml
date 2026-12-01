@@ -2,7 +2,7 @@ apiVersion: v2
 name: kavita
 description: Kavita, a self-hosted reader and server for books, comics and manga
 type: application
-version: 1.1.0
+version: 1.2.0
 # renovate: image=jvmilazz0/kavita
 appVersion: "0.9.1"
 maintainers:

@@ -60,3 +60,21 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+
+{{/*
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "tika.env" (dict "env" .Values.env "root" $)
+*/}}
+{{- define "tika.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

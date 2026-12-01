@@ -2,48 +2,61 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the Apache Tika deployment
-# @default -- `1`
+# -- Number of pod replicas
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration
 image:
   # -- Container image repository
+  # @section -- General
   repository: apache/tika
   # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
   # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Image pull secrets for private registries
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
   # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials. Apache Tika does
-  # not need access to the Kubernetes API
+  # -- Automatically mount the service account's API credentials. Apache Tika
+  # does not need access to the Kubernetes API
+  # @section -- General
   automount: false
   # -- Annotations to add to the service account
+  # @section -- General
   annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
+# @section -- General
 podAnnotations: {}
 
 # -- Labels to add to the pod
+# @section -- General
 podLabels: {}
 
-# -- Pod security context. Runs as the image's non-root user `35002`. Helm
-# merges maps: set a key to `null` to remove it, or the whole value to `null`
+# -- Pod-level security context. Runs as the image's non-root user `35002`.
+# Helm merges maps: set a key to `null` to remove it, or the whole value to
+# `null`
+# @section -- Security
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 35002
@@ -51,8 +64,9 @@ podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container security context. The root filesystem stays writable because
-# Tika and Tesseract write temporary files to `/tmp`
+# -- Container-level security context. The root filesystem stays writable
+# because Tika and Tesseract write temporary files to `/tmp`
+# @section -- Security
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -62,16 +76,75 @@ securityContext:
   runAsUser: 35002
   runAsGroup: 35002
 
-# -- Service configuration
 service:
-  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
   # -- Service port. Traffic is forwarded to container port 9998
+  # @section -- Networking
   port: 9998
 
-# -- Resource requests and limits for the Apache Tika container. The JVM sizes
-# its heap from the memory limit; raise it for large or OCR-heavy documents.
-# Set `limits` to `null` to remove the memory limit
+ingress:
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
+  enabled: false
+  # -- Ingress class name
+  # @section -- Networking
+  className: ""
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+httpRoute:
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches
+  # @section -- Networking
+  hostnames:
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+  #   filters:
+  #   - type: RequestHeaderModifier
+  #     requestHeaderModifier:
+  #       set:
+  #       - name: My-Overwrite-Header
+  #         value: this-is-the-only-value
+  #       remove:
+  #       - User-Agent
+
+# -- CPU and memory requests and the memory limit of the container. The JVM
+# sizes its heap from the memory limit; raise it for large or OCR-heavy
+# documents. Set `limits` to `null` to remove the memory limit
+# @section -- Resources
 resources:
   requests:
     cpu: 100m
@@ -79,37 +152,63 @@ resources:
   limits:
     memory: 2Gi
 
-# -- Liveness probe configuration
+# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 livenessProbe:
-  # -- HTTP GET configuration for liveness probe
   httpGet:
     path: /
     port: http
 
-# -- Readiness probe configuration
+# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 readinessProbe:
-  # -- HTTP GET configuration for readiness probe
   httpGet:
     path: /
     port: http
 
-# -- Horizontal Pod Autoscaler configuration
+# -- Horizontal Pod Autoscaler: `enabled` creates it, `minReplicas` /
+# `maxReplicas` bound the replica count, `targetCPUUtilizationPercentage` is
+# the CPU target
+# @section -- Resources
 autoscaling:
-  # -- Enable autoscaling
   enabled: false
-  # -- Minimum number of replicas
   minReplicas: 1
-  # -- Maximum number of replicas
   maxReplicas: 100
-  # -- Target CPU utilization percentage for autoscaling
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
-# -- Node selector for pod assignment
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
+# my-secret, key: api-key}}`
+# @section -- Environment
+env: {}
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
 nodeSelector: {}
 
 # -- Tolerations for pod assignment
+# @section -- Scheduling
 tolerations: []
 
 # -- Affinity rules for pod assignment
+# @section -- Scheduling
 affinity: {}
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []

@@ -64,9 +64,13 @@ A `DATABASE_URL` from `envFrom` is not detected: the chart's own `DATABASE_URL` 
 
 ## Upgrading to v2.0.0
 
-The bundled PostgreSQL subchart is replaced by a CloudNativePG `Cluster`, which requires the [CloudNativePG operator](https://cloudnative-pg.io/). The new `Cluster` starts with an empty database and does not take over the data of the old subchart.
+Before upgrading:
 
-If you used the bundled database (`postgres.enabled: true`), dump it **before** upgrading and restore it into the new cluster afterwards:
+1. A `DATABASE_URL` provided through `envFrom` is not detected and would be overridden by the chart's own: remove it, or set `postgres.enabled: false` and move it to `env`.
+2. If you used the bundled PostgreSQL (`postgres.enabled: true`), run `pg_dump` against it: the new database starts empty.
+3. With Argo CD auto-prune, the old database and its PVC can be deleted in the same sync that creates the new `Cluster`, so take the dump first.
+
+The bundled PostgreSQL subchart is replaced by a CloudNativePG `Cluster`, which requires the [CloudNativePG operator](https://cloudnative-pg.io/). The new `Cluster` does not take over the data of the old subchart. Dump the old database, then restore it into the new cluster after the upgrade. The dump uses the user and database of the old subchart:
 
 ```bash
 # Before upgrading: dump the old database
@@ -76,8 +80,6 @@ kubectl scale -n <namespace> deployment/<fullname> --replicas=0
 kubectl exec -i -n <namespace> <fullname>-postgresql-1 -- pg_restore -U postgres -d linkwarden --clean --if-exists --no-owner --role=linkwarden < linkwarden.dump
 kubectl scale -n <namespace> deployment/<fullname> --replicas=1
 ```
-
-The dump uses the user and database of the old subchart. With Argo CD auto-prune, the old database and its PVC can be deleted in the same sync that creates the new `Cluster`, so take the dump first. A `DATABASE_URL` provided through `envFrom` is not detected and would be overridden by the chart's own: remove it, or set `postgres.enabled: false` and move it to `env`, before upgrading.
 
 | Old key | New key |
 |---------|---------|

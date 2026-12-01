@@ -45,8 +45,10 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
+            {{- if not (hasKey (.Values.env | default dict) "API_DISABLE_HEALTH_CHECK_LOGGING") }}
             - name: API_DISABLE_HEALTH_CHECK_LOGGING
               value: "true"
+            {{- end }}
             {{- with .Values.env }}
             {{- include "gotenberg.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}

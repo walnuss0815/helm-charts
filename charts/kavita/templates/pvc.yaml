@@ -1,32 +1,35 @@
-{{- with .Values.persistence.library }}
+{{- range $key, $value := .Values.persistence }}
+{{- if and $value.enabled (not $value.existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "kavita.fullname" $ }}-library
+  name: {{ include "kavita.fullname" $ }}-{{ $key }}
   labels:
     {{- include "kavita.labels" $ | nindent 4 }}
-  {{- if or .keep .annotations }}
+  {{- if or $value.keep $value.annotations }}
   annotations:
-    {{- if .keep }}
+    {{- if $value.keep }}
     helm.sh/resource-policy: keep
     {{- end }}
-    {{- with .annotations }}
+    {{- with $value.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
   {{- end }}
 spec:
   accessModes:
-  {{- range .accessModes }}
+  {{- range $value.accessModes }}
     - {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .size | quote }}
-  {{- with .storageClass }}
+      storage: {{ $value.size | quote }}
+  {{- with $value.storageClass }}
   {{- if eq "-" . }}
   storageClassName: ""
   {{- else }}
   storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
+---
+{{- end }}
 {{- end }}

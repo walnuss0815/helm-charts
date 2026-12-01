@@ -1,7 +1,7 @@
 {{- with .Values.persistence.data }}
 {{- if and .enabled (not .existingClaim) }}
-apiVersion: v1
 kind: PersistentVolumeClaim
+apiVersion: v1
 metadata:
   name: {{ include "text-embeddings-inference.fullname" $ }}-data
   labels:
@@ -17,7 +17,9 @@ metadata:
   {{- end }}
 spec:
   accessModes:
-    {{- toYaml .accessModes | nindent 4 }}
+  {{- range .accessModes }}
+    - {{ . | quote }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .size | quote }}

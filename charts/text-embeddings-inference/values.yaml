@@ -31,6 +31,30 @@ nameOverride: ""
 # @section -- General
 fullnameOverride: ""
 
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  # @section -- General
+  create: true
+  # -- Automatically mount the service account's API credentials. Text
+  # Embeddings Inference does not need access to the Kubernetes API
+  # @section -- General
+  automount: false
+  # -- Annotations to add to the service account
+  # @section -- General
+  annotations: {}
+  # -- Name of the service account to use. If not set and `create` is `true`, a
+  # name is generated using the fullname template
+  # @section -- General
+  name: ""
+
+# -- Annotations to add to the pod
+# @section -- General
+podAnnotations: {}
+
+# -- Labels to add to the pod
+# @section -- General
+podLabels: {}
+
 model:
   # -- Hugging Face model ID or local path passed as `--model-id`. The small
   # default suits tests; e.g. `BAAI/bge-m3` is a strong multilingual model
@@ -65,30 +89,6 @@ apiKey:
     # -- Key within the Secret. Required if `name` is set
     # @section -- Application
     key: ""
-
-serviceAccount:
-  # -- Specifies whether a service account should be created
-  # @section -- General
-  create: true
-  # -- Automatically mount the service account's API credentials. Text
-  # Embeddings Inference does not need access to the Kubernetes API
-  # @section -- General
-  automount: false
-  # -- Annotations to add to the service account
-  # @section -- General
-  annotations: {}
-  # -- Name of the service account to use. If not set and `create` is `true`, a
-  # name is generated using the fullname template
-  # @section -- General
-  name: ""
-
-# -- Annotations to add to the pod
-# @section -- General
-podAnnotations: {}
-
-# -- Labels to add to the pod
-# @section -- General
-podLabels: {}
 
 # -- Pod-level security context. Runs as a non-root user; `fsGroup` makes the
 # model cache writable
@@ -218,10 +218,11 @@ readinessProbe:
   failureThreshold: 3
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`. An entry named `PORT`, `HF_HOME` or
-# `HUGGINGFACE_HUB_CACHE` replaces the chart's own value (changing `PORT`
-# breaks the probes). `RAYON_NUM_THREADS` should match the CPU request
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry named `PORT`, `HF_HOME`,
+# `HUGGINGFACE_HUB_CACHE` or `API_KEY` replaces the chart's own value
+# (changing `PORT` breaks the probes). `RAYON_NUM_THREADS` should match the
+# CPU request
 # @section -- Environment
 env:
   RAYON_NUM_THREADS: "1"

@@ -44,6 +44,7 @@ jobs:
         with:
           chart-search-root: charts
           version: v1.14.2
+          sort-values-order: file
 
       # A rejected push fails the run: the run queued for the newer push redoes it
       - name: Commit and push

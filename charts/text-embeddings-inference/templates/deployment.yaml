@@ -55,13 +55,14 @@ spec:
             - {{ . | quote }}
             {{- end }}
           env:
+            {{- $env := .Values.env | default dict }}
             {{- range $name, $value := dict "PORT" "8080" "HF_HOME" "/data" "HUGGINGFACE_HUB_CACHE" "/data" }}
-            {{- if not (hasKey $.Values.env $name) }}
+            {{- if not (hasKey $env $name) }}
             - name: {{ $name | quote }}
               value: {{ $value | quote }}
             {{- end }}
             {{- end }}
-            {{- include "text-embeddings-inference.env" (dict "env" .Values.env "root" $) | nindent 12 }}
+            {{- if not (hasKey $env "API_KEY") }}
             {{- with .Values.apiKey }}
             {{- if .secretKeyRef.name }}
             - name: API_KEY
@@ -77,6 +78,8 @@ spec:
                   key: api-key
             {{- end }}
             {{- end }}
+            {{- end }}
+            {{- include "text-embeddings-inference.env" (dict "env" .Values.env "root" $) | nindent 12 }}
           {{- with .Values.envFrom }}
           envFrom:
             {{- toYaml . | nindent 12 }}

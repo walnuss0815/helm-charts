@@ -59,94 +59,34 @@ A `DATABASE_URL` from `envFrom` is not detected: the chart's own `DATABASE_URL` 
 
 ## Values
 
-### Scheduling
+### General
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| affinity | object | `{}` | Affinity rules for pod assignment |
-| nodeSelector | object | `{}` | Node labels for pod assignment |
-| tolerations | list | `[]` | Tolerations for pod assignment |
+| replicaCount | int | `1` | Number of pod replicas |
+| image.repository | string | `"ghcr.io/linkwarden/linkwarden"` | Container image repository |
+| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set, prefixed with `v` |
+| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
+| nameOverride | string | `""` | Override the chart name |
+| fullnameOverride | string | `""` | Override the full resource name |
+| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
+| serviceAccount.automount | bool | `false` | Automatically mount the service account's API credentials. Linkwarden does not need access to the Kubernetes API |
+| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
+| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
+| podAnnotations | object | `{}` | Annotations to add to the pod |
+| podLabels | object | `{}` | Labels to add to the pod |
 
 ### Application
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| auth.disableRegistration | bool | `false` | Disable new user registration (`NEXT_PUBLIC_DISABLE_REGISTRATION`) |
-| nextauth.secret | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | NextAuth session-signing secret (`NEXTAUTH_SECRET`). Required: set `value` or `secretKeyRef` |
-| nextauth.secret.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
-| nextauth.secret.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| nextauth.secret.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
 | nextauth.url | string | `"http://localhost:3000/api/v1/auth"` | Public URL of the NextAuth API endpoint (`NEXTAUTH_URL`). Must be the real, externally reachable URL in any non-local deployment: NextAuth uses it for redirect and callback validation, so behind an Ingress it must match the Ingress host, not localhost |
-
-### Environment
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| env | object | `{}` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry replaces the chart's variable of the same name. `DATABASE_URL` is only allowed with `postgres.enabled: false` |
-| envFrom | list | `[]` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax |
-
-### Extras
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
-
-### General
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| fullnameOverride | string | `""` | Override the full resource name |
-| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| image.repository | string | `"ghcr.io/linkwarden/linkwarden"` | Container image repository |
-| image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set, prefixed with `v` |
-| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
-| nameOverride | string | `""` | Override the chart name |
-| podAnnotations | object | `{}` | Annotations to add to the pod |
-| podLabels | object | `{}` | Labels to add to the pod |
-| replicaCount | int | `1` | Number of pod replicas |
-| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
-| serviceAccount.automount | bool | `false` | Automatically mount the service account's API credentials. Linkwarden does not need access to the Kubernetes API |
-| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
-| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
-
-### Networking
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
-| httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created |
-| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
-| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
-| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters |
-| ingress.annotations | object | `{}` | Annotations to add to the Ingress |
-| ingress.className | string | `""` | Ingress class name |
-| ingress.enabled | bool | `false` | Specifies whether an Ingress should be created |
-| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}]` | Ingress hosts and their paths |
-| ingress.tls | list | `[]` | Ingress TLS configuration |
-| service.port | int | `3000` | Service port |
-| service.type | string | `"ClusterIP"` | Kubernetes Service type |
-
-### Resources
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| livenessProbe | object | `{"httpGet":{"path":"/","port":"http"},"initialDelaySeconds":10}` | Liveness probe configuration. Empty (`{}`) disables the probe |
-| readinessProbe | object | `{"httpGet":{"path":"/","port":"http"},"initialDelaySeconds":10}` | Readiness probe configuration. Empty (`{}`) disables the probe |
-| resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the container |
-
-### Storage
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
-| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
-| persistence.data.enabled | bool | `true` | Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. Holds the archived pages, screenshots and uploads |
-| persistence.data.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
-| persistence.data.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`) |
-| persistence.data.size | string | `"2Gi"` | Size of the PersistentVolumeClaim |
-| persistence.data.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
-| volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
-| volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
+| nextauth.secret | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | NextAuth session-signing secret (`NEXTAUTH_SECRET`). Required: set `value` or `secretKeyRef` |
+| nextauth.secret.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| nextauth.secret.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| nextauth.secret.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| auth.disableRegistration | bool | `false` | Disable new user registration (`NEXT_PUBLIC_DISABLE_REGISTRATION`) |
 
 ### Security
 
@@ -155,54 +95,114 @@ A `DATABASE_URL` from `envFrom` is not detected: the chart's own `DATABASE_URL` 
 | podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context. Also used by the `wait-for-database` init container. `runAsUser` and `runAsGroup` are passed to Linkwarden as `UID` and `GID` |
 
+### Networking
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| service.type | string | `"ClusterIP"` | Kubernetes Service type |
+| service.port | int | `3000` | Service port |
+| ingress.enabled | bool | `false` | Specifies whether an Ingress should be created |
+| ingress.className | string | `""` | Ingress class name |
+| ingress.annotations | object | `{}` | Annotations to add to the Ingress |
+| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}]` | Ingress hosts and their paths |
+| ingress.tls | list | `[]` | Ingress TLS configuration |
+| httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created |
+| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
+| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
+| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
+| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters |
+
+### Resources
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the container |
+| livenessProbe | object | `{"httpGet":{"path":"/","port":"http"},"initialDelaySeconds":10}` | Liveness probe configuration. Empty (`{}`) disables the probe |
+| readinessProbe | object | `{"httpGet":{"path":"/","port":"http"},"initialDelaySeconds":10}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+
+### Environment
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| env | object | `{}` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry replaces the chart's variable of the same name. `DATABASE_URL` is only allowed with `postgres.enabled: false` |
+| envFrom | list | `[]` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax |
+
+### Storage
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| persistence.data.enabled | bool | `true` | Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. Holds the archived pages, screenshots and uploads |
+| persistence.data.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
+| persistence.data.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`) |
+| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
+| persistence.data.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
+| persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
+| persistence.data.size | string | `"2Gi"` | Size of the PersistentVolumeClaim |
+| volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
+| volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
+
 ### Database
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
-| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
-| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
-| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
-| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
-| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
-| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
-| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
-| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
-| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
-| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store |
-| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
-| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
-| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
-| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Linkwarden database password. Takes precedence over `password` |
-| postgres.database | string | `"linkwarden"` | Name of the database |
 | postgres.enabled | bool | `true` | Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used |
+| postgres.keep | bool | `true` | Keep the CNPG Cluster and the database PVCs it owns when the release is uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running until it is deleted manually, see Database in the README |
+| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
 | postgres.host | string | `""` | Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`, unless `env.DATABASE_URL` is set |
+| postgres.port | int | `5432` | Port of the external database |
+| postgres.database | string | `"linkwarden"` | Name of the database |
+| postgres.username | string | `"linkwarden"` | Database user. Owns the database in the CNPG cluster |
+| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | Database password. Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret) |
+| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `username`) and `password`, so `key` must be `password` |
+| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Linkwarden database password. Takes precedence over `password` |
 | postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository of the CNPG cluster instances and the `wait-for-database` init container |
 | postgres.image.tag | string | `"18.6-standard-trixie"` | PostgreSQL image tag. Changing the major version triggers a CNPG major upgrade |
-| postgres.initdb | object | `{}` | Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart |
 | postgres.instances | int | `1` | Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability |
-| postgres.keep | bool | `true` | Keep the CNPG Cluster and the database PVCs it owns when the release is uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running until it is deleted manually, see Database in the README |
-| postgres.nodeSelector | object | `{}` | Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector` |
+| postgres.storage.storageClass | string | `""` | Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass |
+| postgres.storage.size | string | `"8Gi"` | Storage size of each instance of the bundled `Cluster` |
+| postgres.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | CPU and memory requests and the memory limit of the PostgreSQL instances |
 | postgres.parameters | object | `{}` | PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"` |
-| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | Database password. Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret) |
-| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
-| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `username`) and `password`, so `key` must be `password` |
-| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| postgres.podMonitor.enabled | bool | `false` | Create a Prometheus Operator PodMonitor for the PostgreSQL instances |
-| postgres.podMonitor.labels | object | `{}` | Extra labels to add to the PodMonitor |
+| postgres.initdb | object | `{}` | Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart |
 | postgres.podSecurityContext | object | `{}` | Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`) |
-| postgres.port | int | `5432` | Port of the external database |
+| postgres.securityContext | object | `{}` | Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults |
+| postgres.nodeSelector | object | `{}` | Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector` |
+| postgres.tolerations | list | `[]` | Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations` |
+| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
+| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
+| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
+| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
+| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
+| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
+| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
+| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
+| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
+| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
+| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
+| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store |
+| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
 | postgres.recovery.enabled | bool | `false` | Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created |
 | postgres.recovery.objectStoreName | string | `""` | Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store |
-| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
 | postgres.recovery.serverName | string | `""` | Folder name of the source cluster inside the object store. Defaults to the Cluster name |
 | postgres.recovery.volumeSnapshots | object | `{}` | Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format |
-| postgres.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | CPU and memory requests and the memory limit of the PostgreSQL instances |
-| postgres.securityContext | object | `{}` | Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults |
-| postgres.storage.size | string | `"8Gi"` | Storage size of each instance of the bundled `Cluster` |
-| postgres.storage.storageClass | string | `""` | Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass |
-| postgres.tolerations | list | `[]` | Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations` |
-| postgres.username | string | `"linkwarden"` | Database user. Owns the database in the CNPG cluster |
+| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
+| postgres.podMonitor.enabled | bool | `false` | Create a Prometheus Operator PodMonitor for the PostgreSQL instances |
+| postgres.podMonitor.labels | object | `{}` | Extra labels to add to the PodMonitor |
+
+### Scheduling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| nodeSelector | object | `{}` | Node labels for pod assignment |
+| tolerations | list | `[]` | Tolerations for pod assignment |
+| affinity | object | `{}` | Affinity rules for pod assignment |
+
+### Extras
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
 
 ## Upgrading to v2.0.0
 

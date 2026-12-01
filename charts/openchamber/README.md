@@ -31,7 +31,7 @@ A Helm chart for OpenChamber, a web workspace for running and reviewing AI codin
 ### Optional
 
 - An Ingress controller or [Gateway API](https://gateway-api.sigs.k8s.io/) implementation
-- A default StorageClass when enabling `persistence`
+- A default StorageClass for the persistent volumes (`persistence.data` and `persistence.workspaces`)
 
 ## Container image
 
@@ -58,18 +58,13 @@ auth:
 envFrom:
   - secretRef:
       name: openchamber-provider-keys
-
-persistence:
-  data:
-    enabled: true
-  workspaces:
-    enabled: true
 ```
 
 ## Persistence
 
-Two volumes are used. When a volume is disabled, an `emptyDir` takes its place
-and its content is lost whenever the pod is replaced.
+Two volumes are used and both are enabled by default. When a volume is
+disabled (`persistence.<name>.enabled: false`) and has no `existingClaim`, an
+`emptyDir` takes its place and its content is lost whenever the pod is replaced.
 
 | Volume | Path in the container | Content |
 |--------|-----------------------|---------|
@@ -151,106 +146,184 @@ ssh:
       key: id_ed25519
 ```
 
+## OpenCode configuration
+
+`opencode.config` is rendered as `opencode.json` into a ConfigMap:
+
+```yaml
+opencode:
+  config:
+    $schema: https://opencode.ai/config.json
+    model: anthropic/claude-sonnet-4-5
+    autoupdate: false
+```
+
 ## Values
+
+### General
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| affinity | object | `{}` | Affinity rules for the pod |
-| auth.jwtSecret | object | not set | Secret used to sign UI login tokens (`OPENCODE_JWT_SECRET`). When not set, OpenChamber generates one in `~/.config/openchamber/jwt-secret`, which only survives restarts with `persistence.data` enabled. Accepts an inline `value` (stored in a chart-managed Secret) or a `secretKeyRef`. |
-| auth.sessionTtlHours | string | `""` | Browser sign-in lifetime in hours when "trust this device" is off (`OPENCHAMBER_UI_SESSION_TTL_HOURS`). Empty uses the app default (12). |
-| auth.trustedSessionTtlDays | string | `""` | Sign-in lifetime in days on trusted devices (`OPENCHAMBER_UI_TRUSTED_SESSION_TTL_DAYS`). Empty uses the app default (7). |
-| auth.uiPassword.enabled | bool | `true` | Protect the browser UI with a password (`OPENCHAMBER_UI_PASSWORD`). When `true`, either `value` or `secretKeyRef` must be set, otherwise rendering fails. Running without a password must be chosen explicitly by setting this to `false`; the chart then sets `OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN=true`, which OpenChamber requires to listen on all interfaces without authentication. |
-| auth.uiPassword.secretKeyRef | object | `{"key":"","name":""}` | Reference to an existing Secret holding the password |
-| auth.uiPassword.value | string | `""` | Inline password. Stored in a chart-managed Secret. Prefer `secretKeyRef`. |
-| enterprise.allowLocalExtensions | bool | `false` | Allow installing extensions from a local folder (`OPENCHAMBER_ALLOW_LOCAL_EXTENSIONS=1`) |
-| enterprise.allowNetworkAccess | bool | `true` | Allow connections from other machines (`OPENCHAMBER_ALLOW_NETWORK_ACCESS=1`). Must stay `true` in Kubernetes, otherwise OpenChamber refuses to listen beyond the container. |
-| enterprise.allowedExtensions | list | `[]` | Repository URLs extensions may be installed from (`OPENCHAMBER_ALLOWED_EXTENSIONS`), e.g. `["https://github.com/acme/"]` |
-| enterprise.enabled | bool | `false` | Enable enterprise mode (`OPENCHAMBER_ENTERPRISE_MODE=1`). Restricts model providers to the OpenCode config and turns off public tunnels, cloud speech and data-sending extensions unless allowed below. |
-| enterprise.jev.apiKey | object | not set | API key for the classification endpoint (`OPENCHAMBER_JEV_API_KEY`). Accepts an inline `value` (stored in a chart-managed Secret) or a `secretKeyRef`. |
-| enterprise.jev.model | string | `""` | Classification model (`OPENCHAMBER_JEV_MODEL`) |
-| enterprise.jev.url | string | `""` | Classification (Jev) endpoint (`OPENCHAMBER_JEV_URL`) |
-| enterprise.relayUrl | string | `""` | Self-hosted relay URL (`OPENCHAMBER_RELAY_URL`), e.g. `wss://relay.example.com/ws` |
-| env | list | `[]` | Additional environment variables, e.g. model provider settings |
-| envFrom | list | `[]` | Additional environment variables from Secrets or ConfigMaps, e.g. model provider API keys such as `ANTHROPIC_API_KEY` |
-| extraInitContainers | list | `[]` | Additional init containers |
-| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
-| extraVolumeMounts | list | `[]` | Additional volume mounts for the OpenChamber container |
-| extraVolumes | list | `[]` | Additional volumes for the pod |
-| fullnameOverride | string | `""` | Override the full resource name |
-| httpRoute | object | `{"annotations":{},"enabled":false,"hostnames":["chart-example.local"],"parentRefs":[{"name":"gateway","sectionName":"http"}],"rules":[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]}` | Expose the service via a Gateway API HTTPRoute. Requires the Gateway API CRDs and a suitable controller in the cluster (see: https://gateway-api.sigs.k8s.io/guides/) |
-| httpRoute.annotations | object | `{}` | HTTPRoute annotations |
-| httpRoute.enabled | bool | `false` | Enable an HTTPRoute |
-| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames matching the HTTP Host header |
-| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways this route is attached to |
-| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | Routing rules. Long-lived WebSocket and SSE connections need generous timeouts; with Gateway API v1.2+ add `timeouts: {request: "0s"}` to a rule. |
+| image.repository | string | `"ghcr.io/coyotle/openchamber"` | Container image repository. OpenChamber does not publish an official image; the default is a community build of the unmodified upstream Dockerfile |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| image.repository | string | `"ghcr.io/coyotle/openchamber"` | Container image repository. OpenChamber does not publish an official image; the default is a community build of the unmodified upstream Dockerfile. |
-| image.tag | string | `""` | Overrides the image tag whose default is the chart appVersion |
-| imagePullSecrets | list | `[]` | Secrets for pulling an image from a private registry |
-| ingress.annotations | object | `{}` | Ingress annotations. OpenChamber needs WebSockets, unbuffered SSE, long read timeouts and large request bodies. Example for ingress-nginx: ```yaml nginx.ingress.kubernetes.io/proxy-body-size: "50m" nginx.ingress.kubernetes.io/proxy-buffering: "off" nginx.ingress.kubernetes.io/proxy-request-buffering: "off" nginx.ingress.kubernetes.io/proxy-read-timeout: "3600" nginx.ingress.kubernetes.io/proxy-send-timeout: "3600" ``` |
-| ingress.className | string | `""` | Ingress class name |
-| ingress.enabled | bool | `false` | Enable an Ingress. OpenChamber gives shell access to the pod, so only expose it with `auth.uiPassword` enabled. |
-| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and paths |
-| ingress.tls | list | `[]` | Ingress TLS configuration |
-| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":30,"timeoutSeconds":5}` | Liveness probe |
+| image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set |
+| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry |
 | nameOverride | string | `""` | Override the chart name |
-| nodeSelector | object | `{}` | Node selector for the pod |
-| ohMyOpencode.enabled | bool | `false` | Install and set up oh-my-opencode on first start (`OH_MY_OPENCODE=true`). Requires internet access. The setup marker is stored in `~/.config/opencode`, so enable `persistence.data` to avoid re-running it after every restart. |
+| fullnameOverride | string | `""` | Override the full resource name |
+| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
+| serviceAccount.automount | bool | `false` | Automatically mount the service account's API credentials. OpenChamber does not need access to the Kubernetes API |
+| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
+| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
+| podAnnotations | object | `{}` | Annotations to add to the pod |
+| podLabels | object | `{}` | Labels to add to the pod |
+| initContainers | list | `[]` | Additional init containers, using the Kubernetes `initContainers` syntax. They run after the chart's own `ssh-key` init container |
+
+### Application
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| auth.uiPassword.enabled | bool | `true` | Protect the browser UI with a password (`OPENCHAMBER_UI_PASSWORD`). When `true`, either `value` or `secretKeyRef` must be set, otherwise rendering fails. Running without a password must be chosen explicitly by setting this to `false`; the chart then sets `OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN=true`, which OpenChamber requires to listen on all interfaces without authentication |
+| auth.uiPassword.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| auth.uiPassword.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| auth.uiPassword.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| auth.jwtSecret.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Signs UI login tokens (`OPENCODE_JWT_SECRET`). When not set, OpenChamber generates one in `~/.config/openchamber/jwt-secret`, which only survives restarts with `persistence.data` enabled |
+| auth.jwtSecret.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| auth.jwtSecret.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| auth.sessionTtlHours | string | `""` | Browser sign-in lifetime in hours when "trust this device" is off (`OPENCHAMBER_UI_SESSION_TTL_HOURS`). Empty uses the app default (12) |
+| auth.trustedSessionTtlDays | string | `""` | Sign-in lifetime in days on trusted devices (`OPENCHAMBER_UI_TRUSTED_SESSION_TTL_DAYS`). Empty uses the app default (7) |
+| openchamber.lanUrl | string | `""` | External origin other devices use to reach OpenChamber (`OPENCHAMBER_LAN_URL`), used in pairing links and QR codes, for example `https://openchamber.example.com`. When empty, it is derived from the first Ingress host if the Ingress is enabled and the host is not a wildcard |
 | openchamber.apiOnly | bool | `false` | Serve only the API, without the browser UI (`OPENCHAMBER_API_ONLY`) |
-| openchamber.compressApi | string | `""` | API response compression (`OPENCHAMBER_COMPRESS_API`): `"true"`, `"false"` or empty for the app default. Disable it if your proxy or CDN already compresses responses. |
-| openchamber.extraArgs | list | `[]` | Additional arguments appended to the server command (`bun packages/web/bin/cli.js serve --foreground --port 3000`) |
 | openchamber.frameAncestors | string | `""` | Origins allowed to embed OpenChamber in a frame, separated by spaces (`OPENCHAMBER_FRAME_ANCESTORS`) |
-| openchamber.lanUrl | string | `""` | External origin other devices use to reach OpenChamber (`OPENCHAMBER_LAN_URL`), used in pairing links and QR codes, for example `https://openchamber.example.com`. When empty, it is derived from the first Ingress host if the Ingress is enabled and the host is not a wildcard. |
-| openchamber.proxy | object | `{"httpProxy":"","httpsProxy":"","noProxy":""}` | Proxy for OpenChamber's and OpenCode's outgoing requests |
+| openchamber.compressApi | string | `""` | API response compression (`OPENCHAMBER_COMPRESS_API`): `"true"`, `"false"` or empty for the app default. Disable it if your proxy or CDN already compresses responses |
+| openchamber.verboseRequestLogs | bool | `false` | Log every HTTP request (`OPENCHAMBER_VERBOSE_REQUEST_LOGS`) |
+| openchamber.terminalShell | string | `""` | Shell for terminal sessions (`OPENCHAMBER_TERMINAL_SHELL`), e.g. `/bin/bash` |
 | openchamber.proxy.httpProxy | string | `""` | Proxy for plain HTTP requests (`HTTP_PROXY`) |
 | openchamber.proxy.httpsProxy | string | `""` | Proxy for HTTPS requests (`HTTPS_PROXY`) |
 | openchamber.proxy.noProxy | string | `""` | Hosts that bypass the proxy (`NO_PROXY`), e.g. `localhost,127.0.0.1,.svc,.cluster.local` |
-| openchamber.terminalShell | string | `""` | Shell for terminal sessions (`OPENCHAMBER_TERMINAL_SHELL`), e.g. `/bin/bash` |
-| openchamber.verboseRequestLogs | bool | `false` | Log every HTTP request (`OPENCHAMBER_VERBOSE_REQUEST_LOGS`) |
-| opencode.config | object | `{}` | OpenCode configuration rendered as `opencode.json` into a ConfigMap and loaded via `OPENCODE_CONFIG`. OpenCode merges it with the global config in `~/.config/opencode`, so settings changed in the UI keep working. Example: ```yaml config:   $schema: https://opencode.ai/config.json   model: anthropic/claude-sonnet-4-5   autoupdate: false ``` |
+| openchamber.extraArgs | list | `[]` | Additional arguments appended to the server command (`bun packages/web/bin/cli.js serve --foreground --port 3000`) |
+| opencode.config | object | `{}` | OpenCode configuration rendered as `opencode.json` into a ConfigMap and loaded via `OPENCODE_CONFIG`. OpenCode merges it with the global config in `~/.config/opencode`, so settings changed in the UI keep working. See the chart README for an example |
 | opencode.external.enabled | bool | `false` | Connect to an existing OpenCode server instead of starting one inside the container (`OPENCODE_HOST` and `OPENCODE_SKIP_START=true`) |
 | opencode.external.host | string | `""` | OpenCode server origin with an explicit port and no path, e.g. `http://opencode:4096` |
-| persistence.cache.enabled | bool | `false` | Store `~/.cache/opencode` (downloaded provider SDKs and plugins) on the data volume to speed up restarts. When disabled, the cache lives in the container and is downloaded again after a restart. |
-| persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes |
-| persistence.data.annotations | object | `{}` | Annotations for the PVC |
-| persistence.data.enabled | bool | `false` | Persist application state: `~/.config/openchamber` (settings, logins, paired devices, GitHub/Linear tokens), `~/.config/opencode` (OpenCode config), `~/.local/share/opencode` (provider credentials, session history), `~/.local/state/opencode` and `~/.ssh`. When disabled, an `emptyDir` is used and everything is lost when the pod is replaced. |
-| persistence.data.existingClaim | string | `""` | Use an existing PVC instead of creating one |
-| persistence.data.keep | bool | `true` | Keep the data PVC when the release is uninstalled or the Argo CD Application is deleted (`helm.sh/resource-policy: keep`). It holds the settings, logins and credentials. Ignored if `existingClaim` is set. Delete it manually with `kubectl delete pvc <fullname>-data` |
-| persistence.data.size | string | `"5Gi"` | Size of the PVC |
-| persistence.data.storageClass | string | `""` | Storage class. Empty uses the cluster default; `-` sets `storageClassName: ""`. |
-| persistence.workspaces.accessModes | list | `["ReadWriteOnce"]` | Access modes |
-| persistence.workspaces.annotations | object | `{}` | Annotations for the PVC |
-| persistence.workspaces.enabled | bool | `false` | Persist `~/workspaces`, where repositories, worktrees and build output live. When disabled, an `emptyDir` is used. |
-| persistence.workspaces.existingClaim | string | `""` | Use an existing PVC instead of creating one |
-| persistence.workspaces.keep | bool | `true` | Keep the workspaces PVC when the release is uninstalled or the Argo CD Application is deleted (`helm.sh/resource-policy: keep`). It holds the repositories, worktrees and build output. Ignored if `existingClaim` is set. Delete it manually with `kubectl delete pvc <fullname>-workspaces` |
-| persistence.workspaces.size | string | `"20Gi"` | Size of the PVC |
-| persistence.workspaces.storageClass | string | `""` | Storage class. Empty uses the cluster default; `-` sets `storageClassName: ""`. |
-| podAnnotations | object | `{}` | Annotations to add to the pod |
-| podLabels | object | `{}` | Labels to add to the pod |
-| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. The image runs as user `openchamber` (UID/GID 1000). |
-| policy.content | object | `{}` | Policy content rendered as JSON into a chart-managed Secret, e.g. `{enterpriseMode: true, organization: Acme}`. Ignored when `existingSecret.name` is set. |
-| policy.enabled | bool | `false` | Mount a `policy.json` at `/etc/openchamber/policy.json`. The policy file works with or without enterprise mode (e.g. `opencodeBinary`, `hideBuiltinSkillCatalogs`). See https://github.com/openchamber/openchamber/blob/main/packages/docs/content/docs/security.mdx |
-| policy.existingSecret.key | string | `"policy.json"` | Key of the policy file in the existing Secret |
-| policy.existingSecret.name | string | `""` | Name of an existing Secret holding the policy file |
-| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe |
-| resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resource requests and limits. Agents, language servers and builds run inside this container, so raise the memory limit for larger projects. |
-| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":false,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000}` | Container security context. The root filesystem stays writable because git, npm, bun and the agent's tools write to several locations in the home directory and `/tmp`. |
-| service.port | int | `80` | Service port. Traffic is forwarded to the container port 3000. |
-| service.type | string | `"ClusterIP"` | Service type |
-| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
-| serviceAccount.automount | bool | `false` | Automatically mount the ServiceAccount's API credentials. OpenChamber does not need access to the Kubernetes API. |
-| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
-| serviceAccount.name | string | `""` | The name of the service account to use. If not set and create is true, a name is generated using the fullname template |
-| ssh.privateKey.secretKeyRef | object | `{"key":"","name":""}` | Existing Secret holding an SSH private key (ed25519 recommended) to use for git over SSH. An init container copies it to `~/.ssh/id_ed25519` with mode 0600. When not set, the image generates a key on first start, which only survives restarts with `persistence.data` enabled. `name` and `key` are rendered with `tpl`, like all `secretKeyRef` values in this chart. |
-| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health","port":"http"},"periodSeconds":5,"timeoutSeconds":5}` | Startup probe. `/health` answers without authentication. The first start can be slow on small nodes, so up to 5 minutes are allowed. |
-| tolerations | list | `[]` | Tolerations for the pod |
-| tunnel.configPath | string | `""` | Path to a cloudflared config file for `managed-local` (`OPENCHAMBER_TUNNEL_CONFIG`). Mount the file with `extraVolumes`. |
+| ohMyOpencode.enabled | bool | `false` | Install and set up oh-my-opencode on first start (`OH_MY_OPENCODE=true`). Requires internet access. The setup marker is stored in `~/.config/opencode`, so keep `persistence.data` enabled to avoid re-running it after every restart |
 | tunnel.enabled | bool | `false` | Start a tunnel together with OpenChamber |
-| tunnel.hostname | string | `""` | Public hostname (`OPENCHAMBER_TUNNEL_HOSTNAME`), required for `managed-remote` |
-| tunnel.mode | string | `"quick"` | Tunnel mode (`OPENCHAMBER_TUNNEL_MODE`): `quick`, `managed-remote` or `managed-local` |
-| tunnel.ngrokAuthToken | object | not set | ngrok auth token (`NGROK_AUTHTOKEN`). Accepts an inline `value` (stored in a chart-managed Secret) or a `secretKeyRef`. |
 | tunnel.provider | string | `"cloudflare"` | Tunnel provider (`OPENCHAMBER_TUNNEL_PROVIDER`), e.g. `cloudflare` |
-| tunnel.token | object | not set | Tunnel token (`OPENCHAMBER_TUNNEL_TOKEN`), required for `managed-remote`. Accepts an inline `value` (stored in a chart-managed Secret) or a `secretKeyRef`. |
+| tunnel.mode | string | `"quick"` | Tunnel mode (`OPENCHAMBER_TUNNEL_MODE`): `quick`, `managed-remote` or `managed-local` |
+| tunnel.hostname | string | `""` | Public hostname (`OPENCHAMBER_TUNNEL_HOSTNAME`), required for `managed-remote` |
+| tunnel.token.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Tunnel token (`OPENCHAMBER_TUNNEL_TOKEN`), required for `managed-remote` |
+| tunnel.token.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| tunnel.token.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| tunnel.configPath | string | `""` | Path to a cloudflared config file for `managed-local` (`OPENCHAMBER_TUNNEL_CONFIG`). Mount the file with `volumes` and `volumeMounts` |
+| tunnel.ngrokAuthToken.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. ngrok auth token (`NGROK_AUTHTOKEN`) |
+| tunnel.ngrokAuthToken.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| tunnel.ngrokAuthToken.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| enterprise.enabled | bool | `false` | Enable enterprise mode (`OPENCHAMBER_ENTERPRISE_MODE=1`). Restricts model providers to the OpenCode config and turns off public tunnels, cloud speech and data-sending extensions unless allowed below |
+| enterprise.allowNetworkAccess | bool | `true` | Allow connections from other machines (`OPENCHAMBER_ALLOW_NETWORK_ACCESS=1`). Must stay `true` in Kubernetes, otherwise OpenChamber refuses to listen beyond the container |
+| enterprise.relayUrl | string | `""` | Self-hosted relay URL (`OPENCHAMBER_RELAY_URL`), e.g. `wss://relay.example.com/ws` |
+| enterprise.allowedExtensions | list | `[]` | Repository URLs extensions may be installed from (`OPENCHAMBER_ALLOWED_EXTENSIONS`), e.g. `["https://github.com/acme/"]` |
+| enterprise.allowLocalExtensions | bool | `false` | Allow installing extensions from a local folder (`OPENCHAMBER_ALLOW_LOCAL_EXTENSIONS=1`) |
+| enterprise.jev.url | string | `""` | Classification (Jev) endpoint (`OPENCHAMBER_JEV_URL`) |
+| enterprise.jev.model | string | `""` | Classification model (`OPENCHAMBER_JEV_MODEL`) |
+| enterprise.jev.apiKey.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. API key for the classification endpoint (`OPENCHAMBER_JEV_API_KEY`) |
+| enterprise.jev.apiKey.secretKeyRef.name | string | `""` | Name of an existing Secret |
+| enterprise.jev.apiKey.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
+| policy.enabled | bool | `false` | Mount a `policy.json` at `/etc/openchamber/policy.json`. The policy file works with or without enterprise mode (e.g. `opencodeBinary`, `hideBuiltinSkillCatalogs`). See the [security documentation](https://github.com/openchamber/openchamber/blob/main/packages/docs/content/docs/security.mdx) |
+| policy.content | object | `{}` | Policy content rendered as JSON into a chart-managed Secret, e.g. `{enterpriseMode: true, organization: Acme}`. Ignored when `existingSecret.name` is set |
+| policy.existingSecret.name | string | `""` | Name of an existing Secret holding the policy file |
+| policy.existingSecret.key | string | `"policy.json"` | Key of the policy file in the existing Secret |
+| ssh.privateKey.secretKeyRef.name | string | `""` | Name of an existing Secret holding an SSH private key (ed25519 recommended) to use for git over SSH. An init container copies it to `~/.ssh/id_ed25519` with mode 0600. When not set, the image generates a key on first start, which only survives restarts with `persistence.data` enabled. Rendered with `tpl` |
+| ssh.privateKey.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set. Rendered with `tpl` |
+
+### Security
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod-level security context. The image runs as user `openchamber` (UID/GID 1000) |
+| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":false,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000}` | Container-level security context. The root filesystem stays writable because git, npm, bun and the agent's tools write to several locations in the home directory and `/tmp` |
+
+### Networking
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| service.type | string | `"ClusterIP"` | Kubernetes Service type |
+| service.port | int | `80` | Service port. Traffic is forwarded to the container port 3000 |
+| ingress.enabled | bool | `false` | Specifies whether an Ingress should be created. OpenChamber gives shell access to the pod, so only expose it with `auth.uiPassword` enabled |
+| ingress.className | string | `""` | Ingress class name |
+| ingress.annotations | object | `{}` | Annotations to add to the Ingress. OpenChamber needs WebSockets, unbuffered SSE, long read timeouts and large request bodies; see the chart README for an ingress-nginx example |
+| ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | Ingress hosts and their paths |
+| ingress.tls | list | `[]` | Ingress TLS configuration |
+| httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created. Requires the [Gateway API](https://gateway-api.sigs.k8s.io/guides/) CRDs and a suitable controller in the cluster |
+| httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
+| httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
+| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
+| httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters. Long-lived WebSocket and SSE connections need generous timeouts; with Gateway API v1.2+ add `timeouts: {request: "0s"}` to a rule |
+
+### Resources
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the container. Agents, language servers and builds run inside this container, so raise the memory limit for larger projects |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health","port":"http"},"periodSeconds":5,"timeoutSeconds":5}` | Startup probe configuration. Empty (`{}`) disables the probe. `/health` answers without authentication. The first start can be slow on small nodes, so up to 5 minutes are allowed |
+| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":30,"timeoutSeconds":5}` | Liveness probe configuration. Empty (`{}`) disables the probe |
+| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+
+### Environment
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| env | object | `{}` | Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry with the name of a variable the chart sets replaces it |
+| envFrom | list | `[]` | Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax, e.g. model provider API keys such as `ANTHROPIC_API_KEY` |
+
+### Storage
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| persistence.data.enabled | bool | `true` | Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used and everything is lost when the pod is replaced. Persists application state: `~/.config/openchamber` (settings, logins, paired devices, GitHub/Linear tokens), `~/.config/opencode` (OpenCode config), `~/.local/share/opencode` (provider credentials, session history), `~/.local/state/opencode` and `~/.ssh` |
+| persistence.data.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
+| persistence.data.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`). It holds the settings, logins and credentials. Delete it manually with `kubectl delete pvc <fullname>-data` |
+| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
+| persistence.data.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
+| persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
+| persistence.data.size | string | `"5Gi"` | Size of the PersistentVolumeClaim |
+| persistence.workspaces.enabled | bool | `true` | Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. Persists `~/workspaces`, where repositories, worktrees and build output live |
+| persistence.workspaces.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
+| persistence.workspaces.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`). It holds the repositories, worktrees and build output. Delete it manually with `kubectl delete pvc <fullname>-workspaces` |
+| persistence.workspaces.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
+| persistence.workspaces.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
+| persistence.workspaces.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
+| persistence.workspaces.size | string | `"20Gi"` | Size of the PersistentVolumeClaim |
+| persistence.cache.enabled | bool | `false` | Store `~/.cache/opencode` (downloaded provider SDKs and plugins) on the data volume to speed up restarts. When disabled, the cache lives in the container and is downloaded again after a restart |
+| volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
+| volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
+
+### Scheduling
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| nodeSelector | object | `{}` | Node labels for pod assignment |
+| tolerations | list | `[]` | Tolerations for pod assignment |
+| affinity | object | `{}` | Affinity rules for pod assignment |
+
+### Extras
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `extraVolumes` | `volumes` |
+| `extraVolumeMounts` | `volumeMounts` |
+| `extraInitContainers` | `initContainers` |
+| `env` (list of `name` / `value` / `valueFrom`) | `env` (map of variable name to a value or a `valueFrom` object) |
+
+Rendering fails if an old key is set or if `env` is a list. For example, `env: [{name: OPENCODE_DISABLE_AUTOUPDATE, value: "true"}]` becomes `env: {OPENCODE_DISABLE_AUTOUPDATE: "true"}`. Behaviour changes:
+
+- The data and workspaces PVCs (`<fullname>-data` 5Gi and `<fullname>-workspaces` 20Gi) are now created by default (`persistence.data.enabled` and `persistence.workspaces.enabled` are `true`). Set them to `false` to keep the old `emptyDir` behaviour. Names, access modes and sizes are unchanged, so an existing PVC is adopted.
+- `persistence.<name>.existingClaim` is used even if `enabled` is `false`.
+- An `env` entry with the name of a variable the chart sets replaces it instead of adding a second entry. Numbers and booleans are rendered as quoted strings and values are rendered with `tpl`.
+- `ssh.privateKey.secretKeyRef.name` without `key` fails rendering, and so does `secretKeyRef.name` without `key` for the other secrets, instead of falling back to `value`.
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

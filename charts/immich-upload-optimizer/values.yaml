@@ -105,6 +105,27 @@ config:
       command: ""
       extensions: [3gp, 3gpp, avi, flv, m4v, mkv, mts, m2ts, m2t, mp4, insv, mpg, mpe, mpeg, mov, webm, wmv]
 
+# -- Pod-level security context
+# @section -- Security
+podSecurityContext:
+  fsGroup: 1000
+
+# -- Container-level security context. The chart mounts a writable `emptyDir`
+# at `/tmp` for encoder temp files; the rest of the root filesystem stays
+# read-only
+# @section -- Security
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
 service:
   # -- Kubernetes Service type
   # @section -- Networking
@@ -201,30 +222,9 @@ readinessProbe:
 # @section -- Resources
 startupProbe: {}
 
-# -- Pod-level security context
-# @section -- Security
-podSecurityContext:
-  fsGroup: 1000
-
-# -- Container-level security context. The chart mounts a writable `emptyDir`
-# at `/tmp` for encoder temp files; the rest of the root filesystem stays
-# read-only
-# @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  capabilities:
-    drop:
-      - ALL
-  seccompProfile:
-    type: RuntimeDefault
-
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`. A variable named like one of the chart's own
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. A variable named like one of the chart's own
 # `IUO_*` variables replaces it. Values are rendered with `tpl`: a literal
 # `{{`/`}}` must be escaped (e.g. `{{ "{{" }}`)
 # @section -- Environment

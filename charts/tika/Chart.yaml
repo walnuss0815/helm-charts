@@ -1,6 +1,6 @@
 apiVersion: v2
 name: tika
-description: A Helm chart for Kubernetes
+description: Apache Tika server for extracting text and metadata from documents
 type: application
 version: 0.2.2
 # renovate: image=apache/tika

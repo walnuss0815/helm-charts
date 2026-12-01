@@ -27,7 +27,7 @@ OpenChamber {{ .Chart.AppVersion }} has been deployed.
 
 2. Sign in:
 {{- if .Values.auth.uiPassword.enabled }}
-{{- if include "openchamber.hasSecretRef" .Values.auth.uiPassword }}
+{{- if .Values.auth.uiPassword.secretKeyRef.name }}
   Use the password stored in Secret "{{ include "openchamber.secretRefName" (dict "ref" .Values.auth.uiPassword.secretKeyRef "ctx" $) }}" (key "{{ include "openchamber.secretRefKey" (dict "ref" .Values.auth.uiPassword.secretKeyRef "ctx" $) }}").
 {{- else }}
   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "openchamber.secretName" . }} -o jsonpath="{.data.ui-password}" | base64 -d
@@ -40,18 +40,18 @@ OpenChamber {{ .Chart.AppVersion }} has been deployed.
   # to all code and credentials stored in it. Only use this behind an     #
   # authenticating proxy or on a fully trusted network.                   #
   ##########################################################################
-{{- if include "openchamber.hasSecret" .Values.auth.uiPassword }}
+{{- if include "openchamber.secretConfigured" .Values.auth.uiPassword }}
 
   NOTE: auth.uiPassword.value/secretKeyRef is set but ignored because
   auth.uiPassword.enabled=false.
 {{- end }}
 {{- end }}
-{{- if not .Values.persistence.data.enabled }}
+{{- if not (include "openchamber.claimName" (dict "root" $ "name" "data")) }}
 
 WARNING: persistence.data is disabled. Settings, provider logins, chat
 history and the generated SSH key are lost whenever the pod is replaced.
 {{- end }}
-{{- if not .Values.persistence.workspaces.enabled }}
+{{- if not (include "openchamber.claimName" (dict "root" $ "name" "workspaces")) }}
 
 WARNING: persistence.workspaces is disabled. Repositories and unpushed work
 in ~/workspaces are lost whenever the pod is replaced.

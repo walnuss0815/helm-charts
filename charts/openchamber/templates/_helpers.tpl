@@ -76,53 +76,94 @@ Name of the chart-managed Secret
 {{- end }}
 
 {{/*
-Name of the data PVC
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "openchamber.env" (dict "env" .Values.env "root" $)
 */}}
-{{- define "openchamber.dataClaimName" -}}
-{{- default (printf "%s-data" (include "openchamber.fullname" .)) .Values.persistence.data.existingClaim }}
+{{- define "openchamber.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
 {{- end }}
 
 {{/*
-Name of the workspaces PVC
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+Usage: include "openchamber.claimName" (dict "root" $ "name" "data")
 */}}
-{{- define "openchamber.workspacesClaimName" -}}
-{{- default (printf "%s-workspaces" (include "openchamber.fullname" .)) .Values.persistence.workspaces.existingClaim }}
+{{- define "openchamber.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "openchamber.fullname" .root }}-{{ .name }}
+{{- end -}}
 {{- end }}
 
 {{/*
-Returns "true" when a {value, secretKeyRef} object has a secretKeyRef
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "openchamber.volumeSource" (dict "root" $ "name" "data" "shared" false)
 */}}
-{{- define "openchamber.hasSecretRef" -}}
-{{- if and . .secretKeyRef .secretKeyRef.name .secretKeyRef.key }}true{{ end }}
+{{- define "openchamber.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "openchamber.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}
+
+{{- define "openchamber.secretConfigured" -}}
+{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-Returns "true" when a {value, secretKeyRef} object is configured
+valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
+"key" is the key of the value in the chart-managed Secret.
+Usage: include "openchamber.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
 */}}
-{{- define "openchamber.hasSecret" -}}
-{{- if or (include "openchamber.hasSecretRef" .) (and . .value) }}true{{ end }}
+{{- define "openchamber.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else }}
+  name: {{ include "openchamber.fullname" .root }}
+  key: {{ .key | quote }}
+  {{- end }}
 {{- end }}
 
 {{/*
 Secret-backed values that are configured, as a dict of
-<chart Secret key> => {env, item}. Only enabled features are included.
+<chart Secret key> => {env, path, item}. Only enabled features are included.
 */}}
 {{- define "openchamber.secretItems" -}}
 {{- $items := dict }}
 {{- if .Values.auth.uiPassword.enabled }}
-{{- $_ := set $items "ui-password" (dict "env" "OPENCHAMBER_UI_PASSWORD" "item" .Values.auth.uiPassword) }}
+{{- $_ := set $items "ui-password" (dict "env" "OPENCHAMBER_UI_PASSWORD" "path" "auth.uiPassword" "item" .Values.auth.uiPassword) }}
 {{- end }}
-{{- $_ := set $items "jwt-secret" (dict "env" "OPENCODE_JWT_SECRET" "item" .Values.auth.jwtSecret) }}
+{{- $_ := set $items "jwt-secret" (dict "env" "OPENCODE_JWT_SECRET" "path" "auth.jwtSecret" "item" .Values.auth.jwtSecret) }}
 {{- if .Values.tunnel.enabled }}
-{{- $_ := set $items "tunnel-token" (dict "env" "OPENCHAMBER_TUNNEL_TOKEN" "item" .Values.tunnel.token) }}
-{{- $_ := set $items "ngrok-authtoken" (dict "env" "NGROK_AUTHTOKEN" "item" .Values.tunnel.ngrokAuthToken) }}
+{{- $_ := set $items "tunnel-token" (dict "env" "OPENCHAMBER_TUNNEL_TOKEN" "path" "tunnel.token" "item" .Values.tunnel.token) }}
+{{- $_ := set $items "ngrok-authtoken" (dict "env" "NGROK_AUTHTOKEN" "path" "tunnel.ngrokAuthToken" "item" .Values.tunnel.ngrokAuthToken) }}
 {{- end }}
 {{- if .Values.enterprise.enabled }}
-{{- $_ := set $items "jev-api-key" (dict "env" "OPENCHAMBER_JEV_API_KEY" "item" .Values.enterprise.jev.apiKey) }}
+{{- $_ := set $items "jev-api-key" (dict "env" "OPENCHAMBER_JEV_API_KEY" "path" "enterprise.jev.apiKey" "item" .Values.enterprise.jev.apiKey) }}
 {{- end }}
 {{- $configured := dict }}
 {{- range $key, $entry := $items }}
-{{- if include "openchamber.hasSecret" $entry.item }}
+{{- if include "openchamber.secretConfigured" $entry.item }}
 {{- $_ := set $configured $key $entry }}
 {{- end }}
 {{- end }}
@@ -138,14 +179,7 @@ the chart-managed Secret, references from the referenced Secret.
 {{- range $key, $entry := $items }}
 - name: {{ $entry.env }}
   valueFrom:
-    secretKeyRef:
-      {{- if include "openchamber.hasSecretRef" $entry.item }}
-      name: {{ include "openchamber.secretRefName" (dict "ref" $entry.item.secretKeyRef "ctx" $) }}
-      key: {{ include "openchamber.secretRefKey" (dict "ref" $entry.item.secretKeyRef "ctx" $) }}
-      {{- else }}
-      name: {{ include "openchamber.secretName" $ }}
-      key: {{ $key }}
-      {{- end }}
+    {{- include "openchamber.secretKeyRef" (dict "root" $ "secret" $entry.item "path" $entry.path "key" $key) | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -181,21 +215,117 @@ Usage: include "openchamber.secretRefName" (dict "ref" .secretKeyRef "ctx" $)
 {{- end }}
 
 {{/*
-Validate values and fail early on unsafe or incomplete configuration
+Environment variables the chart sets itself, before the user's env.
 */}}
-{{- define "openchamber.validate" -}}
-{{- if and .Values.auth.uiPassword.enabled (not (include "openchamber.hasSecret" .Values.auth.uiPassword)) }}
-{{- fail "auth.uiPassword.enabled=true requires auth.uiPassword.value or auth.uiPassword.secretKeyRef (name and key). To run without a UI password, explicitly set auth.uiPassword.enabled=false." }}
+{{- define "openchamber.chartEnv" -}}
+{{- $lanUrl := include "openchamber.lanUrl" . }}
+- name: OPENCHAMBER_HOST
+  value: "0.0.0.0"
+{{- if not .Values.auth.uiPassword.enabled }}
+- name: OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN
+  value: "true"
 {{- end }}
-{{- if and .Values.opencode.external.enabled (not .Values.opencode.external.host) }}
-{{- fail "opencode.external.enabled=true requires opencode.external.host (e.g. http://opencode:4096)." }}
+{{- with include "openchamber.secretEnv" . | trim }}
+{{ . }}
 {{- end }}
-{{- if and .Values.tunnel.enabled (eq .Values.tunnel.mode "managed-remote") }}
-{{- if or (not .Values.tunnel.hostname) (not (include "openchamber.hasSecret" .Values.tunnel.token)) }}
-{{- fail "tunnel.mode=managed-remote requires tunnel.hostname and tunnel.token (value or secretKeyRef)." }}
+{{- with .Values.auth.sessionTtlHours }}
+- name: OPENCHAMBER_UI_SESSION_TTL_HOURS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.auth.trustedSessionTtlDays }}
+- name: OPENCHAMBER_UI_TRUSTED_SESSION_TTL_DAYS
+  value: {{ . | quote }}
+{{- end }}
+{{- with $lanUrl }}
+- name: OPENCHAMBER_LAN_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- if .Values.openchamber.apiOnly }}
+- name: OPENCHAMBER_API_ONLY
+  value: "true"
+{{- end }}
+{{- with .Values.openchamber.frameAncestors }}
+- name: OPENCHAMBER_FRAME_ANCESTORS
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.openchamber.compressApi }}
+- name: OPENCHAMBER_COMPRESS_API
+  value: {{ . | quote }}
+{{- end }}
+{{- if .Values.openchamber.verboseRequestLogs }}
+- name: OPENCHAMBER_VERBOSE_REQUEST_LOGS
+  value: "true"
+{{- end }}
+{{- with .Values.openchamber.terminalShell }}
+- name: OPENCHAMBER_TERMINAL_SHELL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.openchamber.proxy.httpProxy }}
+- name: HTTP_PROXY
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.openchamber.proxy.httpsProxy }}
+- name: HTTPS_PROXY
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.openchamber.proxy.noProxy }}
+- name: NO_PROXY
+  value: {{ . | quote }}
+{{- end }}
+{{- if .Values.opencode.config }}
+- name: OPENCODE_CONFIG
+  value: /etc/opencode/opencode.json
+{{- end }}
+{{- if .Values.opencode.external.enabled }}
+- name: OPENCODE_HOST
+  value: {{ .Values.opencode.external.host | quote }}
+- name: OPENCODE_SKIP_START
+  value: "true"
+{{- end }}
+{{- if .Values.ohMyOpencode.enabled }}
+- name: OH_MY_OPENCODE
+  value: "true"
+{{- end }}
+{{- if .Values.tunnel.enabled }}
+- name: OPENCHAMBER_TUNNEL_PROVIDER
+  value: {{ .Values.tunnel.provider | quote }}
+- name: OPENCHAMBER_TUNNEL_MODE
+  value: {{ .Values.tunnel.mode | quote }}
+{{- with .Values.tunnel.hostname }}
+- name: OPENCHAMBER_TUNNEL_HOSTNAME
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.tunnel.configPath }}
+- name: OPENCHAMBER_TUNNEL_CONFIG
+  value: {{ . | quote }}
 {{- end }}
 {{- end }}
-{{- if and .Values.policy.enabled (not .Values.policy.existingSecret.name) (not .Values.policy.content) }}
-{{- fail "policy.enabled=true requires policy.content or policy.existingSecret.name." }}
+{{- if .Values.enterprise.enabled }}
+- name: OPENCHAMBER_ENTERPRISE_MODE
+  value: "1"
+{{- if .Values.enterprise.allowNetworkAccess }}
+- name: OPENCHAMBER_ALLOW_NETWORK_ACCESS
+  value: "1"
+{{- end }}
+{{- with .Values.enterprise.relayUrl }}
+- name: OPENCHAMBER_RELAY_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.enterprise.allowedExtensions }}
+- name: OPENCHAMBER_ALLOWED_EXTENSIONS
+  value: {{ join "," . | quote }}
+{{- end }}
+{{- if .Values.enterprise.allowLocalExtensions }}
+- name: OPENCHAMBER_ALLOW_LOCAL_EXTENSIONS
+  value: "1"
+{{- end }}
+{{- with .Values.enterprise.jev.url }}
+- name: OPENCHAMBER_JEV_URL
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.enterprise.jev.model }}
+- name: OPENCHAMBER_JEV_MODEL
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- end }}

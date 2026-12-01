@@ -57,6 +57,7 @@ jobs:
         with:
           chart-search-root: charts
           version: v1.14.2
+          sort-values-order: file
 
       # Stages only the changed charts, like the release workflow
       - name: Commit and push

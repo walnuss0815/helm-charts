@@ -1,6 +1,6 @@
 apiVersion: v2
 name: keycloak
-description: A Helm chart for Keycloak, the open source identity and access management solution, with an optional CloudNativePG database.
+description: Keycloak, the open source identity and access management solution, with a bundled CloudNativePG database
 type: application
 version: 0.2.0
 # renovate: image=quay.io/keycloak/keycloak

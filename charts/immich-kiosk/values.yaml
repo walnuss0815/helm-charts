@@ -2,54 +2,61 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the deployment.
+# -- Number of pod replicas
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration.
 image:
-  # -- Image repository.
+  # -- Container image repository
+  # @section -- General
   repository: ghcr.io/damongolding/immich-kiosk
-  # -- Image pull policy.
+  # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
-  # -- Image tag. Defaults to the chart's `appVersion` if not set.
+  # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Secrets for pulling images from a private registry.
-# ref: https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the chart name.
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the full chart name.
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration.
-# ref: https://kubernetes.io/docs/concepts/security/service-accounts/
 serviceAccount:
-  # -- Specifies whether a service account should be created.
+  # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount the ServiceAccount's API credentials into the pod.
-  # Immich Kiosk does not need access to the Kubernetes API.
+  # -- Automatically mount the service account's API credentials. Immich
+  # Kiosk does not need access to the Kubernetes API
+  # @section -- General
   automount: false
-  # -- Annotations to add to the service account.
+  # -- Annotations to add to the service account
+  # @section -- General
   annotations: {}
-  # -- Name of the service account to use.
-  # If not set and `create` is true, a name is generated using the fullname template.
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
-# -- Annotations to add to the pod.
-# ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/
+# -- Annotations to add to the pod
+# @section -- General
 podAnnotations: {}
 
-# -- Labels to add to the pod.
-# ref: https://kubernetes.io/docs/concepts/overview/working-with-objects/labels/
+# -- Labels to add to the pod
+# @section -- General
 podLabels: {}
 
-# -- Pod-level security context.
-# Runs as the image's distroless nonroot user (65532).
-# Set keys or the whole value to `null` to opt out.
-# ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-pod
+# -- Pod-level security context. Runs as the image's distroless non-root user
+# `65532`. Helm merges maps: set a key to `null` to remove it, or the whole
+# value to `null`
+# @section -- Security
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 65532
@@ -57,9 +64,8 @@ podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container-level security context.
-# The root filesystem stays writable.
-# ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/#set-the-security-context-for-a-container
+# -- Container-level security context. The root filesystem stays writable
+# @section -- Security
 securityContext:
   allowPrivilegeEscalation: false
   capabilities:
@@ -69,63 +75,67 @@ securityContext:
   runAsUser: 65532
   runAsGroup: 65532
 
-# -- Kubernetes Service configuration.
-# ref: https://kubernetes.io/docs/concepts/services-networking/service/
 service:
-  # -- Service type.
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
-  # -- Service port.
+  # -- Service port
+  # @section -- Networking
   port: 3000
 
-# -- Ingress configuration.
-# ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
 ingress:
-  # -- Enable ingress.
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
-  # -- Ingress class name.
+  # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations.
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hosts configuration.
+  #   cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and their paths
+  # @section -- Networking
   hosts:
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
-  # -- Ingress TLS configuration.
+  # -- Ingress TLS configuration
+  # @section -- Networking
   tls: []
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Expose the service via Gateway API HTTPRoute.
-# Requires Gateway API resources and a suitable controller installed in the cluster.
-# ref: https://gateway-api.sigs.k8s.io/guides/
 httpRoute:
-  # -- Enable HTTPRoute.
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations.
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
   annotations: {}
-  # -- Gateways this route is attached to.
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
   parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
-  # -- Hostnames matching the HTTP host header.
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches
+  # @section -- Networking
   hostnames:
-  - chart-example.local
-  # -- List of routing rules and filters applied to matched requests.
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
   rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
 
-# -- Resource requests and limits for the container.
-# Kiosk processes images in memory; raise the limit for high-resolution photos.
-# ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+# -- CPU and memory requests and the memory limit of the container. Kiosk
+# processes images in memory; raise the limit for high-resolution photos
+# @section -- Resources
 resources:
   requests:
     cpu: 25m
@@ -133,105 +143,137 @@ resources:
   limits:
     memory: 512Mi
 
-# -- Liveness probe configuration.
-# ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/
+# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 livenessProbe:
   exec:
     command:
       - /kiosk
       - --healthcheck
 
-# -- Readiness probe configuration.
+# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 readinessProbe:
   exec:
     command:
       - /kiosk
       - --healthcheck
 
-# -- Node selector for pod scheduling.
-nodeSelector: {}
-
-# -- Tolerations for pod scheduling.
-tolerations: []
-
-# -- Affinity rules for pod scheduling.
-affinity: {}
-
-# -- Additional environment variables as a map of variable name to value. Values are rendered with `tpl`.
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
+# my-secret, key: api-key}}`
+# @section -- Environment
 env: {}
 
-# -- Additional environment variables as a map of variable name to a Kubernetes `valueFrom` object,
-# e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`.
-envFrom: {}
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []
+
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
+# @section -- Extras
 extraManifests: []
 
 # The `immich.apiKey`, `password` and `weather.apiKey` secrets share the same
-# interface: configure either an inline `value` (written to a dedicated chart-managed
-# Secret at deploy time) or a `secretKeyRef` referencing an existing Secret. Secrets are
-# injected into the pod via the app's docker-secret / `*_FILE` environment variables
-# (`KIOSK_IMMICH_API_KEY_FILE`, `KIOSK_PASSWORD_FILE`, `KIOSK_WEATHER_API_KEY_FILE`)
-# and never end up in the ConfigMap.
-# ref: https://docs.immichkiosk.app/configuration/core/#secrets
+# interface: configure either an inline `value` (written to a dedicated
+# chart-managed Secret) or a `secretKeyRef` referencing an existing Secret.
+# Secrets are mounted as files and passed to the app through its
+# `KIOSK_IMMICH_API_KEY_FILE`, `KIOSK_PASSWORD_FILE` and
+# `KIOSK_WEATHER_API_KEY_FILE` variables, so they never end up in the
+# ConfigMap. See the [Immich Kiosk secrets documentation](https://docs.immichkiosk.app/configuration/core/#secrets)
 
-# -- Immich server connection configuration.
 immich:
-  # -- URL of the Immich server (internal cluster URL).
+  # -- URL of the Immich server (internal cluster URL)
+  # @section -- Application
   url: ""
-  # -- External URL of the Immich server, used for generating links.
+  # -- External URL of the Immich server, used for generating links
+  # @section -- Application
   externalURL: ""
-  # -- Immich API key configuration.
   apiKey:
-    # -- API key value (plaintext). Use `secretKeyRef` instead for production.
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
+    # read through `KIOSK_IMMICH_API_KEY_FILE`
+    # @section -- Application
     value: ""
-    # -- Reference to a Kubernetes Secret containing the API key.
     secretKeyRef:
-      # -- Name of the secret.
+      # -- Name of an existing Secret
+      # @section -- Application
       name: ""
-      # -- Key within the secret.
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
       key: ""
 
-# -- Password protection for the kiosk UI.
-# ref: https://docs.immichkiosk.app/configuration/additional-options/#password
 password:
-  # -- Password value (plaintext). Use `secretKeyRef` instead for production.
+  # -- Plain-text value, stored in a chart-managed Secret and referenced
+  # through `secretKeyRef`, never written into the pod spec. Ignored if
+  # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
+  # read through `KIOSK_PASSWORD_FILE`. Protects the kiosk UI, see the
+  # [password documentation](https://docs.immichkiosk.app/configuration/additional-options/#password)
+  # @section -- Application
   value: ""
-  # -- Reference to a Kubernetes Secret containing the password.
   secretKeyRef:
-    # -- Name of the secret.
+    # -- Name of an existing Secret
+    # @section -- Application
     name: ""
-    # -- Key within the secret.
+    # -- Key within the Secret. Required if `name` is set
+    # @section -- Application
     key: ""
 
-# -- Weather configuration.
-# ref: https://docs.immichkiosk.app/configuration/weather/
 weather:
-  # -- OpenWeatherMap API key configuration.
-  # The key is injected into each configured weather location at startup via the
-  # app's `KIOSK_WEATHER_API_KEY_FILE` docker-secret mechanism; leave the `api`
-  # field of the locations in `config` empty.
   apiKey:
-    # -- Weather API key value (plaintext). Use `secretKeyRef` instead for production.
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. OpenWeatherMap API
+    # key, mounted as a file and read through `KIOSK_WEATHER_API_KEY_FILE`; it
+    # is injected into each weather location at startup, so leave the `api`
+    # field of the locations in `config` empty. See the
+    # [weather documentation](https://docs.immichkiosk.app/configuration/weather/)
+    # @section -- Application
     value: ""
-    # -- Reference to a Kubernetes Secret containing the weather API key.
     secretKeyRef:
-      # -- Name of the secret.
+      # -- Name of an existing Secret
+      # @section -- Application
       name: ""
-      # -- Key within the secret.
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
       key: ""
 
-# -- Locale for Immich Kiosk display formatting.
-# ref: https://www.localeplanet.com/icu/
+# -- Locale for display formatting, see the
+# [ICU locale list](https://www.localeplanet.com/icu/)
+# @section -- Application
 lang: en_GB
 
-# -- Time zone for Immich Kiosk.
-# ref: https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List
+# -- Time zone, see the
+# [tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List)
+# @section -- Application
 timeZone: "UTC"
 
-# -- Immich Kiosk application configuration.
-# ref: https://docs.immichkiosk.app/configuration/
+# -- Immich Kiosk application configuration, rendered as the app's
+# `config.yaml`. See the
+# [configuration documentation](https://docs.immichkiosk.app/configuration/)
+# @section -- Application
 config: {}
   # ## Clock
   # show_time: true
@@ -251,5 +293,6 @@ config: {}
   #       unit: metric
   #       lang: en
 
-# -- Custom CSS injected into the kiosk UI.
+# -- Custom CSS injected into the kiosk UI
+# @section -- Application
 customCSS: ""

@@ -62,36 +62,56 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "immich-kiosk.env" (dict "env" .Values.env "root" $)
+*/}}
+{{- define "immich-kiosk.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Returns "true" when a secret entry is configured, i.e. an inline `value` is set
-or a fully populated `secretKeyRef` is provided.
+or `secretKeyRef.name` is set.
 Usage: include "immich-kiosk.secretConfigured" .Values.password
 */}}
 {{- define "immich-kiosk.secretConfigured" -}}
-{{- if or .value (and .secretKeyRef .secretKeyRef.name .secretKeyRef.key) -}}true{{- end -}}
+{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
 Resolve the name of the Kubernetes Secret backing a secret entry.
-A fully populated `secretKeyRef` wins; otherwise the chart-managed Secret
-named `<fullname>-<suffix>` is used.
+`secretKeyRef.name` (rendered with tpl) wins; otherwise the chart-managed
+Secret named `<fullname>-<suffix>` is used.
 Usage: include "immich-kiosk.secretName" (dict "root" $ "config" .Values.password "suffix" "password")
 */}}
 {{- define "immich-kiosk.secretName" -}}
-{{- if and .config.secretKeyRef.name .config.secretKeyRef.key -}}
-{{- .config.secretKeyRef.name -}}
+{{- $ref := .config.secretKeyRef | default dict -}}
+{{- if $ref.name -}}
+{{- tpl (toString $ref.name) .root -}}
 {{- else -}}
 {{- include "immich-kiosk.fullname" .root }}-{{ .suffix }}
 {{- end -}}
 {{- end -}}
 
 {{/*
-Resolve the key within a Secret backing a secret entry.
-Falls back to the chart-managed key given via `default`.
-Usage: include "immich-kiosk.secretKey" (dict "config" .Values.password "default" "password")
+Resolve the key within a Secret backing a secret entry. `secretKeyRef.key` is
+required if `secretKeyRef.name` is set; otherwise the chart-managed key given
+via `default` is used.
+Usage: include "immich-kiosk.secretKey" (dict "root" $ "config" .Values.password "default" "password" "path" "password")
 */}}
 {{- define "immich-kiosk.secretKey" -}}
-{{- if and .config.secretKeyRef.name .config.secretKeyRef.key -}}
-{{- .config.secretKeyRef.key -}}
+{{- $ref := .config.secretKeyRef | default dict -}}
+{{- if $ref.name -}}
+{{- tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root -}}
 {{- else -}}
 {{- .default -}}
 {{- end -}}

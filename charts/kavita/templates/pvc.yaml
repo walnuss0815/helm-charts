@@ -1,5 +1,6 @@
 {{- range $key, $value := .Values.persistence }}
 {{- if and $value.enabled (not $value.existingClaim) }}
+---
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
@@ -30,6 +31,5 @@ spec:
   storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
----
 {{- end }}
 {{- end }}

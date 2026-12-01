@@ -1,6 +1,6 @@
 apiVersion: v2
 name: linkwarden
-description: A Helm chart for Linkwarden
+description: Linkwarden, a self-hosted collaborative bookmark manager that archives web pages, with a bundled CloudNativePG database
 type: application
 version: 1.1.4
 # renovate: image=ghcr.io/linkwarden/linkwarden
@@ -9,9 +9,3 @@ maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com
     url: https://github.com/walnuss0815
-
-dependencies:
-  - name: postgres
-    version: "1.1.1"
-    repository: https://walnuss0815.github.io/helm-charts
-    condition: postgres.enabled

@@ -1,0 +1,79 @@
+# Install test with an external database: the chart creates no CNPG Cluster,
+# and the database password comes from a secretKeyRef. The throw-away
+# PostgreSQL below is bootstrapped with the credentials Linkwarden expects.
+nextauth:
+  secret:
+    value: "ci-test-secret"
+
+postgres:
+  enabled: false
+  host: linkwarden-ci-db
+  port: 5432
+  password:
+    secretKeyRef:
+      name: linkwarden-ci-db
+      key: POSTGRES_PASSWORD
+
+extraManifests:
+  - |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: linkwarden-ci-db
+    stringData:
+      POSTGRES_PASSWORD: linkwarden-ci-password
+  - |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: linkwarden-ci-db
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: linkwarden-ci-db
+      template:
+        metadata:
+          labels:
+            app: linkwarden-ci-db
+        spec:
+          containers:
+            - name: postgres
+              image: postgres:18.1-alpine
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: linkwarden-ci-db
+                      key: POSTGRES_PASSWORD
+                - name: POSTGRES_USER
+                  value: linkwarden
+                - name: POSTGRES_DB
+                  value: linkwarden
+              ports:
+                - name: postgres
+                  containerPort: 5432
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql
+              readinessProbe:
+                exec:
+                  command: ["pg_isready", "-U", "linkwarden"]
+                initialDelaySeconds: 5
+                periodSeconds: 5
+          volumes:
+            - name: data
+              emptyDir: {}
+  - |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: linkwarden-ci-db
+    spec:
+      selector:
+        app: linkwarden-ci-db
+      ports:
+        - name: postgres
+          port: 5432
+          targetPort: postgres

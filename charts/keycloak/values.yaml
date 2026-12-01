@@ -284,6 +284,34 @@ tls:
   # @section -- TLS
   httpEnabled: false
 
+## @section Security
+
+# -- Pod-level security context
+# @section -- Security
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context of the Keycloak and build containers.
+# `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto`
+# @section -- Security
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
 ## @section Networking
 
 service:
@@ -378,34 +406,6 @@ networkPolicy:
     # @section -- Networking
     extraEgress: []
 
-## @section Security
-
-# -- Pod-level security context
-# @section -- Security
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-  fsGroupChangePolicy: OnRootMismatch
-  seccompProfile:
-    type: RuntimeDefault
-
-# -- Container-level security context of the Keycloak and build containers.
-# `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto`
-# @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  capabilities:
-    drop:
-      - ALL
-  seccompProfile:
-    type: RuntimeDefault
-
 ## @section Resources
 
 # -- CPU and memory requests and the memory limit of the container. Always set
@@ -473,8 +473,9 @@ autoscaling:
 ## @section Environment
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`. Also set in the build init container. Use
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry named like one of the chart's own
+# variables replaces it. Also set in the build init container. Use
 # `KCRAW_*` names for secrets that may contain `$`
 # @section -- Environment
 env: {}
@@ -497,60 +498,6 @@ volumes: []
 # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
 # @section -- Storage
 volumeMounts: []
-
-## @section Monitoring
-
-serviceMonitor:
-  # -- Specifies whether a Prometheus Operator ServiceMonitor should be
-  # created for the management port. Requires `keycloak.metricsEnabled`
-  # @section -- Monitoring
-  enabled: false
-  # -- Scrape interval
-  # @section -- Monitoring
-  interval: 30s
-  # -- Scrape timeout
-  # @section -- Monitoring
-  scrapeTimeout: 10s
-  # -- Annotations to add to the ServiceMonitor
-  # @section -- Monitoring
-  annotations: {}
-  # -- Extra labels to add to the ServiceMonitor
-  # @section -- Monitoring
-  labels: {}
-  # -- Keep the labels of the scraped metrics over the server-side labels
-  # @section -- Monitoring
-  honorLabels: false
-
-## @section Scheduling
-
-# -- Node labels for pod assignment
-# @section -- Scheduling
-nodeSelector: {}
-# -- Tolerations for pod assignment
-# @section -- Scheduling
-tolerations: []
-# -- Affinity rules for pod assignment
-# @section -- Scheduling
-affinity: {}
-# -- Topology spread constraints, e.g. to spread replicas across nodes
-# @section -- Scheduling
-topologySpreadConstraints: []
-# -- Priority class name of the pods
-# @section -- Scheduling
-priorityClassName: ""
-
-podDisruptionBudget:
-  # -- Create a PodDisruptionBudget. Useful with 2+ replicas
-  # @section -- Scheduling
-  enabled: false
-  # -- Minimum number of available pods, e.g. `1`. Takes precedence over
-  # `maxUnavailable` if set. Empty is unset; `0` is a valid value
-  # @section -- Scheduling
-  minAvailable: ""
-  # -- Maximum number of unavailable pods, used if `minAvailable` is not set.
-  # `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually
-  # @section -- Scheduling
-  maxUnavailable: 1
 
 ## @section Database
 
@@ -762,6 +709,60 @@ postgres:
     # -- Extra labels to add to the PodMonitor
     # @section -- Database
     labels: {}
+
+## @section Monitoring
+
+serviceMonitor:
+  # -- Specifies whether a Prometheus Operator ServiceMonitor should be
+  # created for the management port. Requires `keycloak.metricsEnabled`
+  # @section -- Monitoring
+  enabled: false
+  # -- Scrape interval
+  # @section -- Monitoring
+  interval: 30s
+  # -- Scrape timeout
+  # @section -- Monitoring
+  scrapeTimeout: 10s
+  # -- Annotations to add to the ServiceMonitor
+  # @section -- Monitoring
+  annotations: {}
+  # -- Extra labels to add to the ServiceMonitor
+  # @section -- Monitoring
+  labels: {}
+  # -- Keep the labels of the scraped metrics over the server-side labels
+  # @section -- Monitoring
+  honorLabels: false
+
+## @section Scheduling
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}
+# -- Topology spread constraints, e.g. to spread replicas across nodes
+# @section -- Scheduling
+topologySpreadConstraints: []
+# -- Priority class name of the pods
+# @section -- Scheduling
+priorityClassName: ""
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget. Useful with 2+ replicas
+  # @section -- Scheduling
+  enabled: false
+  # -- Minimum number of available pods, e.g. `1`. Takes precedence over
+  # `maxUnavailable` if set. Empty is unset; `0` is a valid value
+  # @section -- Scheduling
+  minAvailable: ""
+  # -- Maximum number of unavailable pods, used if `minAvailable` is not set.
+  # `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually
+  # @section -- Scheduling
+  maxUnavailable: 1
 
 ## @section Extras
 

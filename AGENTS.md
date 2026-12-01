@@ -211,6 +211,7 @@ postgres:
   password:                # external: required; bundled: optional, else operator-generated
     value: ""
     secretKeyRef: {name: "", key: ""}
+  bootstrapSecretOverride: ""  # existing basic-auth Secret used as initdb.secret instead of the chart-managed one
   image: {repository: ghcr.io/cloudnative-pg/postgresql, tag: "18.6-standard-trixie"}
   instances: 1
   storage: {storageClass: "", size: 8Gi}

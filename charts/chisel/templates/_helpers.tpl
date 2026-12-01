@@ -62,16 +62,39 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Create environment variable for secret value
-Usage: include "chisel.secretEnvVar" (dict "root" $ "secret" .Values.<secret>)
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "chisel.env" (dict "env" .Values.env "root" $)
 */}}
-{{- define "chisel.secretEnvVar" -}}
-{{- if and .secret.secretKeyRef.name .secret.secretKeyRef.key }}
-valueFrom:
-  secretKeyRef:
-    name: {{ tpl (toString .secret.secretKeyRef.name) .root | quote }}
-    key: {{ tpl (toString .secret.secretKeyRef.key) .root | quote }}
-{{- else }}
-value: {{ tpl (toString .secret.value) .root | quote }}
+{{- define "chisel.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
 {{- end }}
+{{- end }}
+
+{{- define "chisel.secretConfigured" -}}
+{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
+"key" is the key of the value in the chart-managed Secret.
+Usage: include "chisel.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+*/}}
+{{- define "chisel.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else }}
+  name: {{ include "chisel.fullname" .root }}
+  key: {{ .key | quote }}
+  {{- end }}
 {{- end }}

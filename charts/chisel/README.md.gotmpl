@@ -1,0 +1,20 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+The Chisel client opens a reverse tunnel to a remote Chisel server and
+forwards the ports of that server to hosts in the cluster. The chart has
+no Service, Ingress or HTTPRoute.
+
+{{ template "chart.valuesSection" . }}

@@ -5,6 +5,20 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- $kc := .Values.keycloak -}}
 {{- $pg := .Values.postgres -}}
 
+{{- range $old, $new := dict "extraEnv" "env" "extraEnvFrom" "env" "extraVolumes" "volumes" "extraVolumeMounts" "volumeMounts" -}}
+{{- if hasKey $.Values $old -}}
+{{- fail (printf "%s was removed: use %s (see Upgrading in the chart README)" $old $new) -}}
+{{- end -}}
+{{- end -}}
+{{- range $path, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret -}}
+{{- if hasKey ($entry | default dict) "generate" -}}
+{{- fail (printf "%s.generate was removed: use %s.value or %s.secretKeyRef (see Upgrading in the chart README)" $path $path $path) -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey $pg "enablePDB" -}}
+{{- fail "postgres.enablePDB was removed: a PodDisruptionBudget is created when postgres.instances is greater than 1 (see Upgrading in the chart README)" -}}
+{{- end -}}
+
 {{- if not (has .Values.build.mode (list "initContainer" "prebuilt" "auto")) -}}
 {{- fail (printf "build.mode must be one of initContainer, prebuilt or auto, got %q" (toString .Values.build.mode)) -}}
 {{- end -}}
@@ -24,27 +38,31 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 
 {{- range $name, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret "postgres.password" .Values.postgres.password -}}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict -}}
-{{- if ne (empty $ref.name) (empty $ref.key) -}}
-{{- fail (printf "%s.secretKeyRef: set both name and key" $name) -}}
+{{- if and $ref.name (not $ref.key) -}}
+{{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) -}}
+{{- end -}}
+{{- if and $ref.key (not $ref.name) -}}
+{{- fail (printf "%s.secretKeyRef.name is required when %s.secretKeyRef.key is set" $name $name) -}}
 {{- end -}}
 {{- end -}}
 {{- range $name, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret -}}
-{{- $sources := 0 -}}
-{{- if $entry.value }}{{ $sources = add1 $sources }}{{ end -}}
-{{- if $entry.generate }}{{ $sources = add1 $sources }}{{ end -}}
-{{- if include "keycloak.secretRefSet" $entry }}{{ $sources = add1 $sources }}{{ end -}}
-{{- if gt $sources 1 -}}
-{{- fail (printf "%s: set only one of value, generate or secretKeyRef" $name) -}}
+{{- if and $entry.value (include "keycloak.secretRefSet" $entry) -}}
+{{- fail (printf "%s: set only one of value or secretKeyRef" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $field := list "nodeSelector" "tolerations" -}}
+{{- if and (index $.Values.postgres $field) (index ($.Values.postgres.affinity | default dict) $field) -}}
+{{- fail (printf "postgres.%s and postgres.affinity.%s are both set: set only one. postgres.%s is merged into the CloudNativePG spec.affinity" $field $field $field) -}}
 {{- end -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.user.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.user.password)) -}}
-{{- fail "bootstrapAdmin.user.password is required: set secretKeyRef, value or generate, or disable bootstrapAdmin.user" -}}
+{{- fail "bootstrapAdmin.user.password is required: set secretKeyRef or value, or disable bootstrapAdmin.user" -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.user.enabled (not .Values.bootstrapAdmin.user.username) -}}
 {{- fail "bootstrapAdmin.user.username is required" -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.client.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.client.clientSecret)) -}}
-{{- fail "bootstrapAdmin.client.clientSecret is required: set secretKeyRef, value or generate, or disable bootstrapAdmin.client" -}}
+{{- fail "bootstrapAdmin.client.clientSecret is required: set secretKeyRef or value, or disable bootstrapAdmin.client" -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.client.enabled (not .Values.bootstrapAdmin.client.clientId) -}}
 {{- fail "bootstrapAdmin.client.clientId is required" -}}

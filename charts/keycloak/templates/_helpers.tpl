@@ -190,11 +190,11 @@ Name of the chart-managed Secret with the bootstrap admin credentials.
 {{- end }}
 
 {{/*
-Returns "true" when a secret entry is configured, i.e. an inline `value` is set,
-`generate` is enabled or a fully populated `secretKeyRef` is provided.
+Returns "true" when a secret entry is configured, i.e. an inline `value` is set
+or a fully populated `secretKeyRef` is provided.
 */}}
 {{- define "keycloak.secretConfigured" -}}
-{{- if or .value .generate (and .secretKeyRef .secretKeyRef.name .secretKeyRef.key) -}}true{{- end -}}
+{{- if or .value (and .secretKeyRef .secretKeyRef.name .secretKeyRef.key) -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -225,26 +225,6 @@ valueFrom:
 {{- end }}
 
 {{/*
-Value of a bootstrap admin secret entry stored in the chart-managed Secret: the
-inline `value`, or with `generate` the value of the existing Secret (via
-`lookup`) or a new random one.
-Usage: include "keycloak.bootstrapAdminSecretValue" (dict "root" $ "entry" $entry "key" "password")
-*/}}
-{{- define "keycloak.bootstrapAdminSecretValue" -}}
-{{- if .entry.value -}}
-{{- .entry.value -}}
-{{- else if .entry.generate -}}
-{{- $existing := lookup "v1" "Secret" .root.Release.Namespace (include "keycloak.bootstrapAdminSecretName" .root) -}}
-{{- $data := (get ($existing | default dict) "data") | default dict -}}
-{{- if hasKey $data .key -}}
-{{- index $data .key | b64dec -}}
-{{- else -}}
-{{- randAlphaNum 32 -}}
-{{- end -}}
-{{- end -}}
-{{- end }}
-
-{{/*
 Returns "true" when the chart-managed bootstrap admin Secret is rendered.
 */}}
 {{- define "keycloak.bootstrapAdminSecretEnabled" -}}
@@ -252,11 +232,20 @@ Returns "true" when the chart-managed bootstrap admin Secret is rendered.
 {{- end }}
 
 {{/*
-Returns "true" when a bootstrap admin secret is generated.
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "keycloak.env" (dict "env" .Values.env "root" $)
 */}}
-{{- define "keycloak.bootstrapAdminGenerate" -}}
-{{- $b := .Values.bootstrapAdmin -}}
-{{- if or (and $b.user.enabled $b.user.password.generate) (and $b.client.enabled $b.client.clientSecret.generate) -}}true{{- end -}}
+{{- define "keycloak.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
 {{- end }}
 
 {{/*

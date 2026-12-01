@@ -6,6 +6,7 @@
 {{- $dbTls := eq (include "keycloak.databaseTlsMode" .) "verify-server" -}}
 {{- $themes := fromYamlArray (include "keycloak.themes" .) -}}
 {{- $themesCopy := include "keycloak.themesCopy" . -}}
+{{- $env := .Values.env | default dict -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -28,6 +29,7 @@ spec:
     metadata:
       annotations:
         checksum/env: {{ include (print $.Template.BasePath "/configmap-env.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -116,12 +118,9 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "keycloak.envConfigName" . }}
-          {{- with .Values.extraEnv }}
+          {{- with .Values.env }}
           env:
-            {{- range $key, $value := . }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
-            {{- end }}
+            {{- include "keycloak.env" (dict "env" . "root" $) | nindent 12 }}
           {{- end }}
           {{- with .Values.build.resources }}
           resources:
@@ -160,45 +159,54 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ include "keycloak.envConfigName" . }}
+            {{- with .Values.envFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
+            {{- if not (hasKey $env "KC_CACHE_EMBEDDED_NODE_NAME") }}
             - name: KC_CACHE_EMBEDDED_NODE_NAME
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.name
+            {{- end }}
+            {{- if not (hasKey $env "KC_CACHE_EMBEDDED_NETWORK_BIND_ADDRESS") }}
             - name: KC_CACHE_EMBEDDED_NETWORK_BIND_ADDRESS
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
+            {{- end }}
+            {{- if not (hasKey $env "KCRAW_DB_PASSWORD") }}
             # KCRAW_ keeps `$` characters of secrets as they are
             - name: KCRAW_DB_PASSWORD
               {{- include "keycloak.databasePasswordEnv" . | nindent 14 }}
+            {{- end }}
             {{- if $user.enabled }}
+            {{- if not (hasKey $env "KC_BOOTSTRAP_ADMIN_USERNAME") }}
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
                 secretKeyRef:
                   name: {{ $adminSecret }}
                   key: username
+            {{- end }}
+            {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_PASSWORD") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_PASSWORD
               {{- include "keycloak.secretEnvVar" (dict "root" $ "entry" $user.password "secret" $adminSecret "key" "password") | nindent 14 }}
             {{- end }}
+            {{- end }}
             {{- if $client.enabled }}
+            {{- if not (hasKey $env "KC_BOOTSTRAP_ADMIN_CLIENT_ID") }}
             - name: KC_BOOTSTRAP_ADMIN_CLIENT_ID
               valueFrom:
                 secretKeyRef:
                   name: {{ $adminSecret }}
                   key: client-id
+            {{- end }}
+            {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET
               {{- include "keycloak.secretEnvVar" (dict "root" $ "entry" $client.clientSecret "secret" $adminSecret "key" "client-secret") | nindent 14 }}
             {{- end }}
-            {{- range $key, $value := .Values.extraEnv }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
             {{- end }}
-            {{- range $key, $valueFrom := .Values.extraEnvFrom }}
-            - name: {{ $key | quote }}
-              valueFrom:
-                {{- toYaml $valueFrom | nindent 16 }}
-            {{- end }}
+            {{- include "keycloak.env" (dict "env" $env "root" $) | nindent 12 }}
           ports:
             {{- if include "keycloak.httpEnabled" . }}
             - name: http
@@ -272,7 +280,7 @@ spec:
               mountPath: /etc/keycloak/db-ca
               readOnly: true
             {{- end }}
-            {{- with .Values.extraVolumeMounts }}
+            {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
@@ -318,7 +326,7 @@ spec:
               - key: {{ include "keycloak.databaseCaSecretKey" . }}
                 path: ca.crt
         {{- end }}
-        {{- with .Values.extraVolumes }}
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}

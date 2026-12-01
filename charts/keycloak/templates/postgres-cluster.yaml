@@ -22,7 +22,7 @@ spec:
   description: Keycloak PostgreSQL cluster
   imageName: {{ include "keycloak.databaseImage" . }}
   instances: {{ $pg.instances }}
-  enablePDB: {{ $pg.enablePDB }}
+  enablePDB: {{ gt (int $pg.instances) 1 }}
   {{- with $pg.parameters }}
   postgresql:
     parameters:
@@ -42,7 +42,15 @@ spec:
   resources:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with $pg.affinity }}
+  {{- /* CloudNativePG only knows these fields below spec.affinity */ -}}
+  {{- $affinity := deepCopy ($pg.affinity | default dict) }}
+  {{- with $pg.nodeSelector }}
+  {{- $_ := set $affinity "nodeSelector" . }}
+  {{- end }}
+  {{- with $pg.tolerations }}
+  {{- $_ := set $affinity "tolerations" . }}
+  {{- end }}
+  {{- with $affinity }}
   affinity:
     {{- toYaml . | nindent 4 }}
   {{- end }}

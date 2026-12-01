@@ -1,5 +1,5 @@
 # Bootstrap admin service account only (client credentials grant, as used by
-# the edp-keycloak-operator), with a generated client secret and metrics.
+# the edp-keycloak-operator), with an inline client secret and metrics.
 keycloak:
   hostname: http://keycloak.example.test
   metricsEnabled: true
@@ -12,4 +12,4 @@ bootstrapAdmin:
   client:
     enabled: true
     clientSecret:
-      generate: true
+      value: ci-client-secret

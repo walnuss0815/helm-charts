@@ -20,6 +20,7 @@
       "customType": "regex",
       "description": "Update values annotated with a `# renovate: datasource=... depName=...` comment in values.yaml",
       "managerFilePatterns": [
+        "/(^|/)charts/keycloak/values\\.yaml$/",
         "/(^|/)charts/linkwarden/values\\.yaml$/",
         "/(^|/)charts/paperless-ngx/values\\.yaml$/"
       ],

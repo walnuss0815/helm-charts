@@ -190,7 +190,8 @@ spec:
             {{- end }}
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_PASSWORD") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_PASSWORD
-              {{- include "keycloak.secretEnvVar" (dict "root" $ "entry" $user.password "secret" $adminSecret "key" "password") | nindent 14 }}
+              valueFrom:
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password") | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- if $client.enabled }}
@@ -203,7 +204,8 @@ spec:
             {{- end }}
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET
-              {{- include "keycloak.secretEnvVar" (dict "root" $ "entry" $client.clientSecret "secret" $adminSecret "key" "client-secret") | nindent 14 }}
+              valueFrom:
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret") | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- include "keycloak.env" (dict "env" $env "root" $) | nindent 12 }}

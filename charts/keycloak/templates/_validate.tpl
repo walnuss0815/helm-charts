@@ -46,7 +46,7 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- end -}}
 {{- end -}}
 {{- range $name, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret -}}
-{{- if and $entry.value (include "keycloak.secretRefSet" $entry) -}}
+{{- if and $entry.value ($entry.secretKeyRef | default dict).name -}}
 {{- fail (printf "%s: set only one of value or secretKeyRef" $name) -}}
 {{- end -}}
 {{- end -}}
@@ -145,7 +145,7 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- fail "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false" -}}
 {{- end -}}
 {{- end -}}
-{{- if and $pg.enabled (include "keycloak.secretRefSet" $pg.password) (ne (toString $pg.password.secretKeyRef.key) "password") -}}
+{{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") -}}
 {{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" -}}
 {{- end -}}
 {{- if not (has (include "keycloak.databaseTlsMode" .) (list "disabled" "verify-server")) -}}

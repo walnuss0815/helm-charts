@@ -189,39 +189,25 @@ Name of the chart-managed Secret with the bootstrap admin credentials.
 {{- include "keycloak.fullname" . }}-bootstrap-admin
 {{- end }}
 
-{{/*
-Returns "true" when a secret entry is configured, i.e. an inline `value` is set
-or a fully populated `secretKeyRef` is provided.
-*/}}
 {{- define "keycloak.secretConfigured" -}}
-{{- if or .value (and .secretKeyRef .secretKeyRef.name .secretKeyRef.key) -}}true{{- end -}}
+{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-Returns "true" when a secret entry references an existing Secret.
+valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
+"key" is the key of the value in the chart-managed bootstrap admin Secret.
+Usage: include "keycloak.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
 */}}
-{{- define "keycloak.secretRefSet" -}}
-{{- if and .secretKeyRef .secretKeyRef.name .secretKeyRef.key -}}true{{- end -}}
-{{- end }}
-
-{{/*
-Render a valueFrom block for a secret entry. A fully populated `secretKeyRef`
-is used directly; otherwise the value is read from the chart-managed Secret
-named by `.secret` at key `.key`.
-Usage: include "keycloak.secretEnvVar" (dict "root" $ "entry" $entry "secret" $name "key" $key)
-*/}}
-{{- define "keycloak.secretEnvVar" -}}
-{{- if include "keycloak.secretRefSet" .entry -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ tpl .entry.secretKeyRef.name .root }}
-    key: {{ tpl .entry.secretKeyRef.key .root }}
-{{- else -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ .secret }}
-    key: {{ .key }}
-{{- end }}
+{{- define "keycloak.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else }}
+  name: {{ include "keycloak.bootstrapAdminSecretName" .root }}
+  key: {{ .key | quote }}
+  {{- end }}
 {{- end }}
 
 {{/*
@@ -289,7 +275,7 @@ Name of the chart-managed Secret with the database credentials (`username` and
 Returns "true" when a database password source is configured.
 */}}
 {{- define "keycloak.databasePasswordProvided" -}}
-{{- if or .Values.postgres.password.value (include "keycloak.secretRefSet" .Values.postgres.password) .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
+{{- if or .Values.postgres.password.value (.Values.postgres.password.secretKeyRef | default dict).name .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -298,7 +284,7 @@ Name of the Secret that bootstraps the CNPG cluster role (`username`/`password`)
 {{- define "keycloak.bootstrapSecretName" -}}
 {{- if .Values.postgres.bootstrapSecretOverride -}}
 {{- .Values.postgres.bootstrapSecretOverride -}}
-{{- else if include "keycloak.secretRefSet" .Values.postgres.password -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
 {{- tpl .Values.postgres.password.secretKeyRef.name . -}}
 {{- else -}}
 {{- include "keycloak.databaseCredentialName" . -}}
@@ -315,7 +301,7 @@ valueFrom:
   secretKeyRef:
     name: {{ .Values.postgres.bootstrapSecretOverride }}
     key: password
-{{- else if include "keycloak.secretRefSet" .Values.postgres.password -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
 valueFrom:
   secretKeyRef:
     name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}

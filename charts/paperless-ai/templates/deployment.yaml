@@ -45,6 +45,14 @@ spec:
             - name: http
               containerPort: {{ .Values.service.port }}
               protocol: TCP
+          {{- with .Values.env }}
+          env:
+            {{- include "paperless-ai.env" (dict "env" . "root" $) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -60,10 +68,15 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/data
+          {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
       volumes:
         - name: data
-          persistentVolumeClaim:
-            claimName: '{{ include "paperless-ai.fullname" . }}-data'
+          {{- include "paperless-ai.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
+      {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

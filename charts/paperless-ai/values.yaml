@@ -2,107 +2,126 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the paperless-ai deployment
-# @default -- `1`
+# -- Number of pod replicas
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration
 image:
   # -- Container image repository
+  # @section -- General
   repository: clusterzx/paperless-ai
   # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
   # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Image pull secrets for private registries
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
   # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials. paperless-ai does
-  # not need access to the Kubernetes API
+  # -- Automatically mount the service account's API credentials. paperless-ai
+  # does not need access to the Kubernetes API
+  # @section -- General
   automount: false
   # -- Annotations to add to the service account
+  # @section -- General
   annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
+# @section -- General
 podAnnotations: {}
 
 # -- Labels to add to the pod
+# @section -- General
 podLabels: {}
 
-# -- Pod security context. The image runs as root (no USER in its Dockerfile)
-# and existing data volumes are owned by root, so the user is not changed. To
-# run as non-root, set `runAsUser`, `runAsGroup` and `fsGroup` and make sure
-# the data volume belongs to that user
+# -- Pod-level security context. Runs as root because the image has no
+# non-root user and existing data volumes are owned by root. To run as
+# non-root, set `runAsNonRoot`, `runAsUser`, `runAsGroup` and `fsGroup` (e.g.
+# `1000`) and make sure the data volume belongs to that user; `fsGroup` does
+# not change ownership on hostPath or NFS volumes
+# @section -- Security
 podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container security context. Capabilities are kept so that root can still
-# write to volumes owned by other users
+# -- Container-level security context. Capabilities are kept because root
+# needs them to write to volumes owned by other users
+# @section -- Security
 securityContext:
   allowPrivilegeEscalation: false
 
-# -- Service configuration
 service:
-  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
-  # -- Service port
+  # -- Service port. Also used as the container port, so it must match the port
+  # paperless-ai listens on (`3000`)
+  # @section -- Networking
   port: 3000
 
-# -- Ingress configuration
 ingress:
-  # -- Enable ingress
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
   # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hosts configuration
+  # kubernetes.io/tls-acme: "true"
+  # -- Ingress hosts and their paths
+  # @section -- Networking
   hosts:
-    # -- Hostname for ingress
     - host: chart-example.local
-      # -- Paths configuration for the host
       paths:
-        # -- Path to route
         - path: /
-          # -- Path type (ImplementationSpecific, Exact, Prefix)
           pathType: ImplementationSpecific
-  # -- TLS configuration
+  # -- Ingress TLS configuration
+  # @section -- Networking
   tls: []
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Gateway API HTTPRoute configuration (requires Gateway API CRDs installed)
 httpRoute:
-  # -- Enable HTTPRoute
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
   annotations: {}
-  # -- Parent gateway references to attach this route to
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
   parentRefs:
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames for HTTP header matching
+  # -- Hostnames the HTTPRoute matches
+  # @section -- Networking
   hostnames:
     - chart-example.local
-  # -- Routing rules and filters
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
   rules:
     - matches:
         - path:
@@ -124,9 +143,10 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- Resource requests and limits for the paperless-ai container. Runs Node.js
-# and a Python RAG service with torch and sentence-transformers. Set `limits`
-# to `null` to remove the memory limit
+# -- CPU and memory requests and the memory limit of the container. Runs
+# Node.js and a Python RAG service with torch and sentence-transformers. Helm
+# merges maps: set `limits` to `null` to remove the memory limit
+# @section -- Resources
 resources:
   requests:
     cpu: 100m
@@ -134,42 +154,93 @@ resources:
   limits:
     memory: 3Gi
 
-# -- Liveness probe configuration
+# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 livenessProbe:
   httpGet:
     path: /
     port: http
 
-# -- Readiness probe configuration
+# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 readinessProbe:
   httpGet:
     path: /
     port: http
 
-# -- Node selector for pod assignment
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
+# my-secret, key: api-key}}`
+# @section -- Environment
+env: {}
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+persistence:
+  data:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. Mounted at
+    # `/app/data`, it holds the application data and settings
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Keep the created PersistentVolumeClaim when the release is uninstalled
+    # (`helm.sh/resource-policy: keep`). Delete it manually with `kubectl
+    # delete pvc <fullname>-data`
+    # @section -- Storage
+    keep: true
+    # -- Annotations to add to the PersistentVolumeClaim
+    # @section -- Storage
+    annotations: {}
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "1Gi"
+    # -- Size limit of the `emptyDir` used if no PersistentVolumeClaim is used
+    # @section -- Storage
+    sizeLimit: ""
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+# - name: foo
+#   secret:
+#     secretName: mysecret
+#     optional: false
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+# - name: foo
+#   mountPath: "/etc/foo"
+#   readOnly: true
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
 nodeSelector: {}
 
 # -- Tolerations for pod assignment
+# @section -- Scheduling
 tolerations: []
 
 # -- Affinity rules for pod assignment
+# @section -- Scheduling
 affinity: {}
 
-# -- Persistence configuration for paperless-ai data
-persistence:
-  # -- Data directory persistence configuration
-  data:
-    # -- Keep the data PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # application data and settings. Delete it manually with
-    # `kubectl delete pvc <fullname>-data`
-    keep: true
-    # -- Annotations for the data PVC
-    annotations: {}
-    # -- Storage class for data PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the data PVC
-    size: "1Gi"
-    # -- Access modes for data PVC
-    accessModes:
-      - ReadWriteOnce
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []

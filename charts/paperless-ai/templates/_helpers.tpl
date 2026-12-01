@@ -60,3 +60,51 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "paperless-ai.env" (dict "env" .Values.env "root" $)
+*/}}
+{{- define "paperless-ai.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+Usage: include "paperless-ai.claimName" (dict "root" $ "name" "data")
+*/}}
+{{- define "paperless-ai.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "paperless-ai.fullname" .root }}-{{ .name }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "paperless-ai.volumeSource" (dict "root" $ "name" "data" "shared" false)
+*/}}
+{{- define "paperless-ai.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "paperless-ai.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}

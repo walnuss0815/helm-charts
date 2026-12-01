@@ -66,9 +66,10 @@ A `DATABASE_URL` from `envFrom` is not detected: the chart's own `DATABASE_URL` 
 
 Before upgrading:
 
-1. A `DATABASE_URL` provided through `envFrom` is not detected and would be overridden by the chart's own: remove it, or set `postgres.enabled: false` and move it to `env`.
-2. If you used the bundled PostgreSQL (`postgres.enabled: true`), run `pg_dump` against it: the new database starts empty.
-3. With Argo CD auto-prune, the old database and its PVC can be deleted in the same sync that creates the new `Cluster`, so take the dump first.
+1. Values that only set `postgres.enabled: true` pass every check and render a new, empty CloudNativePG database: nothing stops the upgrade, so dump the old database first (see below).
+2. A `DATABASE_URL` provided through `envFrom` is not detected and would be overridden by the chart's own: remove it, or set `postgres.enabled: false` and move it to `env`.
+3. If you used the bundled PostgreSQL (`postgres.enabled: true`), run `pg_dump` against it: the new database starts empty.
+4. With Argo CD auto-prune, the old database and its PVC can be deleted in the same sync that creates the new `Cluster`, so take the dump first.
 
 The bundled PostgreSQL subchart is replaced by a CloudNativePG `Cluster`, which requires the [CloudNativePG operator](https://cloudnative-pg.io/). The new `Cluster` does not take over the data of the old subchart. Dump the old database, then restore it into the new cluster after the upgrade. The dump uses the user and database of the old subchart:
 
@@ -91,6 +92,9 @@ kubectl scale -n <namespace> deployment/<fullname> --replicas=1
 | `database.password` | `postgres.password` |
 | `database.url` | `env.DATABASE_URL` with `postgres.enabled: false` |
 | `postgres.secret.*` | `postgres.password` or `postgres.bootstrapSecretOverride` |
+| `postgres.persistence.*` | `postgres.storage` |
+| `postgres.service.*` | removed: the `Cluster` serves the database as `<fullname>-postgresql-rw` |
+| `postgres.initdb.<script file>` | `postgres.initdb.postInitApplicationSQL` |
 
 Rendering fails if an old key is set, or if `env.DATABASE_URL` is set while `postgres.enabled` is `true`. Behaviour changes:
 

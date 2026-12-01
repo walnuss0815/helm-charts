@@ -6,7 +6,7 @@ user:
 
 persistence:
   data:
-    claimName: "my-data"
+    existingClaim: "my-data"
 
 extraManifests:
   - |

@@ -1,3 +1,4 @@
+{{- include "webdav.validateValues" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,6 +17,7 @@ spec:
     metadata:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/config-cm.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -49,21 +51,34 @@ spec:
             - name: http
               containerPort: {{ .Values.config.port }}
               protocol: TCP
+          {{- $userConfigured := include "webdav.secretConfigured" .Values.user.username }}
+          {{- $passwordConfigured := include "webdav.secretConfigured" .Values.user.password }}
+          {{- if and (contains "{env}USER_USERNAME" (toYaml .Values.config.users)) (not $userConfigured) }}
+          {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and user.username.secretKeyRef.key" }}
+          {{- end }}
+          {{- if and (contains "{env}USER_PASSWORD" (toYaml .Values.config.users)) (not $passwordConfigured) }}
+          {{- fail "user.password is required: set user.password.value or user.password.secretKeyRef.name and user.password.secretKeyRef.key" }}
+          {{- end }}
+          {{- if or $userConfigured $passwordConfigured .Values.env }}
           env:
+            {{- if $userConfigured }}
             - name: USER_USERNAME
-              {{- with .Values.user.username }}
-              {{- if and (contains "{env}USER_USERNAME" (toYaml $.Values.config.users)) (not (or .value (and .secretKeyRef.name .secretKeyRef.key))) }}
-              {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and user.username.secretKeyRef.key" }}
-              {{- end }}
-              {{- end }}
-              {{- include "webdav.secretEnvVar" (dict "root" $ "secret" .Values.user.username) | indent 14 }}
+              valueFrom:
+                {{- include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.user.username "path" "user.username" "key" "username") | nindent 16 }}
+            {{- end }}
+            {{- if $passwordConfigured }}
             - name: USER_PASSWORD
-              {{- with .Values.user.password }}
-              {{- if and (contains "{env}USER_PASSWORD" (toYaml $.Values.config.users)) (not (or .value (and .secretKeyRef.name .secretKeyRef.key))) }}
-              {{- fail "user.password is required: set user.password.value or user.password.secretKeyRef.name and user.password.secretKeyRef.key" }}
-              {{- end }}
-              {{- end }}
-              {{- include "webdav.secretEnvVar" (dict "root" $ "secret" .Values.user.password) | indent 14 }}
+              valueFrom:
+                {{- include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.user.password "path" "user.password" "key" "password") | nindent 16 }}
+            {{- end }}
+            {{- with .Values.env }}
+            {{- include "webdav.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -82,13 +97,18 @@ spec:
               readOnly: true
             - name: data
               mountPath: /data
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: config
           configMap:
             name: {{ include "webdav.fullname" . }}-config
         - name: data
-          persistentVolumeClaim:
-            claimName: {{ include "webdav.dataPvcName" . }}
+          {{- include "webdav.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

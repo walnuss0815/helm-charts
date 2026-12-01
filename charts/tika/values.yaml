@@ -178,8 +178,8 @@ autoscaling:
   # targetMemoryUtilizationPercentage: 80
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`
 # @section -- Environment
 env: {}
 

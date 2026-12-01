@@ -86,6 +86,30 @@ auth:
   # @section -- Application
   disableRegistration: false
 
+## @section Security
+
+# -- Pod-level security context
+# @section -- Security
+podSecurityContext:
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+# -- Container-level security context. Also used by the `wait-for-database`
+# init container. `runAsUser` and `runAsGroup` are passed to Linkwarden as
+# `UID` and `GID`
+# @section -- Security
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+  allowPrivilegeEscalation: false
+
 ## @section Networking
 
 service:
@@ -153,30 +177,6 @@ httpRoute:
   #       remove:
   #       - User-Agent
 
-## @section Security
-
-# -- Pod-level security context
-# @section -- Security
-podSecurityContext:
-  fsGroup: 1000
-  fsGroupChangePolicy: OnRootMismatch
-
-# -- Container-level security context. Also used by the `wait-for-database`
-# init container. `runAsUser` and `runAsGroup` are passed to Linkwarden as
-# `UID` and `GID`
-# @section -- Security
-securityContext:
-  capabilities:
-    drop:
-      - ALL
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  seccompProfile:
-    type: RuntimeDefault
-  allowPrivilegeEscalation: false
-
 ## @section Resources
 
 # -- CPU and memory requests and the memory limit of the container
@@ -207,8 +207,8 @@ readinessProbe:
 ## @section Environment
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`. An entry replaces the chart's variable of the
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry replaces the chart's variable of the
 # same name. `DATABASE_URL` is only allowed with `postgres.enabled: false`
 # @section -- Environment
 env: {}

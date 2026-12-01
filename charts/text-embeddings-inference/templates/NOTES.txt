@@ -31,8 +31,8 @@ Text Embeddings Inference {{ .Chart.AppVersion }} has been deployed.
     -H "Authorization: Bearer <api key>" \
 {{- end }}
     -d '{"model": "{{ .Values.model.id }}", "input": "Hello world"}'
-{{- if not .Values.persistence.enabled }}
+{{- if not (include "text-embeddings-inference.claimName" (dict "root" . "name" "data")) }}
 
-NOTE: persistence.enabled is false, so the model is downloaded again on
-every pod start.
+NOTE: persistence.data.enabled is false and persistence.data.existingClaim
+is not set, so the model is downloaded again on every pod start.
 {{- end }}

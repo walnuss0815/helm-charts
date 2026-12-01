@@ -2,7 +2,7 @@ apiVersion: v2
 name: tika
 description: Apache Tika server for extracting text and metadata from documents
 type: application
-version: 0.2.2
+version: 0.3.0
 # renovate: image=apache/tika
 appVersion: "3.4.0.0-full"
 maintainers:

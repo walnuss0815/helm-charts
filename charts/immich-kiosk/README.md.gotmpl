@@ -1,0 +1,34 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+Immich Kiosk shows a slideshow of photos from an Immich server. The chart
+mounts the API key, the password and the weather API key as files and passes
+their paths to the app through its `*_FILE` variables.
+
+{{ template "chart.valuesSection" . }}
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `envFrom` (map of `NAME: valueFrom`) | `env` (map of `NAME: valueFrom`) |
+
+`envFrom` is now a Kubernetes `envFrom` list (`configMapRef` / `secretRef`). Rendering fails if it is still a map. Behaviour changes:
+
+- The `*_FILE`, `KIOSK_*`, `LANG` and `TZ` variables set by the chart are skipped if the same name is set in `env`.
+- A secret object with `secretKeyRef.name` set now needs `secretKeyRef.key`; rendering fails otherwise. Before, a missing `key` silently used the chart-managed Secret.
+- The chart-managed Secrets `<fullname>-immich-api-key`, `<fullname>-password` and `<fullname>-weather-api-key` are rendered only if `value` is set and `secretKeyRef.name` is not.
+- `secretKeyRef.name` and `secretKeyRef.key` are rendered with `tpl`.
+- `volumes` and `volumeMounts` were added.

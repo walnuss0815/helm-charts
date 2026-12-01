@@ -52,11 +52,15 @@ spec:
             - 'R:{{ .local.interface | default "0.0.0.0" }}:{{ .local.port }}:{{ .remote.host }}:{{ .remote.port }}/{{ .protocol | default "tcp" }}'
             {{- end }}
           env:
+            {{- if not (hasKey (.Values.env | default dict) "CHISEL_SERVER_HOST") }}
             - name: CHISEL_SERVER_HOST
               value: {{ required "server.host is required: set it to the address of the chisel server" .Values.server.host | quote }}
+            {{- end }}
+            {{- if not (hasKey (.Values.env | default dict) "CHISEL_SERVER_PORT") }}
             - name: CHISEL_SERVER_PORT
               value: {{ .Values.server.port | quote }}
-            {{- if include "chisel.secretConfigured" .Values.server.auth }}
+            {{- end }}
+            {{- if and (include "chisel.secretConfigured" .Values.server.auth) (not (hasKey (.Values.env | default dict) "AUTH")) }}
             - name: AUTH
               valueFrom:
                 {{- include "chisel.secretKeyRef" (dict "root" $ "secret" .Values.server.auth "path" "server.auth" "key" "auth") | nindent 16 }}

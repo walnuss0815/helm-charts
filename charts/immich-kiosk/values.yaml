@@ -53,6 +53,108 @@ podAnnotations: {}
 # @section -- General
 podLabels: {}
 
+# The `immich.apiKey`, `password` and `weather.apiKey` secrets share the same
+# interface: configure either an inline `value` (written to a dedicated
+# chart-managed Secret) or a `secretKeyRef` referencing an existing Secret.
+# Secrets are mounted as files and passed to the app through its
+# `KIOSK_IMMICH_API_KEY_FILE`, `KIOSK_PASSWORD_FILE` and
+# `KIOSK_WEATHER_API_KEY_FILE` variables, so they never end up in the
+# ConfigMap. See the [Immich Kiosk secrets documentation](https://docs.immichkiosk.app/configuration/core/#secrets)
+
+immich:
+  # -- URL of the Immich server (internal cluster URL)
+  # @section -- Application
+  url: ""
+  # -- External URL of the Immich server, used for generating links
+  # @section -- Application
+  externalURL: ""
+  apiKey:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
+    # read through `KIOSK_IMMICH_API_KEY_FILE`
+    # @section -- Application
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret
+      # @section -- Application
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
+      key: ""
+
+password:
+  # -- Plain-text value, stored in a chart-managed Secret and referenced
+  # through `secretKeyRef`, never written into the pod spec. Ignored if
+  # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
+  # read through `KIOSK_PASSWORD_FILE`. Protects the kiosk UI, see the
+  # [password documentation](https://docs.immichkiosk.app/configuration/additional-options/#password)
+  # @section -- Application
+  value: ""
+  secretKeyRef:
+    # -- Name of an existing Secret
+    # @section -- Application
+    name: ""
+    # -- Key within the Secret. Required if `name` is set
+    # @section -- Application
+    key: ""
+
+weather:
+  apiKey:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. OpenWeatherMap API
+    # key, mounted as a file and read through `KIOSK_WEATHER_API_KEY_FILE`; it
+    # is injected into each weather location at startup, so leave the `api`
+    # field of the locations in `config` empty. See the
+    # [weather documentation](https://docs.immichkiosk.app/configuration/weather/)
+    # @section -- Application
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret
+      # @section -- Application
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
+      key: ""
+
+# -- Locale for display formatting, see the
+# [ICU locale list](https://www.localeplanet.com/icu/)
+# @section -- Application
+lang: en_GB
+
+# -- Time zone, see the
+# [tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List)
+# @section -- Application
+timeZone: "UTC"
+
+# -- Immich Kiosk application configuration, rendered as the app's
+# `config.yaml`. See the
+# [configuration documentation](https://docs.immichkiosk.app/configuration/)
+# @section -- Application
+config: {}
+  # ## Clock
+  # show_time: true
+  # time_format: 24
+  # show_date: true
+  # date_format: DDDD, DD. MMMM YYYY
+  #
+  # show_user: true
+  #
+  # ## Weather - leave `api` empty and supply the key via `weather.apiKey` instead.
+  # weather:
+  #   locations:
+  #     - name: london
+  #       lat: 51.5285262
+  #       lon: -0.2663999
+  #       api: ""
+  #       unit: metric
+  #       lang: en
+
+# -- Custom CSS injected into the kiosk UI
+# @section -- Application
+customCSS: ""
+
 # -- Pod-level security context. Runs as the image's distroless non-root user
 # `65532`. Helm merges maps: set a key to `null` to remove it, or the whole
 # value to `null`
@@ -160,8 +262,9 @@ readinessProbe:
       - --healthcheck
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry named like one of the chart's own
+# variables (e.g. `TZ` or `KIOSK_IMMICH_URL`) replaces it
 # @section -- Environment
 env: {}
 
@@ -194,105 +297,3 @@ affinity: {}
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
-
-# The `immich.apiKey`, `password` and `weather.apiKey` secrets share the same
-# interface: configure either an inline `value` (written to a dedicated
-# chart-managed Secret) or a `secretKeyRef` referencing an existing Secret.
-# Secrets are mounted as files and passed to the app through its
-# `KIOSK_IMMICH_API_KEY_FILE`, `KIOSK_PASSWORD_FILE` and
-# `KIOSK_WEATHER_API_KEY_FILE` variables, so they never end up in the
-# ConfigMap. See the [Immich Kiosk secrets documentation](https://docs.immichkiosk.app/configuration/core/#secrets)
-
-immich:
-  # -- URL of the Immich server (internal cluster URL)
-  # @section -- Application
-  url: ""
-  # -- External URL of the Immich server, used for generating links
-  # @section -- Application
-  externalURL: ""
-  apiKey:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
-    # read through `KIOSK_IMMICH_API_KEY_FILE`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-password:
-  # -- Plain-text value, stored in a chart-managed Secret and referenced
-  # through `secretKeyRef`, never written into the pod spec. Ignored if
-  # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
-  # read through `KIOSK_PASSWORD_FILE`. Protects the kiosk UI, see the
-  # [password documentation](https://docs.immichkiosk.app/configuration/additional-options/#password)
-  # @section -- Application
-  value: ""
-  secretKeyRef:
-    # -- Name of an existing Secret
-    # @section -- Application
-    name: ""
-    # -- Key within the Secret. Required if `name` is set
-    # @section -- Application
-    key: ""
-
-weather:
-  apiKey:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. OpenWeatherMap API
-    # key, mounted as a file and read through `KIOSK_WEATHER_API_KEY_FILE`; it
-    # is injected into each weather location at startup, so leave the `api`
-    # field of the locations in `config` empty. See the
-    # [weather documentation](https://docs.immichkiosk.app/configuration/weather/)
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-# -- Locale for display formatting, see the
-# [ICU locale list](https://www.localeplanet.com/icu/)
-# @section -- Application
-lang: en_GB
-
-# -- Time zone, see the
-# [tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List)
-# @section -- Application
-timeZone: "UTC"
-
-# -- Immich Kiosk application configuration, rendered as the app's
-# `config.yaml`. See the
-# [configuration documentation](https://docs.immichkiosk.app/configuration/)
-# @section -- Application
-config: {}
-  # ## Clock
-  # show_time: true
-  # time_format: 24
-  # show_date: true
-  # date_format: DDDD, DD. MMMM YYYY
-  #
-  # show_user: true
-  #
-  # ## Weather - leave `api` empty and supply the key via `weather.apiKey` instead.
-  # weather:
-  #   locations:
-  #     - name: london
-  #       lat: 51.5285262
-  #       lon: -0.2663999
-  #       api: ""
-  #       unit: metric
-  #       lang: en
-
-# -- Custom CSS injected into the kiosk UI
-# @section -- Application
-customCSS: ""

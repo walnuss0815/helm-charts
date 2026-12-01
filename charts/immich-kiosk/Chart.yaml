@@ -1,6 +1,6 @@
 apiVersion: v2
 name: immich-kiosk
-description: A Helm chart for Immich Kiosk
+description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
 type: application
 version: 0.3.3
 # renovate: image=ghcr.io/damongolding/immich-kiosk

@@ -1,3 +1,4 @@
+{{- include "text-embeddings-inference.validateValues" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -54,16 +55,13 @@ spec:
             - {{ . | quote }}
             {{- end }}
           env:
-            {{- $env := mergeOverwrite (dict "PORT" "8080" "HF_HOME" "/data" "HUGGINGFACE_HUB_CACHE" "/data") .Values.env }}
-            {{- range $key, $value := $env }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
+            {{- range $name, $value := dict "PORT" "8080" "HF_HOME" "/data" "HUGGINGFACE_HUB_CACHE" "/data" }}
+            {{- if not (hasKey $.Values.env $name) }}
+            - name: {{ $name | quote }}
+              value: {{ $value | quote }}
             {{- end }}
-            {{- range $key, $value := .Values.envFrom }}
-            - name: {{ $key | quote }}
-              valueFrom:
-                {{- toYaml $value | nindent 16 }}
             {{- end }}
+            {{- include "text-embeddings-inference.env" (dict "env" .Values.env "root" $) | nindent 12 }}
             {{- with .Values.apiKey }}
             {{- if .secretKeyRef.name }}
             - name: API_KEY
@@ -79,6 +77,10 @@ spec:
                   key: api-key
             {{- end }}
             {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 8080
@@ -109,12 +111,7 @@ spec:
             {{- end }}
       volumes:
         - name: data
-          {{- if .Values.persistence.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ include "text-embeddings-inference.dataClaimName" . }}
-          {{- else }}
-          emptyDir: {{ with .Values.persistence.sizeLimit }}{sizeLimit: {{ . | quote }}}{{ else }}{}{{ end }}
-          {{- end }}
+          {{- include "text-embeddings-inference.volumeSource" (dict "root" $ "name" "data") | nindent 10 }}
         - name: tmp
           emptyDir: {}
         {{- with .Values.volumes }}

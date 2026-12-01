@@ -29,7 +29,8 @@ extraArgs:
   - --max-batch-tokens=2048
 
 persistence:
-  enabled: true
+  data:
+    enabled: true
 
 resources:
   limits:
@@ -51,8 +52,8 @@ curl http://127.0.0.1:8080/v1/embeddings \
 
 Models are downloaded from Hugging Face into `/data` on first start. The cache
 only holds downloadable models and needs no backup. Without
-`persistence.enabled`, an `emptyDir` is used and the model is downloaded again
-on every pod start.
+`persistence.data.enabled` or `persistence.data.existingClaim`, an `emptyDir` is
+used and the model is downloaded again on every pod start.
 
 Pods are replaced with the `Recreate` strategy, so a new pod never waits for a
 `ReadWriteOnce` cache volume that the old pod still holds. All replicas stop
@@ -109,10 +110,30 @@ batch size > 8" is harmless.
 ## Resources
 
 TEI runs inference on all CPU cores it can see. Set `env.RAYON_NUM_THREADS` to
-match the CPU limit. On nodes with many cores, also limit the tokenizer threads,
+match the CPU request. On nodes with many cores, also limit the tokenizer threads,
 e.g. `extraArgs: ["--tokenization-workers=2"]`; the default is the node's core
 count.
 
 {{ template "chart.valuesSection" . }}
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `persistence.enabled` | `persistence.data.enabled` |
+| `persistence.existingClaim` | `persistence.data.existingClaim` |
+| `persistence.annotations` | `persistence.data.annotations` |
+| `persistence.storageClass` | `persistence.data.storageClass` |
+| `persistence.accessModes` | `persistence.data.accessModes` |
+| `persistence.size` | `persistence.data.size` |
+| `persistence.sizeLimit` | `persistence.data.sizeLimit` |
+| `envFrom` (map of `NAME: valueFrom`) | `env` (same entries); `envFrom` is now a Kubernetes `envFrom` list |
+
+Rendering fails if an old key is set. Behaviour changes:
+
+- The PersistentVolumeClaim name (`<fullname>-data`), access modes and size are unchanged, so an upgrade adopts the existing PVC.
+- The created PersistentVolumeClaim is kept when the release is uninstalled (`persistence.data.keep: true`, `helm.sh/resource-policy: keep`).
+- `persistence.data.existingClaim` is now used even if `persistence.data.enabled` is `false`.
+- `resources.limits.cpu` was removed, so the container is no longer throttled. `env.RAYON_NUM_THREADS` should match the CPU request.
 
 {{ template "helm-docs.versionFooter" . }}

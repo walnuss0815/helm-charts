@@ -4,7 +4,8 @@ apiKey:
     name: tei-ci-api-key
     key: api-key
 persistence:
-  sizeLimit: 1Gi
+  data:
+    sizeLimit: 1Gi
 extraArgs:
   - --auto-truncate
 env:

@@ -15,6 +15,19 @@
   "helm-values": {
     "enabled": false
   },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Update values annotated with a `# renovate: datasource=... depName=...` comment in values.yaml",
+      "managerFilePatterns": [
+        "/(^|/)charts/linkwarden/values\\.yaml$/",
+        "/(^|/)charts/paperless-ngx/values\\.yaml$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?(?:\\s+extractVersion=(?<extractVersion>\\S+))?\\s*\\n(?:\\s*#.*\\n)*\\s*[\\w-]+:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": [
@@ -30,6 +43,7 @@
       "matchFileNames": [
         "charts/immich/**",
         "charts/keycloak/**",
+        "charts/linkwarden/**",
         "charts/odoo/**",
         "charts/paperless-ngx/**"
       ],
@@ -37,6 +51,16 @@
         "minor"
       ],
       "automerge": false
+    },
+    {
+      "description": "PostgreSQL major upgrades of the bundled CNPG cluster are a deliberate, manual change",
+      "matchDepNames": [
+        "ghcr.io/cloudnative-pg/postgresql"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "enabled": false
     },
     {
       "description": "Docker tags carry no prerelease flag: look up these images on GitHub releases so releases flagged as prerelease there are skipped. Wait a day so the image for the release is published before the PR opens",

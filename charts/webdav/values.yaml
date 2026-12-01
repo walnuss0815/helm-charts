@@ -2,120 +2,131 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the WebDAV deployment
-# @default -- `1`
+# -- Number of pod replicas
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration
 image:
   # -- Container image repository
+  # @section -- General
   repository: hacdias/webdav
   # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
   # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Image pull secrets for private registries
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
   # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials
-  automount: true
+  # -- Automatically mount the service account's API credentials. WebDAV does
+  # not need access to the Kubernetes API
+  # @section -- General
+  automount: false
   # -- Annotations to add to the service account
+  # @section -- General
   annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
+# @section -- General
 podAnnotations: {}
 
 # -- Labels to add to the pod
+# @section -- General
 podLabels: {}
 
-# -- Pod security context configuration
+# -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes
+# the data volume writable for that user. Helm merges maps: set a key to
+# `null` to remove it, or the whole value to `null`
+# @section -- Security
 podSecurityContext:
-  # -- Set filesystem group ownership for mounted volumes
   fsGroup: 1000
-  # -- Define behavior when fsGroup changes
   fsGroupChangePolicy: OnRootMismatch
 
-# -- Container security context configuration
+# -- Container-level security context. The server only writes to the data
+# volume, so the root filesystem is read-only
+# @section -- Security
 securityContext:
-  # -- Linux capabilities to drop
   capabilities:
     drop:
       - ALL
-  # -- Mount root filesystem as read-only
   readOnlyRootFilesystem: true
-  # -- Run container as non-root user
   runAsNonRoot: true
-  # -- User ID to run the container as
   runAsUser: 1000
-  # -- Group ID to run the container as
   runAsGroup: 1000
-  # -- Seccomp profile configuration
   seccompProfile:
     type: RuntimeDefault
-  # -- Prevent privilege escalation
   allowPrivilegeEscalation: false
 
-# -- Service configuration
 service:
-  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
   # -- Service port. The container listens on `config.port`
+  # @section -- Networking
   port: 6060
 
-# -- Ingress configuration
 ingress:
-  # -- Enable ingress
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
   # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hosts configuration
+  # -- Ingress hosts and their paths
+  # @section -- Networking
   hosts:
-    # -- Hostname for ingress
     - host: chart-example.local
-      # -- Paths configuration for the host
       paths:
-        # -- Path to route
         - path: /
-          # -- Path type (ImplementationSpecific, Exact, Prefix)
           pathType: ImplementationSpecific
-  # -- TLS configuration
+  # -- Ingress TLS configuration
+  # @section -- Networking
   tls: []
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Gateway API HTTPRoute configuration (requires Gateway API CRDs installed)
 httpRoute:
-  # -- Enable HTTPRoute
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
   annotations: {}
-  # -- Parent gateway references to attach this route to
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
   parentRefs:
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames for HTTP header matching
+  # -- Hostnames the HTTPRoute matches
+  # @section -- Networking
   hostnames:
     - chart-example.local
-  # -- Routing rules and filters
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
   rules:
     - matches:
         - path:
@@ -137,91 +148,130 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- Resource limits and requests for the WebDAV container
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+# -- CPU and memory requests and the memory limit of the container. Set
+# `limits` to `null` to remove the memory limit
+# @section -- Resources
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
 
-# -- Liveness probe configuration. Empty disables the probe
+# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 livenessProbe: {}
   # httpGet:
   #   path: /
   #   port: http
 
-# -- Readiness probe configuration. Empty disables the probe
+# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# @section -- Resources
 readinessProbe: {}
   # httpGet:
   #   path: /
   #   port: http
 
-# -- Node selector for pod assignment
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
+# my-secret, key: api-key}}`
+# @section -- Environment
+env: {}
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+persistence:
+  data:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Keep the created PersistentVolumeClaim when the release is
+    # uninstalled (`helm.sh/resource-policy: keep`)
+    # @section -- Storage
+    keep: true
+    # -- Annotations to add to the PersistentVolumeClaim
+    # @section -- Storage
+    annotations: {}
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "1Gi"
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
 nodeSelector: {}
 
 # -- Tolerations for pod assignment
+# @section -- Scheduling
 tolerations: []
 
 # -- Affinity rules for pod assignment
+# @section -- Scheduling
 affinity: {}
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
+# @section -- Extras
 extraManifests: []
 
-# -- Persistence configuration for WebDAV
-persistence:
-  # -- Data directory persistence configuration
-  data:
-    # -- Existing PVC claim name to use (if empty, creates new PVC)
-    claimName: ""
-    # -- Keep the data PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # served files. Ignored if `claimName` is set. Delete it manually with
-    # `kubectl delete pvc <fullname>-data`
-    keep: true
-    # -- Annotations for the data PVC
-    annotations: {}
-    # -- Storage class for data PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the data PVC
-    size: "1Gi"
-    # -- Access modes for data PVC
-    accessModes:
-      - ReadWriteOnce
-
-# -- Credentials for the `{env}USER_USERNAME` / `{env}USER_PASSWORD` user in
-# `config.users`. Required while `config.users` references them
 user:
-  # -- Username configuration
   username:
-    # -- Username value
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
+    # server as `USER_USERNAME`, required while `config.users` references
+    # `{env}USER_USERNAME`
+    # @section -- Application
     value: ""
-    # -- Reference to existing secret containing username
     secretKeyRef:
-      # -- Name of the secret
+      # -- Name of an existing Secret
+      # @section -- Application
       name: ""
-      # -- Key within the secret
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
       key: ""
-  # -- Password configuration
   password:
-    # -- Password value (use secretKeyRef in production)
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
+    # server as `USER_PASSWORD`, required while `config.users` references
+    # `{env}USER_PASSWORD`
+    # @section -- Application
     value: ""
-    # -- Reference to existing secret containing password
     secretKeyRef:
-      # -- Name of the secret
+      # -- Name of an existing Secret
+      # @section -- Application
       name: ""
-      # -- Key within the secret
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
       key: ""
 
 # -- WebDAV server configuration, rendered as the server's `config.yml`.
 # `config.port` is the container's listen port
+# @section -- Application
 config:
   port: 6060
   debug: false

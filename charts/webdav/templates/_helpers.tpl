@@ -61,28 +61,72 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+
 {{/*
-Create environment variable for secret value
-Usage: include "webdav.secretEnvVar" (dict "root" $ "secret" .Values.<secret>)
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "webdav.env" (dict "env" .Values.env "root" $)
 */}}
-{{- define "webdav.secretEnvVar" -}}
-{{- if and .secret.secretKeyRef.name .secret.secretKeyRef.key }}
-valueFrom:
-  secretKeyRef:
-    name: {{ tpl (toString .secret.secretKeyRef.name) .root | quote }}
-    key: {{ tpl (toString .secret.secretKeyRef.key) .root | quote }}
-{{- else }}
-value: {{ tpl (toString .secret.value) .root | quote }}
+{{- define "webdav.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
 {{- end }}
 {{- end }}
 
-{{/*
-Create pvc name
-*/}}
-{{- define "webdav.dataPvcName" -}}
-{{- if .Values.persistence.data.claimName }}
-{{- tpl .Values.persistence.data.claimName . }}
-{{- else }}
-{{- include "webdav.fullname" . }}-data
+{{- define "webdav.secretConfigured" -}}
+{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
+"key" is the key of the value in the chart-managed Secret.
+Usage: include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+*/}}
+{{- define "webdav.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else }}
+  name: {{ include "webdav.fullname" .root }}
+  key: {{ .key | quote }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+Usage: include "webdav.claimName" (dict "root" $ "name" "data")
+*/}}
+{{- define "webdav.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "webdav.fullname" .root }}-{{ .name }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "webdav.volumeSource" (dict "root" $ "name" "data" "shared" false)
+*/}}
+{{- define "webdav.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "webdav.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
 {{- end }}

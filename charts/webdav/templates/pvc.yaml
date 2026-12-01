@@ -1,9 +1,9 @@
 {{- with .Values.persistence.data }}
-{{- if not .claimName }}
+{{- if and .enabled (not .existingClaim) }}
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "webdav.dataPvcName" $ }}
+  name: {{ include "webdav.fullname" $ }}-data
   labels:
     {{- include "webdav.labels" $ | nindent 4 }}
   {{- if or .keep .annotations }}

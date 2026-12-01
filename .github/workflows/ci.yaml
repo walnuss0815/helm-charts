@@ -107,8 +107,17 @@ jobs:
       - name: Create kind cluster
         uses: helm/kind-action@v1.15.2
 
+      - name: Detect CloudNativePG usage
+        id: cnpg
+        env:
+          CHART: ${{ matrix.chart }}
+        run: |
+          if grep -rqs 'postgresql.cnpg.io' "charts/$CHART/templates"; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install dependencies
-        if: ${{ matrix.chart == 'immich' || matrix.chart == 'keycloak' }}
+        if: steps.cnpg.outputs.needed == 'true'
         run: |
           helm repo add cnpg https://cloudnative-pg.github.io/charts
           helm repo update

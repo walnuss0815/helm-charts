@@ -1175,6 +1175,20 @@ entries:
     version: 0.1.0
   immich-kiosk:
   - apiVersion: v2
+    appVersion: 0.48.1
+    created: "2026-12-01T18:10:40.778487294Z"
+    description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
+    digest: 6b81c56f121e76ed492d0dcfaf24385a81a4f246101c15dc4bd767183dea91ef
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-kiosk
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-kiosk-1.0.1/immich-kiosk-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
     appVersion: 0.48.0
     created: "2026-12-01T13:56:48.899896767Z"
     description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
@@ -5773,4 +5787,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-01T18:06:48.409483623Z"
+generated: "2026-12-01T18:10:40.779152325Z"

@@ -1,8 +1,7 @@
-{{- include "openchamber.validate" . }}
+{{- include "openchamber.validateValues" . }}
 {{- $home := include "openchamber.home" . }}
-{{- $lanUrl := include "openchamber.lanUrl" . }}
 {{- $sshKey := .Values.ssh.privateKey }}
-{{- $sshKeyEnabled := include "openchamber.hasSecretRef" $sshKey }}
+{{- $sshKeyEnabled := $sshKey.secretKeyRef.name }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -42,7 +41,7 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if or $sshKeyEnabled .Values.extraInitContainers }}
+      {{- if or $sshKeyEnabled .Values.initContainers }}
       initContainers:
         {{- if $sshKeyEnabled }}
         - name: ssh-key
@@ -74,7 +73,7 @@ spec:
               mountPath: /ssh-key
               readOnly: true
         {{- end }}
-        {{- with .Values.extraInitContainers }}
+        {{- with .Values.initContainers }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- end }}
@@ -100,118 +99,17 @@ spec:
             - {{ . | quote }}
             {{- end }}
           env:
-            - name: OPENCHAMBER_HOST
-              value: "0.0.0.0"
-            {{- if not .Values.auth.uiPassword.enabled }}
-            - name: OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN
-              value: "true"
-            {{- end }}
-            {{- with include "openchamber.secretEnv" . | trim }}
-            {{- . | nindent 12 }}
-            {{- end }}
-            {{- with .Values.auth.sessionTtlHours }}
-            - name: OPENCHAMBER_UI_SESSION_TTL_HOURS
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.auth.trustedSessionTtlDays }}
-            - name: OPENCHAMBER_UI_TRUSTED_SESSION_TTL_DAYS
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with $lanUrl }}
-            - name: OPENCHAMBER_LAN_URL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- if .Values.openchamber.apiOnly }}
-            - name: OPENCHAMBER_API_ONLY
-              value: "true"
-            {{- end }}
-            {{- with .Values.openchamber.frameAncestors }}
-            - name: OPENCHAMBER_FRAME_ANCESTORS
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.openchamber.compressApi }}
-            - name: OPENCHAMBER_COMPRESS_API
-              value: {{ . | quote }}
-            {{- end }}
-            {{- if .Values.openchamber.verboseRequestLogs }}
-            - name: OPENCHAMBER_VERBOSE_REQUEST_LOGS
-              value: "true"
-            {{- end }}
-            {{- with .Values.openchamber.terminalShell }}
-            - name: OPENCHAMBER_TERMINAL_SHELL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.openchamber.proxy.httpProxy }}
-            - name: HTTP_PROXY
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.openchamber.proxy.httpsProxy }}
-            - name: HTTPS_PROXY
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.openchamber.proxy.noProxy }}
-            - name: NO_PROXY
-              value: {{ . | quote }}
-            {{- end }}
-            {{- if .Values.opencode.config }}
-            - name: OPENCODE_CONFIG
-              value: /etc/opencode/opencode.json
-            {{- end }}
-            {{- if .Values.opencode.external.enabled }}
-            - name: OPENCODE_HOST
-              value: {{ .Values.opencode.external.host | quote }}
-            - name: OPENCODE_SKIP_START
-              value: "true"
-            {{- end }}
-            {{- if .Values.ohMyOpencode.enabled }}
-            - name: OH_MY_OPENCODE
-              value: "true"
-            {{- end }}
-            {{- if .Values.tunnel.enabled }}
-            - name: OPENCHAMBER_TUNNEL_PROVIDER
-              value: {{ .Values.tunnel.provider | quote }}
-            - name: OPENCHAMBER_TUNNEL_MODE
-              value: {{ .Values.tunnel.mode | quote }}
-            {{- with .Values.tunnel.hostname }}
-            - name: OPENCHAMBER_TUNNEL_HOSTNAME
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.tunnel.configPath }}
-            - name: OPENCHAMBER_TUNNEL_CONFIG
-              value: {{ . | quote }}
+            {{- $user := .Values.env | default dict }}
+            {{- $chartEnv := list }}
+            {{- range include "openchamber.chartEnv" . | fromYamlArray }}
+            {{- if not (hasKey $user .name) }}
+            {{- $chartEnv = append $chartEnv . }}
             {{- end }}
             {{- end }}
-            {{- if .Values.enterprise.enabled }}
-            - name: OPENCHAMBER_ENTERPRISE_MODE
-              value: "1"
-            {{- if .Values.enterprise.allowNetworkAccess }}
-            - name: OPENCHAMBER_ALLOW_NETWORK_ACCESS
-              value: "1"
-            {{- end }}
-            {{- with .Values.enterprise.relayUrl }}
-            - name: OPENCHAMBER_RELAY_URL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.enterprise.allowedExtensions }}
-            - name: OPENCHAMBER_ALLOWED_EXTENSIONS
-              value: {{ join "," . | quote }}
-            {{- end }}
-            {{- if .Values.enterprise.allowLocalExtensions }}
-            - name: OPENCHAMBER_ALLOW_LOCAL_EXTENSIONS
-              value: "1"
-            {{- end }}
-            {{- with .Values.enterprise.jev.url }}
-            - name: OPENCHAMBER_JEV_URL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.enterprise.jev.model }}
-            - name: OPENCHAMBER_JEV_MODEL
-              value: {{ . | quote }}
-            {{- end }}
-            {{- end }}
-            {{- with .Values.env }}
+            {{- with $chartEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+            {{- include "openchamber.env" (dict "env" $user "root" $) | nindent 12 }}
           {{- with .Values.envFrom }}
           envFrom:
             {{- toYaml . | nindent 12 }}
@@ -271,24 +169,14 @@ spec:
               mountPath: /etc/openchamber
               readOnly: true
             {{- end }}
-            {{- with .Values.extraVolumeMounts }}
+            {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - name: data
-          {{- if .Values.persistence.data.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ include "openchamber.dataClaimName" . }}
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
+          {{- include "openchamber.volumeSource" (dict "root" $ "name" "data") | nindent 10 }}
         - name: workspaces
-          {{- if .Values.persistence.workspaces.enabled }}
-          persistentVolumeClaim:
-            claimName: {{ include "openchamber.workspacesClaimName" . }}
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
+          {{- include "openchamber.volumeSource" (dict "root" $ "name" "workspaces") | nindent 10 }}
         - name: tmp
           emptyDir: {}
         {{- if .Values.opencode.config }}
@@ -322,7 +210,7 @@ spec:
               - key: {{ include "openchamber.secretRefKey" (dict "ref" $sshKey.secretKeyRef "ctx" $) }}
                 path: id_ed25519
         {{- end }}
-        {{- with .Values.extraVolumes }}
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}

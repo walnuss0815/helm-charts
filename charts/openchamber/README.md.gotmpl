@@ -27,7 +27,7 @@
 ### Optional
 
 - An Ingress controller or [Gateway API](https://gateway-api.sigs.k8s.io/) implementation
-- A default StorageClass when enabling `persistence`
+- A default StorageClass for the persistent volumes (`persistence.data` and `persistence.workspaces`)
 
 ## Container image
 
@@ -54,18 +54,13 @@ auth:
 envFrom:
   - secretRef:
       name: openchamber-provider-keys
-
-persistence:
-  data:
-    enabled: true
-  workspaces:
-    enabled: true
 ```
 
 ## Persistence
 
-Two volumes are used. When a volume is disabled, an `emptyDir` takes its place
-and its content is lost whenever the pod is replaced.
+Two volumes are used and both are enabled by default. When a volume is
+disabled (`persistence.<name>.enabled: false`) and has no `existingClaim`, an
+`emptyDir` takes its place and its content is lost whenever the pod is replaced.
 
 | Volume | Path in the container | Content |
 |--------|-----------------------|---------|
@@ -147,6 +142,34 @@ ssh:
       key: id_ed25519
 ```
 
+## OpenCode configuration
+
+`opencode.config` is rendered as `opencode.json` into a ConfigMap:
+
+```yaml
+opencode:
+  config:
+    $schema: https://opencode.ai/config.json
+    model: anthropic/claude-sonnet-4-5
+    autoupdate: false
+```
+
 {{ template "chart.valuesSection" . }}
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `extraVolumes` | `volumes` |
+| `extraVolumeMounts` | `volumeMounts` |
+| `extraInitContainers` | `initContainers` |
+| `env` (list of `name` / `value` / `valueFrom`) | `env` (map of variable name to a value or a `valueFrom` object) |
+
+Rendering fails if an old key is set or if `env` is a list. For example, `env: [{name: OPENCODE_DISABLE_AUTOUPDATE, value: "true"}]` becomes `env: {OPENCODE_DISABLE_AUTOUPDATE: "true"}`. Behaviour changes:
+
+- The data and workspaces PVCs (`<fullname>-data` 5Gi and `<fullname>-workspaces` 20Gi) are now created by default (`persistence.data.enabled` and `persistence.workspaces.enabled` are `true`). Set them to `false` to keep the old `emptyDir` behaviour. Names, access modes and sizes are unchanged, so an existing PVC is adopted.
+- `persistence.<name>.existingClaim` is used even if `enabled` is `false`.
+- An `env` entry with the name of a variable the chart sets replaces it instead of adding a second entry. Numbers and booleans are rendered as quoted strings and values are rendered with `tpl`.
+- `ssh.privateKey.secretKeyRef.name` without `key` fails rendering, and so does `secretKeyRef.name` without `key` for the other secrets, instead of falling back to `value`.
 
 {{ template "helm-docs.versionFooter" . }}

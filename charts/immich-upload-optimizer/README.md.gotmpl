@@ -55,9 +55,9 @@ config:
 ```
 
 > `${TOKEN}`-style placeholders in a `command` are shell-expanded by the proxy at
-> runtime, so values from `extraEnv`/`extraEnvFrom` (e.g. Kubernetes Secrets) are
+> runtime, so values from `env` or `envFrom` (e.g. Kubernetes Secrets) are
 > available directly. The base tasks ConfigMap stays plaintext - never put real
-> secrets in `command` itself; reference them via `extraEnv`/`extraEnvFrom`.
+> secrets in `command` itself; reference them via `env` or `envFrom`.
 
 ## Hardware acceleration
 
@@ -90,5 +90,21 @@ accelerator into the container. See the
 for encoder flags to use inside task commands.
 
 {{ template "chart.valuesSection" . }}
+
+## Upgrading to v1.0.0
+
+| Old key | New key |
+|---------|---------|
+| `extraEnv` | `env` |
+| `extraEnvFrom` | `env` (a `valueFrom` object per variable) |
+| `extraVolumes` | `volumes` |
+| `extraVolumeMounts` | `volumeMounts` |
+
+Rendering fails if an old key is set. Behaviour changes:
+
+- `envFrom` is new and takes the Kubernetes `envFrom` list syntax (`configMapRef` / `secretRef`). It does not replace `extraEnvFrom`, which maps variable names to `valueFrom` objects: move those entries to `env`.
+- A variable in `env` named like one of the chart's own `IUO_*` variables replaces it instead of adding a second entry.
+- `env` values that are numbers or booleans are rendered as quoted strings.
+- The Service gets a test pod (`helm test`) that checks the TCP port.
 
 {{ template "helm-docs.versionFooter" . }}

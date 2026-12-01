@@ -1,3 +1,4 @@
+{{- include "immich-upload-optimizer.validateValues" . }}
 {{- if not .Values.upstream }}
 {{- fail "upstream must be set to the Immich server URL (e.g. http://immich-server:2283)" }}
 {{- end }}
@@ -48,25 +49,23 @@ spec:
               containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
-            - name: IUO_LISTEN
-              value: {{ .Values.listen | quote }}
-            - name: IUO_UPSTREAM
-              value: {{ tpl .Values.upstream . | quote }}
-            - name: IUO_TASKS_FILE
-              value: {{ default "/config/tasks.yaml" .Values.tasksPath | quote }}
-            - name: IUO_FILTER_PATH
-              value: {{ .Values.filterPath | quote }}
-            - name: IUO_FILTER_FORM_KEY
-              value: {{ .Values.filterFormKey | quote }}
-            {{- range $key, $value := .Values.extraEnv }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
+            {{- range $pair := list
+              (list "IUO_LISTEN" .Values.listen)
+              (list "IUO_UPSTREAM" (tpl .Values.upstream .))
+              (list "IUO_TASKS_FILE" (default "/config/tasks.yaml" .Values.tasksPath))
+              (list "IUO_FILTER_PATH" .Values.filterPath)
+              (list "IUO_FILTER_FORM_KEY" .Values.filterFormKey)
+            }}
+            {{- if not (hasKey $.Values.env (first $pair)) }}
+            - name: {{ first $pair }}
+              value: {{ last $pair | quote }}
             {{- end }}
-            {{- range $key, $valueFrom := .Values.extraEnvFrom }}
-            - name: {{ $key | quote }}
-              valueFrom:
-                {{- toYaml $valueFrom | nindent 16 }}
             {{- end }}
+            {{- include "immich-upload-optimizer.env" (dict "env" .Values.env "root" $) | nindent 12 }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -89,7 +88,7 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
-            {{- with .Values.extraVolumeMounts }}
+            {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
@@ -98,7 +97,7 @@ spec:
             name: {{ include "immich-upload-optimizer.configName" . }}
         - name: tmp
           emptyDir: {}
-        {{- with .Values.extraVolumes }}
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}

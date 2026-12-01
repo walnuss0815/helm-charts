@@ -51,12 +51,13 @@ spec:
             - name: http
               containerPort: {{ .Values.config.port }}
               protocol: TCP
-          {{- $userConfigured := include "webdav.secretConfigured" .Values.user.username }}
-          {{- $passwordConfigured := include "webdav.secretConfigured" .Values.user.password }}
-          {{- if and (contains "{env}USER_USERNAME" (toYaml .Values.config.users)) (not $userConfigured) }}
+          {{- $env := .Values.env | default dict }}
+          {{- $userConfigured := and (include "webdav.secretConfigured" .Values.user.username) (not (hasKey $env "USER_USERNAME")) }}
+          {{- $passwordConfigured := and (include "webdav.secretConfigured" .Values.user.password) (not (hasKey $env "USER_PASSWORD")) }}
+          {{- if and (contains "{env}USER_USERNAME" (toYaml .Values.config.users)) (not $userConfigured) (not (hasKey $env "USER_USERNAME")) }}
           {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and user.username.secretKeyRef.key" }}
           {{- end }}
-          {{- if and (contains "{env}USER_PASSWORD" (toYaml .Values.config.users)) (not $passwordConfigured) }}
+          {{- if and (contains "{env}USER_PASSWORD" (toYaml .Values.config.users)) (not $passwordConfigured) (not (hasKey $env "USER_PASSWORD")) }}
           {{- fail "user.password is required: set user.password.value or user.password.secretKeyRef.name and user.password.secretKeyRef.key" }}
           {{- end }}
           {{- if or $userConfigured $passwordConfigured .Values.env }}

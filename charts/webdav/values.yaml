@@ -53,6 +53,56 @@ podAnnotations: {}
 # @section -- General
 podLabels: {}
 
+user:
+  username:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
+    # server as `USER_USERNAME`, required while `config.users` references
+    # `{env}USER_USERNAME`
+    # @section -- Application
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret
+      # @section -- Application
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
+      key: ""
+  password:
+    # -- Plain-text value, stored in a chart-managed Secret and referenced
+    # through `secretKeyRef`, never written into the pod spec. Ignored if
+    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
+    # server as `USER_PASSWORD`, required while `config.users` references
+    # `{env}USER_PASSWORD`
+    # @section -- Application
+    value: ""
+    secretKeyRef:
+      # -- Name of an existing Secret
+      # @section -- Application
+      name: ""
+      # -- Key within the Secret. Required if `name` is set
+      # @section -- Application
+      key: ""
+
+# -- WebDAV server configuration, rendered as the server's `config.yml`.
+# `config.port` is the container's listen port
+# @section -- Application
+config:
+  port: 6060
+  debug: false
+  log:
+    format: json
+  noSniff: false
+  behindProxy: true
+  permissions: CRUD
+  directory: /data
+  cors:
+    enabled: false
+  users:
+    - username: "{env}USER_USERNAME"
+      password: "{env}USER_PASSWORD"
+
 # -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes
 # the data volume writable for that user. Helm merges maps: set a key to
 # `null` to remove it, or the whole value to `null`
@@ -173,8 +223,8 @@ readinessProbe: {}
   #   port: http
 
 # -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `API_KEY: {secretKeyRef: {name:
-# my-secret, key: api-key}}`
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`
 # @section -- Environment
 env: {}
 
@@ -236,53 +286,3 @@ affinity: {}
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
-
-user:
-  username:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
-    # server as `USER_USERNAME`, required while `config.users` references
-    # `{env}USER_USERNAME`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-  password:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
-    # server as `USER_PASSWORD`, required while `config.users` references
-    # `{env}USER_PASSWORD`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-# -- WebDAV server configuration, rendered as the server's `config.yml`.
-# `config.port` is the container's listen port
-# @section -- Application
-config:
-  port: 6060
-  debug: false
-  log:
-    format: json
-  noSniff: false
-  behindProxy: true
-  permissions: CRUD
-  directory: /data
-  cors:
-    enabled: false
-  users:
-    - username: "{env}USER_USERNAME"
-      password: "{env}USER_PASSWORD"

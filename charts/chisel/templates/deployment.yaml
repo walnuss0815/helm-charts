@@ -11,10 +11,11 @@ spec:
       {{- include "chisel.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "chisel.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
@@ -55,8 +56,18 @@ spec:
               value: {{ required "server.host is required: set it to the address of the chisel server" .Values.server.host | quote }}
             - name: CHISEL_SERVER_PORT
               value: {{ .Values.server.port | quote }}
+            {{- if include "chisel.secretConfigured" .Values.server.auth }}
             - name: AUTH
-              {{- include "chisel.secretEnvVar" (dict "root" $ "secret" .Values.server.auth) | indent 14 }}
+              valueFrom:
+                {{- include "chisel.secretKeyRef" (dict "root" $ "secret" .Values.server.auth "path" "server.auth" "key" "auth") | nindent 16 }}
+            {{- end }}
+            {{- with .Values.env }}
+            {{- include "chisel.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}

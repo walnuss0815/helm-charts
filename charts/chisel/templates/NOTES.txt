@@ -1,0 +1,7 @@
+The Chisel client connects to {{ .Values.server.host }}:{{ .Values.server.port }} and opens these reverse port forwards:
+{{- range .Values.rules }}
+  {{ .local.interface | default "0.0.0.0" }}:{{ .local.port }} (server) -> {{ .remote.host }}:{{ .remote.port }}/{{ .protocol | default "tcp" }}
+{{- end }}
+
+Check the connection with:
+  kubectl --namespace {{ .Release.Namespace }} logs deployment/{{ include "chisel.fullname" . }}

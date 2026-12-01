@@ -51,6 +51,7 @@ Contributions are welcome! Please follow these steps:
 3. **Lint your chart** before opening a PR:
    ```bash
    helm lint --strict charts/<chart-name>
+   ct lint --config ct.yaml --charts charts/<chart-name>
    ```
 
 4. **Open a Pull Request** against `main`. Use a [Conventional Commits](https://www.conventionalcommits.org/) title; if a related issue exists, append it, e.g. `(#123)`. The CI pipeline lints and installs all changed charts. Do not bump `version`. For branches in this repository, CI regenerates the chart `README.md` in the pull request and may push a `docs:` commit to your branch, so pull before pushing again; for forks this happens after the merge. After the merge, CI on `main` bumps the chart version from the commit messages since the chart's last release (major for `!` or `BREAKING CHANGE`, minor for `feat`, otherwise patch) and releases the chart. Commits of pull requests land on `main` as they are, so every commit message counts. A `version` set by hand in `Chart.yaml` is released as is. A chart that depends on a new version of a sibling chart can only be updated once that sibling is released.
@@ -60,8 +61,8 @@ Contributions are welcome! Please follow these steps:
 Please use [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
-feat(odoo): add init container for database initialization
-fix(postgres): correct readiness probe user reference
+feat(immich): add a startup probe
+fix(webdav): quote the claim name
 docs(readme): update contributing guide
 ```
 

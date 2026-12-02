@@ -10,6 +10,19 @@ AI document tagging for Paperless-ngx (paperless-ai)
 | ---- | ------ | --- |
 | walnuss0815 | <walnuss0815@gmail.com> | <https://github.com/walnuss0815> |
 
+## Upgrading to v2.0.0
+
+The chart moves to paperless-ai 4. No keys are renamed. Behaviour changes:
+
+- Back up the data volume before upgrading. paperless-ai 4 migrates it on first start (`.env` to `config.json`, `documents.db` to `paperless-ai.db`) and leaves the 3.x files in place, but a rollback to 3.x loses everything done in 4.x.
+- Every version up to 3.0.9 allows an unauthenticated takeover ([GHSA-qgr5-7f3c-qqm3](https://github.com/clusterzx/paperless-ai/security/advisories/GHSA-qgr5-7f3c-qqm3)). If the instance was reachable from untrusted networks, do not migrate its data and rotate its Paperless-ngx API token.
+- `RAG_SERVICE_URL`, `PUID` and `PGID` in `env` are ignored. `RAG_SERVICE_ENABLED` locks that setting in the UI.
+- All 3.x users become admins.
+- Models are downloaded from huggingface.co, about 120 MB in the data volume.
+- Probes and the test pod use `/health`. The startup probe allows 5 minutes.
+- Service environment variables are no longer injected (`enableServiceLinks: false`).
+- Behind an Ingress or HTTPRoute, set `env.TRUST_PROXY: "1"`, otherwise all users share one login rate limit.
+
 ## Running as root
 
 The paperless-ai image has no non-root user, so the chart runs the container
@@ -67,9 +80,10 @@ hostPath or NFS volumes.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| resources | object | `{"limits":{"memory":"3Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the container. Runs Node.js and a Python RAG service with torch and sentence-transformers. Helm merges maps: set `limits` to `null` to remove the memory limit |
-| livenessProbe | object | `{"httpGet":{"path":"/","port":"http"}}` | Liveness probe configuration. Empty (`{}`) disables the probe |
-| readinessProbe | object | `{"httpGet":{"path":"/","port":"http"}}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+| resources | object | `{"limits":{"memory":"3Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | CPU and memory requests and the memory limit of the container. paperless-ai 4 is one Node.js process and downloads its models into the data volume (`/app/data/models`). Helm merges maps: set `limits` to `null` to remove the memory limit |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health","port":"http"},"periodSeconds":5,"timeoutSeconds":5}` | Startup probe configuration. Empty (`{}`) disables the probe. `/health` answers without authentication. paperless-ai 4 migrates the data of a 3.x volume before it listens, so up to 5 minutes are allowed |
+| livenessProbe | object | `{"httpGet":{"path":"/health","port":"http"}}` | Liveness probe configuration. Empty (`{}`) disables the probe |
+| readinessProbe | object | `{"httpGet":{"path":"/health","port":"http"}}` | Readiness probe configuration. Empty (`{}`) disables the probe |
 
 ### Environment
 

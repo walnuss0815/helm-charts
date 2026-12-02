@@ -74,4 +74,15 @@ out2=$(bash "$script" 2>/dev/null)
 check rerun-list "$out2" "$out"
 check rerun-diff "$(git diff | md5sum)" "$before"
 
+# An error of the breaking check aborts instead of releasing a minor/patch
+git checkout -q -- .
+mkdir "$tmp/stub"
+cp "$script" "$tmp/stub/bump-versions.sh"
+printf '#!/usr/bin/env bash\nexit 2\n' >"$tmp/stub/is-breaking.sh"
+chmod +x "$tmp/stub/is-breaking.sh"
+rc=0
+bash "$tmp/stub/bump-versions.sh" >/dev/null 2>&1 || rc=$?
+check check-error-rc "$rc" 2
+check check-error-diff "$(git diff --stat)" ""
+
 echo "ok"

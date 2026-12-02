@@ -37,5 +37,7 @@ check footer "$(status charts/c "$base..HEAD")" 0
 check plain "$(status charts/d "$base..HEAD")" 1
 check other-chart "$(status charts/b "$base..HEAD")" 1
 check usage "$(status)" 2
+# A git error must not read as "not breaking"
+check git-error "$(status charts/a "no-such-tag..HEAD")" 2
 
 echo "ok"

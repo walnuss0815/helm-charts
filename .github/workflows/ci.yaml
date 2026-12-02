@@ -178,9 +178,15 @@ jobs:
           UPGRADE_CHARTS: ${{ needs.list-changed.outputs.upgrade-charts }}
         run: |
           args=()
-          if jq -e --arg c "$CHART" 'any(.[]; . == $c)' <<<"$UPGRADE_CHARTS" >/dev/null &&
-            ! .github/scripts/is-breaking.sh "charts/$CHART" "origin/$GITHUB_BASE_REF..HEAD"; then
-            args+=(--upgrade)
+          if jq -e --arg c "$CHART" 'any(.[]; . == $c)' <<<"$UPGRADE_CHARTS" >/dev/null; then
+            # 0 breaking, 1 not breaking, anything else an error
+            breaking=0
+            .github/scripts/is-breaking.sh "charts/$CHART" "origin/$GITHUB_BASE_REF..HEAD" || breaking=$?
+            if [[ $breaking -gt 1 ]]; then
+              exit "$breaking"
+            elif [[ $breaking -eq 1 ]]; then
+              args+=(--upgrade)
+            fi
           fi
           ct install --config ct.yaml --target-branch "$GITHUB_BASE_REF" --charts "charts/$CHART" "${args[@]}"
 

@@ -34,9 +34,21 @@ extraManifests:
           labels:
             app: keycloak-ci-db
         spec:
+          # restricted Pod Security; 999 is postgres in the Debian image
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: postgres
               image: postgres:18
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               env:
                 - name: POSTGRES_USER
                   value: keycloak

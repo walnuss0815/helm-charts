@@ -17,6 +17,7 @@
           chart-testing
           helm-docs
           kubeconform
+          kind
         ];
       };
     };

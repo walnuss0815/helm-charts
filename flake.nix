@@ -13,6 +13,7 @@
         packages = with pkgs; [
           kubectl
           yq-go
+          jq
           kubernetes-helm
           chart-testing
           helm-docs

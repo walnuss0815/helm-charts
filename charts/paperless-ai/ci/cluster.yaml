@@ -1,0 +1,3 @@
+# What the test cluster provides for ct install (.github/scripts).
+# paperless-ai runs as root, see podSecurityContext in values.yaml
+podSecurity: baseline

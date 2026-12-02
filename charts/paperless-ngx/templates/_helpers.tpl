@@ -95,17 +95,21 @@ fullname helper, whose chart name is the "embeddings" alias.
 {{- end }}
 
 {{/*
-Validate that webdav.persistence.data.claimName matches the consumption PVC.
-That value is rendered via `tpl` inside the webdav subchart's own template
-context, which cannot see this (parent) chart's nameOverride or
+Validate that webdav.persistence.data.existingClaim matches the consumption
+PVC. That value is rendered via `tpl` inside the webdav subchart's own
+template context, which cannot see this (parent) chart's nameOverride or
 fullnameOverride. If an override changes the fullname and the value still
 equals its untouched default expression, fail loudly rather than let webdav
-silently mount a PVC that doesn't exist.
+silently mount a PVC that doesn't exist. The key was called claimName before
+webdav 2.0.0.
 */}}
 {{- define "paperless-ngx.validateWebdavClaimName" -}}
+{{- if hasKey .Values.webdav.persistence.data "claimName" }}
+{{- fail "webdav.persistence.data.claimName was removed: use webdav.persistence.data.existingClaim (see Upgrading in the chart README)" }}
+{{- end }}
 {{- $defaultClaimName := `{{ ternary .Release.Name (printf "%s-paperless-ngx" .Release.Name) (contains "paperless-ngx" .Release.Name) | trunc 63 | trimSuffix "-" }}-consumption` -}}
 {{- $claimName := printf "%s-consumption" (include "paperless-ngx.fullname" .) -}}
-{{- if and .Values.webdav.enabled (eq .Values.webdav.persistence.data.claimName $defaultClaimName) (ne (tpl $defaultClaimName .) $claimName) }}
-{{- fail (printf "webdav.persistence.data.claimName must be set to %q when nameOverride or fullnameOverride is set" $claimName) }}
+{{- if and .Values.webdav.enabled (eq .Values.webdav.persistence.data.existingClaim $defaultClaimName) (ne (tpl $defaultClaimName .) $claimName) }}
+{{- fail (printf "webdav.persistence.data.existingClaim must be set to %q when nameOverride or fullnameOverride is set" $claimName) }}
 {{- end }}
 {{- end }}

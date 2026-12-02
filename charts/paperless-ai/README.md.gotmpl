@@ -18,7 +18,7 @@
 The chart moves to paperless-ai 4. No keys are renamed. Behaviour changes:
 
 - Back up the data volume before upgrading. paperless-ai 4 migrates it on first start (`.env` to `config.json`, `documents.db` to `paperless-ai.db`) and leaves the 3.x files in place, but a rollback to 3.x loses everything done in 4.x.
-- Every version up to 3.0.9 allows an unauthenticated takeover ([GHSA-qgr5-7f3c-qqm3](https://github.com/clusterzx/paperless-ai/security/advisories/GHSA-qgr5-7f3c-qqm3)). If the instance was reachable from untrusted networks, do not migrate its data and rotate its Paperless-ngx API token.
+- Every version up to 3.0.9 allows an unauthenticated takeover ([GHSA-qgr5-7f3c-qqm3](https://github.com/clusterzx/paperless-ai/security/advisories/GHSA-qgr5-7f3c-qqm3)). If the instance was reachable from untrusted networks, do not migrate its data: start on a new, empty volume (e.g. a new PVC in `persistence.data.existingClaim`) and run the setup again. Rotate its Paperless-ngx API token and the API keys of its AI provider, as the [upstream upgrade guide](https://github.com/clusterzx/paperless-ai/blob/v4.8.2/docs/guide/upgrading.md#upgrading-from-3x) describes.
 - `RAG_SERVICE_URL`, `PUID` and `PGID` in `env` are ignored. `RAG_SERVICE_ENABLED` locks that setting in the UI.
 - All 3.x users become admins.
 - Models are downloaded from huggingface.co, about 120 MB in the data volume.

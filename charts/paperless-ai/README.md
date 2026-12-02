@@ -6,7 +6,7 @@ AI document tagging for Paperless-ngx (paperless-ai)
 
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | walnuss0815 | <walnuss0815@gmail.com> | <https://github.com/walnuss0815> |
 

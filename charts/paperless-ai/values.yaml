@@ -143,9 +143,10 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- CPU and memory requests and the memory limit of the container. Runs
-# Node.js and a Python RAG service with torch and sentence-transformers. Helm
-# merges maps: set `limits` to `null` to remove the memory limit
+# -- CPU and memory requests and the memory limit of the container.
+# paperless-ai 4 is one Node.js process and downloads its models into the data
+# volume (`/app/data/models`). Helm merges maps: set `limits` to `null` to
+# remove the memory limit
 # @section -- Resources
 resources:
   requests:
@@ -154,18 +155,30 @@ resources:
   limits:
     memory: 3Gi
 
+# -- Startup probe configuration. Empty (`{}`) disables the probe. `/health`
+# answers without authentication. paperless-ai 4 migrates the data of a 3.x
+# volume before it listens, so up to 5 minutes are allowed
+# @section -- Resources
+startupProbe:
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 60
+
 # -- Liveness probe configuration. Empty (`{}`) disables the probe
 # @section -- Resources
 livenessProbe:
   httpGet:
-    path: /
+    path: /health
     port: http
 
 # -- Readiness probe configuration. Empty (`{}`) disables the probe
 # @section -- Resources
 readinessProbe:
   httpGet:
-    path: /
+    path: /health
     port: http
 
 # -- Additional environment variables as a map of variable name to a value, or

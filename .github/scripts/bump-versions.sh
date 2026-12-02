@@ -18,7 +18,12 @@ for dir in charts/*/; do
     subjects=$(git log --format=%s "$tag..HEAD" -- "$dir")
     if [[ -n $subjects ]]; then
       IFS=. read -r major minor patch <<<"$version"
-      if "$(dirname "${BASH_SOURCE[0]}")/is-breaking.sh" "$dir" "$tag..HEAD"; then
+      # 0 breaking, 1 not breaking, anything else an error
+      breaking=0
+      "$(dirname "${BASH_SOURCE[0]}")/is-breaking.sh" "$dir" "$tag..HEAD" || breaking=$?
+      if [[ $breaking -gt 1 ]]; then
+        exit "$breaking"
+      elif [[ $breaking -eq 0 ]]; then
         version=$((major + 1)).0.0
       elif grep -q '^feat' <<<"$subjects"; then
         version=$major.$((minor + 1)).0

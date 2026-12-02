@@ -2,6 +2,7 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "customManagers:helmChartYamlAppVersions",
+    "helpers:pinGitHubActionDigests",
     "local>walnuss0815/helm-charts//charts/immich/renovate-custom-managers",
     "local>walnuss0815/helm-charts//charts/keycloak/renovate-custom-managers"
   ],
@@ -17,14 +18,27 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Update values annotated with a `# renovate: datasource=... depName=...` comment in values.yaml",
+      "description": "Update values annotated with a `# renovate: datasource=... depName=...` comment in values.yaml and in workflow env",
       "managerFilePatterns": [
         "/(^|/)charts/keycloak/values\\.yaml$/",
         "/(^|/)charts/linkwarden/values\\.yaml$/",
-        "/(^|/)charts/paperless-ngx/values\\.yaml$/"
+        "/(^|/)charts/paperless-ngx/values\\.yaml$/",
+        "/^\\.github/workflows/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
         "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?(?:\\s+extractVersion=(?<extractVersion>\\S+))?\\s*\\n(?:\\s*#.*\\n)*\\s*[\\w-]+:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    },
+    {
+      "customType": "jsonata",
+      "description": "Update the operators that charts/<chart>/ci/cluster.yaml installs before ct install",
+      "fileFormat": "yaml",
+      "managerFilePatterns": [
+        "/^charts/[^/]+/ci/cluster\\.yaml$/"
+      ],
+      "matchStrings": [
+        "operators[repo].{\"datasource\": \"helm\", \"depName\": name, \"registryUrl\": repo, \"currentValue\": version}",
+        "operators[url].($m := $match(url, /github\\.com\\/([^\\/]+\\/[^\\/]+)\\/releases\\/download\\/([^\\/]+)\\//); {\"datasource\": \"github-releases\", \"depName\": $m.groups[0], \"currentValue\": $m.groups[1]})"
       ]
     }
   ],
@@ -50,6 +64,25 @@
         "minor"
       ],
       "automerge": false
+    },
+    {
+      "description": "Operator updates in ci/cluster.yaml only change CI and are tested by every chart that uses them",
+      "matchFileNames": [
+        "charts/*/ci/cluster.yaml"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "automerge": true
+    },
+    {
+      "description": "CI pins Helm 3 next to Helm 4 to compare their output: keep it on v3",
+      "matchDepNames": [
+        "helm/helm"
+      ],
+      "matchCurrentVersion": "/^v3\\./",
+      "allowedVersions": "<4"
     },
     {
       "description": "PostgreSQL major upgrades of the bundled CNPG cluster are a deliberate, manual change",

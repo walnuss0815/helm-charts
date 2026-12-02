@@ -37,10 +37,22 @@ extraManifests:
           labels:
             app: linkwarden-ci-db
         spec:
+          # restricted Pod Security; 70 is postgres in the Alpine image
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: postgres
               image: postgres:18.1-alpine
               imagePullPolicy: IfNotPresent
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               env:
                 - name: POSTGRES_PASSWORD
                   valueFrom:

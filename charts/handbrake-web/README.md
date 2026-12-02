@@ -14,7 +14,7 @@ A Helm chart for HandBrake Web
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://walnuss0815.github.io/helm-charts | webdav | 2.0.0 |
+| https://walnuss0815.github.io/helm-charts | webdav | 2.0.1 |
 
 ## Upgrading to v2.0.0
 

@@ -41,6 +41,9 @@ community image built daily from the unmodified upstream `Dockerfile` for every
 upstream release (`linux/amd64`, `linux/arm64`). Override `image.repository`
 to use your own build of the upstream `Dockerfile`.
 
+The chart starts the server from `packages/web/build/bin/cli.js`, which exists
+from OpenChamber v2.7.3. A pinned `image.tag` must be v2.7.3 or newer.
+
 ## Quick start
 
 ```yaml
@@ -200,11 +203,11 @@ opencode:
 | openchamber.proxy.httpProxy | string | `""` | Proxy for plain HTTP requests (`HTTP_PROXY`) |
 | openchamber.proxy.httpsProxy | string | `""` | Proxy for HTTPS requests (`HTTPS_PROXY`) |
 | openchamber.proxy.noProxy | string | `""` | Hosts that bypass the proxy (`NO_PROXY`), e.g. `localhost,127.0.0.1,.svc,.cluster.local` |
-| openchamber.extraArgs | list | `[]` | Additional arguments appended to the server command (`bun packages/web/bin/cli.js serve --foreground --port 3000`) |
+| openchamber.extraArgs | list | `[]` | Additional arguments appended to the server command (`bun packages/web/build/bin/cli.js serve --foreground --port 3000`) |
 | opencode.config | object | `{}` | OpenCode configuration rendered as `opencode.json` into a ConfigMap and loaded via `OPENCODE_CONFIG`. OpenCode merges it with the global config in `~/.config/opencode`, so settings changed in the UI keep working. See the chart README for an example |
 | opencode.external.enabled | bool | `false` | Connect to an existing OpenCode server instead of starting one inside the container (`OPENCODE_HOST` and `OPENCODE_SKIP_START=true`) |
 | opencode.external.host | string | `""` | OpenCode server origin with an explicit port and no path, e.g. `http://opencode:4096` |
-| ohMyOpencode.enabled | bool | `false` | Install and set up oh-my-opencode on first start (`OH_MY_OPENCODE=true`). Requires internet access. The setup marker is stored in `~/.config/opencode`, so keep `persistence.data` enabled to avoid re-running it after every restart |
+| ohMyOpencode.enabled | bool | `false` | Install and set up oh-my-opencode on first start (`OH_MY_OPENCODE=true`). No effect from OpenChamber v2.8.1, which no longer installs oh-my-opencode |
 | tunnel.enabled | bool | `false` | Start a tunnel together with OpenChamber |
 | tunnel.provider | string | `"cloudflare"` | Tunnel provider (`OPENCHAMBER_TUNNEL_PROVIDER`), e.g. `cloudflare` |
 | tunnel.mode | string | `"quick"` | Tunnel mode (`OPENCHAMBER_TUNNEL_MODE`): `quick`, `managed-remote` or `managed-local` |

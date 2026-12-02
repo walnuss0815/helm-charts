@@ -158,7 +158,7 @@ A `DATABASE_URL` from `envFrom` is not detected: the chart's own `DATABASE_URL` 
 | postgres.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
 | postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Linkwarden database password. Takes precedence over `password` |
 | postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository of the CNPG cluster instances and the `wait-for-database` init container |
-| postgres.image.tag | string | `"18.6-standard-trixie"` | PostgreSQL image tag. Changing the major version triggers a CNPG major upgrade |
+| postgres.image.tag | string | `"18.7-standard-trixie"` | PostgreSQL image tag. Changing the major version triggers a CNPG major upgrade |
 | postgres.instances | int | `1` | Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability |
 | postgres.storage.storageClass | string | `""` | Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass |
 | postgres.storage.size | string | `"8Gi"` | Storage size of each instance of the bundled `Cluster` |

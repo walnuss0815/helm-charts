@@ -649,6 +649,157 @@ Removed or renamed values fail rendering with a hint instead of being ignored.
 
 ## Values
 
+### Global
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| image | object | `{"pullPolicy":"IfNotPresent","repository":"ghcr.io/immich-app/immich-server","tag":""}` | Container image configuration shared by the server and microservices workloads. |
+| image.repository | string | `"ghcr.io/immich-app/immich-server"` | Image repository |
+| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
+| image.tag | string | `""` | Image tag. Overrides the chart appVersion when set |
+| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry. See [Kubernetes docs](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) |
+| nameOverride | string | `""` | Override the chart name |
+| fullnameOverride | string | `""` | Override the full chart name |
+
+### Service account
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| serviceAccount | object | `{"annotations":{},"automount":false,"create":true,"name":""}` | Service account configuration. See [Kubernetes docs](https://kubernetes.io/docs/concepts/security/service-accounts/) |
+| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
+| serviceAccount.automount | bool | `false` | Automatically mount a ServiceAccount's API credentials |
+| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
+| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
+
+### Common
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| timezone | string | `"UTC"` | Timezone used by all Immich workers. See [tz database](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) |
+| logLevel | string | `"log"` | Immich log level. One of `verbose`, `debug`, `log`, `warn`, `error` |
+| redis | object | `{"dbindex":0,"host":"","password":{"secretKeyRef":{"key":"","name":""},"value":""},"port":6379,"username":""}` | Redis/Valkey connection configuration used by the server and microservices workloads. |
+| redis.host | string | `""` | Redis/Valkey host. Uses the bundled valkey subchart when empty |
+| redis.port | int | `6379` | Redis/Valkey port |
+| redis.dbindex | int | `0` | Redis/Valkey database index |
+| redis.username | string | `""` | Redis/Valkey username (`REDIS_USERNAME`). Required for ACL users other than `default` |
+| redis.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | Redis/Valkey password injected into the server and microservices workloads. Only needed when authentication is enabled on Valkey. Accepts either an inline `value` (stored in a chart-managed Secret named `<fullname>-redis-password`) or a `secretKeyRef` referencing an existing Secret |
+| redis.password.value | string | `""` | Inline password value. Stored in a chart-managed Secret when set |
+| redis.password.secretKeyRef | object | `{"key":"","name":""}` | Reference to an existing Secret containing the password |
+| redis.password.secretKeyRef.name | string | `""` | Name of the secret |
+| redis.password.secretKeyRef.key | string | `""` | Key within the secret |
+
+### Server
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| server.replicaCount | int | `1` | Number of server replicas |
+| server.image.repository | string | `""` | Image repository. Defaults to the global `image.repository` |
+| server.image.tag | string | `""` | Image tag. Defaults to the global `image.tag` or the chart `appVersion` |
+| server.service | object | `{"annotations":{},"port":2283,"type":"ClusterIP"}` | Kubernetes Service configuration for the server. |
+| server.service.type | string | `"ClusterIP"` | Service type. See [service types](https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types) |
+| server.service.port | int | `2283` | Service port |
+| server.service.annotations | object | `{}` | Service annotations |
+| server.ingress | object | `{"annotations":{},"className":"","enabled":false,"hosts":[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}],"tls":[]}` | Ingress configuration for the server. |
+| server.ingress.enabled | bool | `false` | Enable ingress |
+| server.ingress.className | string | `""` | Ingress class name |
+| server.ingress.annotations | object | `{}` | Ingress annotations |
+| server.ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}]` | Ingress hosts configuration |
+| server.ingress.tls | list | `[]` | Ingress TLS configuration |
+| server.httpRoute | object | `{"annotations":{},"enabled":false,"hostnames":["chart-example.local"],"parentRefs":[{"name":"gateway","sectionName":"http"}],"rules":[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]}` | Expose the server via a Gateway API HTTPRoute. |
+| server.httpRoute.enabled | bool | `false` | Enable HTTPRoute |
+| server.httpRoute.annotations | object | `{}` | HTTPRoute annotations |
+| server.httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways this route is attached to |
+| server.httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames matching the HTTP host header |
+| server.httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | List of routing rules applied to matched requests. Each rule supports `matches`, `filters` and `timeouts` |
+| server.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resource requests and limits for the server container. |
+| server.livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":5}` | Liveness probe configuration for the server container. |
+| server.readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":10,"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration for the server container. |
+| server.startupProbe | object | `{"failureThreshold":30,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration for the server container. |
+| server.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the server pods |
+| server.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the server container. |
+| server.podAnnotations | object | `{}` | Extra annotations to add to the server pods |
+| server.podLabels | object | `{}` | Extra labels to add to the server pods |
+| server.nodeSelector | object | `{}` | Node selector for server pod scheduling |
+| server.tolerations | list | `[]` | Tolerations for server pod scheduling |
+| server.affinity | object | `{}` | Affinity rules for server pod scheduling |
+| server.topologySpreadConstraints | list | `[]` | Topology spread constraints for the server pods. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
+| server.strategy | object | `{}` | Deployment update strategy of the server workload. Empty uses `RollingUpdate` |
+| server.trustedProxies | list | `[]` | IPs or CIDRs of trusted reverse proxies (`IMMICH_TRUSTED_PROXIES`), e.g. the pod CIDR of the ingress controller. Required for correct client IPs behind a proxy |
+| server.extraEnv | object | `{}` | Additional environment variables for the server container |
+| server.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the server container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
+| server.extraVolumes | list | `[]` | Additional volumes for the server pods, e.g. an external library or host devices |
+| server.extraVolumeMounts | list | `[]` | Additional volume mounts for the server container |
+
+### Microservices
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| microservices.replicaCount | int | `1` | Number of microservices replicas |
+| microservices.image.repository | string | `""` | Image repository. Defaults to the global `image.repository` |
+| microservices.image.tag | string | `""` | Image tag. Defaults to the global `image.tag` or the chart `appVersion` |
+| microservices.service.enabled | bool | `false` | Enable the microservices Service. Only required for scraping its metrics. The Service only exposes a metrics port. |
+| microservices.service.annotations | object | `{}` | Service annotations |
+| microservices.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"200m","memory":"512Mi"}}` | Resource requests and limits for the microservices container. |
+| microservices.livenessProbe | object | `{}` | Liveness probe configuration for the microservices container. |
+| microservices.readinessProbe | object | `{}` | Readiness probe configuration for the microservices container. |
+| microservices.startupProbe | object | `{}` | Startup probe configuration for the microservices container. |
+| microservices.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the microservices pods |
+| microservices.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the microservices container. |
+| microservices.podAnnotations | object | `{}` | Extra annotations to add to the microservices pods |
+| microservices.podLabels | object | `{}` | Extra labels to add to the microservices pods |
+| microservices.nodeSelector | object | `{}` | Node selector for microservices pod scheduling |
+| microservices.tolerations | list | `[]` | Tolerations for microservices pod scheduling |
+| microservices.affinity | object | `{}` | Affinity rules for microservices pod scheduling |
+| microservices.topologySpreadConstraints | list | `[]` | Topology spread constraints for the microservices pods. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
+| microservices.strategy | object | `{}` | Deployment update strategy of the microservices workload. Empty uses `RollingUpdate` |
+| microservices.autoscaling | object | `{"behavior":{},"enabled":false,"maxReplicas":5,"minReplicas":1,"targetCPUUtilizationPercentage":80,"targetMemoryUtilizationPercentage":""}` | Horizontal Pod Autoscaler for the microservices workload. Every scaled-up replica must be connected to the same Postgres and Redis instances and mount the same media volume, so make sure `persistence.media` is backed by storage that supports multi-pod access (`ReadWriteMany`). See [Immich docs](https://docs.immich.app/guides/scaling-immich) |
+| microservices.autoscaling.enabled | bool | `false` | Enable autoscaling of the microservices deployment |
+| microservices.autoscaling.minReplicas | int | `1` | Lower limit for the number of microservices replicas |
+| microservices.autoscaling.maxReplicas | int | `5` | Upper limit for the number of microservices replicas |
+| microservices.autoscaling.targetCPUUtilizationPercentage | int | `80` | Target CPU utilization percentage to scale on |
+| microservices.autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target memory utilization percentage to scale on. Disabled when empty |
+| microservices.autoscaling.behavior | object | `{}` | Scale-up/down behavior. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior) |
+| microservices.extraEnv | object | `{}` | Additional environment variables for the microservices container |
+| microservices.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the microservices container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
+| microservices.extraVolumes | list | `[]` | Additional volumes for the microservices pods, e.g. an external library or host devices |
+| microservices.extraVolumeMounts | list | `[]` | Additional volume mounts for the microservices container |
+
+### Machine learning
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| machineLearning.enabled | bool | `true` | Enable the machine-learning workload |
+| machineLearning.replicaCount | int | `1` | Number of machine-learning replicas |
+| machineLearning.image.repository | string | `"ghcr.io/immich-app/immich-machine-learning"` | Image repository |
+| machineLearning.image.tag | string | `""` | Image tag. Defaults to the chart `appVersion` |
+| machineLearning.image.tagSuffix | string | `""` | Hardware-acceleration tag suffix appended to the image tag, e.g. `-cuda`, `-rocm`, `-openvino`, `-armnn` or `-rknn` |
+| machineLearning.service.port | int | `3003` | Service port |
+| machineLearning.resources | object | `{"limits":{"memory":"3Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | Resource requests and limits for the machine-learning container. |
+| machineLearning.livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":5}` | Liveness probe configuration for the machine-learning container. |
+| machineLearning.readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":10,"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration for the machine-learning container. |
+| machineLearning.startupProbe | object | `{"failureThreshold":30,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration for the machine-learning container. |
+| machineLearning.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the machine-learning pods |
+| machineLearning.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the machine-learning container. |
+| machineLearning.podAnnotations | object | `{}` | Extra annotations to add to the machine-learning pods |
+| machineLearning.podLabels | object | `{}` | Extra labels to add to the machine-learning pods |
+| machineLearning.nodeSelector | object | `{}` | Node selector for machine-learning pod scheduling |
+| machineLearning.tolerations | list | `[]` | Tolerations for machine-learning pod scheduling |
+| machineLearning.affinity | object | `{}` | Affinity rules for machine-learning pod scheduling |
+| machineLearning.topologySpreadConstraints | list | `[]` | Topology spread constraints for the machine-learning pods, e.g. to spread replicas across nodes. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
+| machineLearning.strategy | object | `{}` | Deployment update strategy of the machine-learning workload. Empty uses `RollingUpdate` |
+| machineLearning.podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget for the machine-learning pods |
+| machineLearning.podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of unavailable machine-learning pods during voluntary disruptions |
+| machineLearning.autoscaling.enabled | bool | `false` | Enable the HorizontalPodAutoscaler of the machine-learning workload. Replicas on different nodes require `persistence.modelCache.type: emptyDir` or a `pvc` backed by `ReadWriteMany` storage |
+| machineLearning.autoscaling.minReplicas | int | `1` | Lower limit for the number of machine-learning replicas |
+| machineLearning.autoscaling.maxReplicas | int | `5` | Upper limit for the number of machine-learning replicas |
+| machineLearning.autoscaling.targetCPUUtilizationPercentage | int | `80` | Target CPU utilization percentage to scale on |
+| machineLearning.autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target memory utilization percentage to scale on. Disabled when empty. Not recommended: loaded models stay in memory until their TTL expires |
+| machineLearning.autoscaling.behavior | object | `{"scaleDown":{"stabilizationWindowSeconds":600}}` | Scale-up/down behavior. The default delays scale-down by 10 minutes so replicas are not removed between job bursts. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior) |
+| machineLearning.extraEnv | object | `{}` | Additional environment variables for the machine-learning container. Machine learning device overrides like `MACHINE_LEARNING_DEVICES` belong here. |
+| machineLearning.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the machine-learning container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
+| machineLearning.extraVolumes | list | `[]` | Additional volumes for the machine-learning pods, e.g. an external library or host devices |
+| machineLearning.extraVolumeMounts | list | `[]` | Additional volume mounts for the machine-learning container |
+
 ### Configuration file
 
 | Key | Type | Default | Description |
@@ -657,250 +808,103 @@ Removed or renamed values fail rendering with a hint instead of being ignored.
 | config.env | object | `{}` | Values substituted for the `${TOKEN}` placeholders in `content` at pod start. Map of placeholder name to a value source: `value` (plain text, testing only), `secretKeyRef` or `configMapRef` (each with `name` and `key`). Resolved values are written to an in-memory volume and never stored in a ConfigMap |
 | config.initResources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"64Mi"}}` | Resource requests and limits of the init container that renders the configuration file |
 
-### Other
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
-
-### Global
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| fullnameOverride | string | `""` | Override the full chart name |
-| image | object | `{"pullPolicy":"IfNotPresent","repository":"ghcr.io/immich-app/immich-server","tag":""}` | Container image configuration shared by the server and microservices workloads. |
-| image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
-| image.repository | string | `"ghcr.io/immich-app/immich-server"` | Image repository |
-| image.tag | string | `""` | Image tag. Overrides the chart appVersion when set |
-| imagePullSecrets | list | `[]` | Secrets for pulling images from a private registry. See [Kubernetes docs](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/) |
-| nameOverride | string | `""` | Override the chart name |
-
-### Common
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| logLevel | string | `"log"` | Immich log level. One of `verbose`, `debug`, `log`, `warn`, `error` |
-| redis | object | `{"dbindex":0,"host":"","password":{"secretKeyRef":{"key":"","name":""},"value":""},"port":6379,"username":""}` | Redis/Valkey connection configuration used by the server and microservices workloads. |
-| redis.dbindex | int | `0` | Redis/Valkey database index |
-| redis.host | string | `""` | Redis/Valkey host. Uses the bundled valkey subchart when empty |
-| redis.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | Redis/Valkey password injected into the server and microservices workloads. Only needed when authentication is enabled on Valkey. Accepts either an inline `value` (stored in a chart-managed Secret named `<fullname>-redis-password`) or a `secretKeyRef` referencing an existing Secret |
-| redis.password.secretKeyRef | object | `{"key":"","name":""}` | Reference to an existing Secret containing the password |
-| redis.password.secretKeyRef.key | string | `""` | Key within the secret |
-| redis.password.secretKeyRef.name | string | `""` | Name of the secret |
-| redis.password.value | string | `""` | Inline password value. Stored in a chart-managed Secret when set |
-| redis.port | int | `6379` | Redis/Valkey port |
-| redis.username | string | `""` | Redis/Valkey username (`REDIS_USERNAME`). Required for ACL users other than `default` |
-| timezone | string | `"UTC"` | Timezone used by all Immich workers. See [tz database](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) |
-
-### Machine learning
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| machineLearning.affinity | object | `{}` | Affinity rules for machine-learning pod scheduling |
-| machineLearning.autoscaling.behavior | object | `{"scaleDown":{"stabilizationWindowSeconds":600}}` | Scale-up/down behavior. The default delays scale-down by 10 minutes so replicas are not removed between job bursts. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior) |
-| machineLearning.autoscaling.enabled | bool | `false` | Enable the HorizontalPodAutoscaler of the machine-learning workload. Replicas on different nodes require `persistence.modelCache.type: emptyDir` or a `pvc` backed by `ReadWriteMany` storage |
-| machineLearning.autoscaling.maxReplicas | int | `5` | Upper limit for the number of machine-learning replicas |
-| machineLearning.autoscaling.minReplicas | int | `1` | Lower limit for the number of machine-learning replicas |
-| machineLearning.autoscaling.targetCPUUtilizationPercentage | int | `80` | Target CPU utilization percentage to scale on |
-| machineLearning.autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target memory utilization percentage to scale on. Disabled when empty. Not recommended: loaded models stay in memory until their TTL expires |
-| machineLearning.enabled | bool | `true` | Enable the machine-learning workload |
-| machineLearning.extraEnv | object | `{}` | Additional environment variables for the machine-learning container. Machine learning device overrides like `MACHINE_LEARNING_DEVICES` belong here. |
-| machineLearning.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the machine-learning container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
-| machineLearning.extraVolumeMounts | list | `[]` | Additional volume mounts for the machine-learning container |
-| machineLearning.extraVolumes | list | `[]` | Additional volumes for the machine-learning pods, e.g. an external library or host devices |
-| machineLearning.image.repository | string | `"ghcr.io/immich-app/immich-machine-learning"` | Image repository |
-| machineLearning.image.tag | string | `""` | Image tag. Defaults to the chart `appVersion` |
-| machineLearning.image.tagSuffix | string | `""` | Hardware-acceleration tag suffix appended to the image tag, e.g. `-cuda`, `-rocm`, `-openvino`, `-armnn` or `-rknn` |
-| machineLearning.livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":5}` | Liveness probe configuration for the machine-learning container. |
-| machineLearning.nodeSelector | object | `{}` | Node selector for machine-learning pod scheduling |
-| machineLearning.podAnnotations | object | `{}` | Extra annotations to add to the machine-learning pods |
-| machineLearning.podDisruptionBudget.enabled | bool | `false` | Create a PodDisruptionBudget for the machine-learning pods |
-| machineLearning.podDisruptionBudget.maxUnavailable | int | `1` | Maximum number of unavailable machine-learning pods during voluntary disruptions |
-| machineLearning.podLabels | object | `{}` | Extra labels to add to the machine-learning pods |
-| machineLearning.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the machine-learning pods |
-| machineLearning.readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":10,"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration for the machine-learning container. |
-| machineLearning.replicaCount | int | `1` | Number of machine-learning replicas |
-| machineLearning.resources | object | `{"limits":{"memory":"3Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | Resource requests and limits for the machine-learning container. |
-| machineLearning.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the machine-learning container. |
-| machineLearning.service.port | int | `3003` | Service port |
-| machineLearning.startupProbe | object | `{"failureThreshold":30,"httpGet":{"path":"/ping","port":"http"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration for the machine-learning container. |
-| machineLearning.strategy | object | `{}` | Deployment update strategy of the machine-learning workload. Empty uses `RollingUpdate` |
-| machineLearning.tolerations | list | `[]` | Tolerations for machine-learning pod scheduling |
-| machineLearning.topologySpreadConstraints | list | `[]` | Topology spread constraints for the machine-learning pods, e.g. to spread replicas across nodes. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
-
-### Microservices
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| microservices.affinity | object | `{}` | Affinity rules for microservices pod scheduling |
-| microservices.autoscaling | object | `{"behavior":{},"enabled":false,"maxReplicas":5,"minReplicas":1,"targetCPUUtilizationPercentage":80,"targetMemoryUtilizationPercentage":""}` | Horizontal Pod Autoscaler for the microservices workload. Every scaled-up replica must be connected to the same Postgres and Redis instances and mount the same media volume, so make sure `persistence.media` is backed by storage that supports multi-pod access (`ReadWriteMany`). See [Immich docs](https://docs.immich.app/guides/scaling-immich) |
-| microservices.autoscaling.behavior | object | `{}` | Scale-up/down behavior. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior) |
-| microservices.autoscaling.enabled | bool | `false` | Enable autoscaling of the microservices deployment |
-| microservices.autoscaling.maxReplicas | int | `5` | Upper limit for the number of microservices replicas |
-| microservices.autoscaling.minReplicas | int | `1` | Lower limit for the number of microservices replicas |
-| microservices.autoscaling.targetCPUUtilizationPercentage | int | `80` | Target CPU utilization percentage to scale on |
-| microservices.autoscaling.targetMemoryUtilizationPercentage | string | `""` | Target memory utilization percentage to scale on. Disabled when empty |
-| microservices.extraEnv | object | `{}` | Additional environment variables for the microservices container |
-| microservices.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the microservices container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
-| microservices.extraVolumeMounts | list | `[]` | Additional volume mounts for the microservices container |
-| microservices.extraVolumes | list | `[]` | Additional volumes for the microservices pods, e.g. an external library or host devices |
-| microservices.image.repository | string | `""` | Image repository. Defaults to the global `image.repository` |
-| microservices.image.tag | string | `""` | Image tag. Defaults to the global `image.tag` or the chart `appVersion` |
-| microservices.livenessProbe | object | `{}` | Liveness probe configuration for the microservices container. |
-| microservices.nodeSelector | object | `{}` | Node selector for microservices pod scheduling |
-| microservices.podAnnotations | object | `{}` | Extra annotations to add to the microservices pods |
-| microservices.podLabels | object | `{}` | Extra labels to add to the microservices pods |
-| microservices.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the microservices pods |
-| microservices.readinessProbe | object | `{}` | Readiness probe configuration for the microservices container. |
-| microservices.replicaCount | int | `1` | Number of microservices replicas |
-| microservices.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"200m","memory":"512Mi"}}` | Resource requests and limits for the microservices container. |
-| microservices.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the microservices container. |
-| microservices.service.annotations | object | `{}` | Service annotations |
-| microservices.service.enabled | bool | `false` | Enable the microservices Service. Only required for scraping its metrics. The Service only exposes a metrics port. |
-| microservices.startupProbe | object | `{}` | Startup probe configuration for the microservices container. |
-| microservices.strategy | object | `{}` | Deployment update strategy of the microservices workload. Empty uses `RollingUpdate` |
-| microservices.tolerations | list | `[]` | Tolerations for microservices pod scheduling |
-| microservices.topologySpreadConstraints | list | `[]` | Topology spread constraints for the microservices pods. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
-
-### Monitoring
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| monitoring.annotations | object | `{}` | Annotations to add to the ServiceMonitors |
-| monitoring.apiMetricsPort | int | `8081` | Port the server exposes API metrics on. Also sets `IMMICH_API_METRICS_PORT` |
-| monitoring.enabled | bool | `false` | Enable metrics scraping. Sets `IMMICH_TELEMETRY_INCLUDE=all` on the workloads |
-| monitoring.honorLabels | bool | `true` | HonorLabels for the ServiceMonitors. Keeps exported labels of the workload over server-generated names |
-| monitoring.interval | string | `"30s"` | Scrape interval for the ServiceMonitors |
-| monitoring.labels | object | `{}` | Extra labels to add to the ServiceMonitors |
-| monitoring.microservicesMetricsPort | int | `8082` | Port the microservices workload exposes metrics on. Also sets `IMMICH_MICROSERVICES_METRICS_PORT` |
-| monitoring.namespaceSelector | object | `{}` | NamespaceSelector for the ServiceMonitors. Empty selects the namespace the ServiceMonitors are deployed in. |
-| monitoring.scrapeTimeout | string | `"10s"` | Scrape timeout for the ServiceMonitors |
-| monitoring.serviceMonitors.enabled | bool | `false` | Create ServiceMonitors for the server and microservices services. Enable this only when a Prometheus Operator (CRDs) is installed in the cluster |
-
 ### Persistence
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | persistence.media | object | `{"accessModes":["ReadWriteMany"],"annotations":{},"enabled":true,"existingClaim":"","keep":true,"size":"100Gi","storageClass":""}` | Shared library media volume mounted by the server and microservices workloads at the fixed container path `/data` (the Immich `IMMICH_MEDIA_LOCATION` default). The volume must support sharing across pods (`ReadWriteMany`). |
-| persistence.media.accessModes | list | `["ReadWriteMany"]` | Access modes for the media volume |
-| persistence.media.annotations | object | `{}` | Annotations for the media volume PVC |
 | persistence.media.enabled | bool | `true` | Enable dynamic provisioning of the media volume. Set to `false` when using an `existingClaim`. `existingClaim` is required when `false` |
 | persistence.media.existingClaim | string | `""` | Name of an existing PVC to use instead of creating a new one |
 | persistence.media.keep | bool | `true` | Keep the media PVC when the release is uninstalled or the Argo CD Application is deleted (`helm.sh/resource-policy: keep`). It holds the original photos and videos |
-| persistence.media.size | string | `"100Gi"` | Size of the media volume |
+| persistence.media.annotations | object | `{}` | Annotations for the media volume PVC |
 | persistence.media.storageClass | string | `""` | Storage class for the media volume. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning |
-| persistence.modelCache.annotations | object | `{}` | Annotations for the model cache PVC |
-| persistence.modelCache.existingClaim | string | `""` | Name of an existing PVC to use instead of creating one. Only used with `type: pvc`. Must support `ReadWriteMany` to run replicas on several nodes |
-| persistence.modelCache.size | string | `"5Gi"` | Size of the model cache PVC |
-| persistence.modelCache.sizeLimit | string | `"10Gi"` | Size limit of the `emptyDir`. Only used with `type: emptyDir` |
-| persistence.modelCache.storageClass | string | `""` | Storage class for the model cache PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning |
+| persistence.media.accessModes | list | `["ReadWriteMany"]` | Access modes for the media volume |
+| persistence.media.size | string | `"100Gi"` | Size of the media volume |
 | persistence.modelCache.type | string | `"pvc"` | Model cache volume type: `pvc` (a `ReadWriteMany` PVC shared by all replicas) or `emptyDir` (per pod; models are downloaded again on each pod start) |
+| persistence.modelCache.sizeLimit | string | `"10Gi"` | Size limit of the `emptyDir`. Only used with `type: emptyDir` |
+| persistence.modelCache.existingClaim | string | `""` | Name of an existing PVC to use instead of creating one. Only used with `type: pvc`. Must support `ReadWriteMany` to run replicas on several nodes |
+| persistence.modelCache.annotations | object | `{}` | Annotations for the model cache PVC |
+| persistence.modelCache.storageClass | string | `""` | Storage class for the model cache PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning |
+| persistence.modelCache.size | string | `"5Gi"` | Size of the model cache PVC |
+
+### Monitoring
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| monitoring.enabled | bool | `false` | Enable metrics scraping. Sets `IMMICH_TELEMETRY_INCLUDE=all` on the workloads |
+| monitoring.serviceMonitors.enabled | bool | `false` | Create ServiceMonitors for the server and microservices services. Enable this only when a Prometheus Operator (CRDs) is installed in the cluster |
+| monitoring.interval | string | `"30s"` | Scrape interval for the ServiceMonitors |
+| monitoring.scrapeTimeout | string | `"10s"` | Scrape timeout for the ServiceMonitors |
+| monitoring.annotations | object | `{}` | Annotations to add to the ServiceMonitors |
+| monitoring.labels | object | `{}` | Extra labels to add to the ServiceMonitors |
+| monitoring.namespaceSelector | object | `{}` | NamespaceSelector for the ServiceMonitors. Empty selects the namespace the ServiceMonitors are deployed in. |
+| monitoring.honorLabels | bool | `true` | HonorLabels for the ServiceMonitors. Keeps exported labels of the workload over server-generated names |
+| monitoring.apiMetricsPort | int | `8081` | Port the server exposes API metrics on. Also sets `IMMICH_API_METRICS_PORT` |
+| monitoring.microservicesMetricsPort | int | `8082` | Port the microservices workload exposes metrics on. Also sets `IMMICH_MICROSERVICES_METRICS_PORT` |
 
 ### PostgreSQL
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
-| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
-| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
-| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
-| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
-| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
-| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
-| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
-| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
-| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
-| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Change it when restoring into the same object store |
-| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
-| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
-| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
-| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret with `username` and `password` keys used to bootstrap the CNPG cluster and as `DB_PASSWORD`. Takes precedence over `password` |
-| postgres.database | string | `"immich"` | Name of the Immich database |
 | postgres.enabled | bool | `true` | Deploy a CloudNativePG `Cluster`. Set to `false` to use an external database |
-| postgres.extraExtensions | list | `[]` | Additional ImageVolume extensions in the CNPG `ExtensionConfiguration` format. See [CNPG docs](https://cloudnative-pg.io/docs/1.30/imagevolume_extensions) |
-| postgres.extraSharedPreloadLibraries | list | `[]` | Additional shared preload libraries. `vchord.so` is always preloaded |
-| postgres.host | string | `""` | Host of an external database. Required when `enabled` is `false` |
-| postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository for the CNPG cluster instances |
-| postgres.image.tag | string | `"18.6-standard-trixie"` | PostgreSQL image tag. Must start with the PostgreSQL major version (e.g. `18.6-standard-trixie`), which selects the matching `vchord` image and paths. Changing the major version triggers a CNPG major upgrade |
-| postgres.instances | int | `1` | Number of PostgreSQL instances in the CNPG cluster |
 | postgres.keep | bool | `true` | Keep the CNPG Cluster and the database PVCs it owns when the release is uninstalled or the Argo CD Application is deleted (`helm.sh/resource-policy: keep`). The cluster keeps running until it is deleted manually, see Persistence in the README |
-| postgres.monitoring.enablePodMonitor | bool | `false` | Create a Prometheus Operator `PodMonitor` named `<fullname>-postgresql-metrics` for the PostgreSQL instances. Requires the Prometheus Operator CRDs. The chart renders it itself because the CNPG `enablePodMonitor` field is deprecated |
-| postgres.nodeSelector | object | `{}` | Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector` |
-| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | PostgreSQL password of `user`. If no source is set and `enabled` is `true`, CloudNativePG generates a random password in the `<fullname>-postgresql-app` Secret. Required when `enabled` is `false` |
-| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret |
-| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must contain the keys `username` (equal to `user`) and `password`, so `key` must be `password` |
-| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
-| postgres.podSecurityContext | object | `{}` | Pod-level security context for the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`) |
+| postgres.annotations | object | `{}` | Annotations to add to the CNPG Cluster |
+| postgres.host | string | `""` | Host of an external database. Required when `enabled` is `false` |
 | postgres.port | int | `5432` | Port of an external database. Only used when `enabled` is `false` |
-| postgres.postInitApplicationSQL | list | `["CREATE EXTENSION IF NOT EXISTS vector","CREATE EXTENSION IF NOT EXISTS vchord","CREATE EXTENSION IF NOT EXISTS cube","CREATE EXTENSION IF NOT EXISTS earthdistance"]` | SQL statements executed in the Immich database after the bootstrap |
-| postgres.recovery.enabled | bool | `false` | Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created |
-| postgres.recovery.objectStoreName | string | `""` | Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store |
-| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
-| postgres.recovery.serverName | string | `""` | Folder name of the source cluster inside the object store. Defaults to the Cluster name |
-| postgres.recovery.volumeSnapshots | object | `{}` | Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format |
-| postgres.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Resource requests and limits of the PostgreSQL pod. The memory limit leaves room for index builds; CloudNativePG recommends equal memory requests and limits for production. Set `limits` to `null` to remove the memory limit |
-| postgres.securityContext | object | `{}` | Container-level security context for the PostgreSQL instance container. Merged with the CloudNativePG defaults |
-| postgres.sslMode | string | `""` | SSL mode of the database connection (`DB_SSL_MODE`), e.g. `require` for an external database. Empty uses the Immich default |
-| postgres.storage.size | string | `"100Gi"` | Size of the PostgreSQL PVC |
-| postgres.storage.storageClass | string | `""` | Storage class for the PostgreSQL PVCs |
-| postgres.superuser | bool | `true` | Grant the database role superuser privileges (via CNPG declarative role management). Immich expects this: its built-in database backups use `pg_dumpall` and it updates the `vchord` extension and reindexes automatically after a `vchord` upgrade. Without it, run `ALTER EXTENSION vchord UPDATE` and the reindex manually after each upgrade |
-| postgres.tolerations | list | `[]` | Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations` |
 | postgres.user | string | `"immich"` | Name of the role that owns the Immich database (also used as `DB_USERNAME`) |
+| postgres.database | string | `"immich"` | Name of the Immich database |
+| postgres.sslMode | string | `""` | SSL mode of the database connection (`DB_SSL_MODE`), e.g. `require` for an external database. Empty uses the Immich default |
+| postgres.password | object | `{"secretKeyRef":{"key":"","name":""},"value":""}` | PostgreSQL password of `user`. If no source is set and `enabled` is `true`, CloudNativePG generates a random password in the `<fullname>-postgresql-app` Secret. Required when `enabled` is `false` |
+| postgres.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef` |
+| postgres.password.secretKeyRef.name | string | `""` | Name of an existing Secret. With the bundled cluster, the Secret also bootstraps the database: it must contain the keys `username` (equal to `user`) and `password`, so `key` must be `password` |
+| postgres.password.secretKeyRef.key | string | `""` | Key within the Secret |
+| postgres.bootstrapSecretOverride | string | `""` | Name of an existing Secret with `username` and `password` keys used to bootstrap the CNPG cluster and as `DB_PASSWORD`. Takes precedence over `password` |
+| postgres.superuser | bool | `true` | Grant the database role superuser privileges (via CNPG declarative role management). Immich expects this: its built-in database backups use `pg_dumpall` and it updates the `vchord` extension and reindexes automatically after a `vchord` upgrade. Without it, run `ALTER EXTENSION vchord UPDATE` and the reindex manually after each upgrade |
+| postgres.image.repository | string | `"ghcr.io/cloudnative-pg/postgresql"` | PostgreSQL image repository for the CNPG cluster instances |
+| postgres.image.tag | string | `"18.7-standard-trixie"` | PostgreSQL image tag. Must start with the PostgreSQL major version (e.g. `18.7-standard-trixie`), which selects the matching `vchord` image and paths. Changing the major version triggers a CNPG major upgrade |
 | postgres.vchord.enabled | bool | `true` | Inject the `vchord` extension via an ImageVolume extension. Disable only if `image` already ships `vchord` |
 | postgres.vchord.repository | string | `"ghcr.io/tensorchord/vchord-scratch"` | `vchord` extension image repository. The tag is `pg<major>-v<version>` |
 | postgres.vchord.version | string | `"1.1.1"` | `vchord` version. Immich accepts `>= 0.3, < 2.0` |
+| postgres.extraExtensions | list | `[]` | Additional ImageVolume extensions in the CNPG `ExtensionConfiguration` format. See [CNPG docs](https://cloudnative-pg.io/docs/1.30/imagevolume_extensions) |
+| postgres.extraSharedPreloadLibraries | list | `[]` | Additional shared preload libraries. `vchord.so` is always preloaded |
+| postgres.postInitApplicationSQL | list | `["CREATE EXTENSION IF NOT EXISTS vector","CREATE EXTENSION IF NOT EXISTS vchord","CREATE EXTENSION IF NOT EXISTS cube","CREATE EXTENSION IF NOT EXISTS earthdistance"]` | SQL statements executed in the Immich database after the bootstrap |
+| postgres.instances | int | `1` | Number of PostgreSQL instances in the CNPG cluster |
+| postgres.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | Resource requests and limits of the PostgreSQL pod. The memory limit leaves room for index builds; CloudNativePG recommends equal memory requests and limits for production. Set `limits` to `null` to remove the memory limit |
+| postgres.podSecurityContext | object | `{}` | Pod-level security context for the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`) |
+| postgres.securityContext | object | `{}` | Container-level security context for the PostgreSQL instance container. Merged with the CloudNativePG defaults |
+| postgres.nodeSelector | object | `{}` | Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector` |
+| postgres.tolerations | list | `[]` | Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations` |
+| postgres.affinity | object | `{}` | Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling) |
+| postgres.storage.storageClass | string | `""` | Storage class for the PostgreSQL PVCs |
+| postgres.storage.size | string | `"100Gi"` | Size of the PostgreSQL PVC |
+| postgres.backup.enabled | bool | `false` | Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot` |
+| postgres.backup.method | string | `"plugin"` | Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots) |
+| postgres.backup.schedule | string | `"0 0 3 * * *"` | Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00) |
+| postgres.backup.immediate | bool | `false` | Take a backup immediately when the `ScheduledBackup` is created |
+| postgres.backup.target | string | `""` | Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`) |
+| postgres.backup.objectStore.create | bool | `true` | Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from `configuration`. Set to `false` to reference an existing one via `name` |
+| postgres.backup.objectStore.name | string | `""` | Name of an existing `ObjectStore`. Only used when `create` is `false` |
+| postgres.backup.objectStore.configuration | object | `{}` | `ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot` |
+| postgres.backup.objectStore.retentionPolicy | string | `"30d"` | Recovery window of the backups in the `ObjectStore` (e.g. `30d`) |
+| postgres.backup.objectStore.instanceSidecarConfiguration | object | `{}` | Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`) |
+| postgres.backup.objectStore.serverName | string | `""` | Folder name of this cluster inside the object store. Defaults to the Cluster name. Change it when restoring into the same object store |
+| postgres.backup.volumeSnapshot | object | `{}` | CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot` |
+| postgres.recovery.enabled | bool | `false` | Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created |
+| postgres.recovery.objectStoreName | string | `""` | Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store |
+| postgres.recovery.serverName | string | `""` | Folder name of the source cluster inside the object store. Defaults to the Cluster name |
+| postgres.recovery.volumeSnapshots | object | `{}` | Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format |
+| postgres.recovery.recoveryTarget | object | `{}` | Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state |
+| postgres.monitoring.enablePodMonitor | bool | `false` | Create a Prometheus Operator `PodMonitor` named `<fullname>-postgresql-metrics` for the PostgreSQL instances. Requires the Prometheus Operator CRDs. The chart renders it itself because the CNPG `enablePodMonitor` field is deprecated |
 
-### Server
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| server.affinity | object | `{}` | Affinity rules for server pod scheduling |
-| server.extraEnv | object | `{}` | Additional environment variables for the server container |
-| server.extraEnvFrom | object | `{}` | Additional environment variables sourced from ConfigMaps or Secrets for the server container. Mapping of variable names to Kubernetes `valueFrom` objects, e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}` |
-| server.extraVolumeMounts | list | `[]` | Additional volume mounts for the server container |
-| server.extraVolumes | list | `[]` | Additional volumes for the server pods, e.g. an external library or host devices |
-| server.httpRoute | object | `{"annotations":{},"enabled":false,"hostnames":["chart-example.local"],"parentRefs":[{"name":"gateway","sectionName":"http"}],"rules":[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]}` | Expose the server via a Gateway API HTTPRoute. |
-| server.httpRoute.annotations | object | `{}` | HTTPRoute annotations |
-| server.httpRoute.enabled | bool | `false` | Enable HTTPRoute |
-| server.httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames matching the HTTP host header |
-| server.httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways this route is attached to |
-| server.httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | List of routing rules applied to matched requests. Each rule supports `matches`, `filters` and `timeouts` |
-| server.image.repository | string | `""` | Image repository. Defaults to the global `image.repository` |
-| server.image.tag | string | `""` | Image tag. Defaults to the global `image.tag` or the chart `appVersion` |
-| server.ingress | object | `{"annotations":{},"className":"","enabled":false,"hosts":[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}],"tls":[]}` | Ingress configuration for the server. |
-| server.ingress.annotations | object | `{}` | Ingress annotations |
-| server.ingress.className | string | `""` | Ingress class name |
-| server.ingress.enabled | bool | `false` | Enable ingress |
-| server.ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"ImplementationSpecific"}]}]` | Ingress hosts configuration |
-| server.ingress.tls | list | `[]` | Ingress TLS configuration |
-| server.livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":30,"periodSeconds":10,"timeoutSeconds":5}` | Liveness probe configuration for the server container. |
-| server.nodeSelector | object | `{}` | Node selector for server pod scheduling |
-| server.podAnnotations | object | `{}` | Extra annotations to add to the server pods |
-| server.podLabels | object | `{}` | Extra labels to add to the server pods |
-| server.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context for the server pods |
-| server.readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":10,"periodSeconds":10,"timeoutSeconds":5}` | Readiness probe configuration for the server container. |
-| server.replicaCount | int | `1` | Number of server replicas |
-| server.resources | object | `{"limits":{"memory":"2Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resource requests and limits for the server container. |
-| server.securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context for the server container. |
-| server.service | object | `{"annotations":{},"port":2283,"type":"ClusterIP"}` | Kubernetes Service configuration for the server. |
-| server.service.annotations | object | `{}` | Service annotations |
-| server.service.port | int | `2283` | Service port |
-| server.service.type | string | `"ClusterIP"` | Service type. See [service types](https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types) |
-| server.startupProbe | object | `{"failureThreshold":30,"httpGet":{"path":"/api/server/ping","port":"http"},"initialDelaySeconds":5,"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration for the server container. |
-| server.strategy | object | `{}` | Deployment update strategy of the server workload. Empty uses `RollingUpdate` |
-| server.tolerations | list | `[]` | Tolerations for server pod scheduling |
-| server.topologySpreadConstraints | list | `[]` | Topology spread constraints for the server pods. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/) |
-| server.trustedProxies | list | `[]` | IPs or CIDRs of trusted reverse proxies (`IMMICH_TRUSTED_PROXIES`), e.g. the pod CIDR of the ingress controller. Required for correct client IPs behind a proxy |
-
-### Service account
+### Valkey
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| serviceAccount | object | `{"annotations":{},"automount":false,"create":true,"name":""}` | Service account configuration. See [Kubernetes docs](https://kubernetes.io/docs/concepts/security/service-accounts/) |
-| serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
-| serviceAccount.automount | bool | `false` | Automatically mount a ServiceAccount's API credentials |
-| serviceAccount.create | bool | `true` | Specifies whether a service account should be created |
-| serviceAccount.name | string | `""` | Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template |
+| valkey.enabled | bool | `true` | Deploy the bundled Valkey sub-chart (official Valkey Helm Chart) |
+| valkey.auth | object | `{"enabled":false}` | Valkey ACL authentication. |
+| valkey.auth.enabled | bool | `false` | Enable ACL-based authentication. Requires `aclUsers` and the password in `redis.password` |
+| valkey.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Resource requests and limits of the Valkey container. Queues grow during a large first import; raise the limit for big libraries |
+| valkey.replica.enabled | bool | `false` | Deploy Valkey replicas (master-replica mode). Requires `replica.persistence.size`, and `auth.aclUsers` when authentication is enabled |
 
 ### Upload optimizer
 
@@ -909,15 +913,11 @@ Removed or renamed values fail rendering with a hint instead of being ignored.
 | upload-optimizer.enabled | bool | `false` | Deploy the bundled immich-upload-optimizer sub-chart in front of the server |
 | upload-optimizer.upstream | string | `"http://{{ if contains \"immich\" .Release.Name }}{{ .Release.Name }}{{ else }}{{ printf \"%s-immich\" .Release.Name }}{{ end }}:2283"` | Upstream Immich server URL the proxy forwards optimized uploads to. Defaults to the bundled server Service, assuming the top-level `nameOverride`/`fullnameOverride` are left unset (the sub-chart cannot see those values directly, only its own). If you set either of those, override this to match the server Service name. |
 
-### Valkey
+### Other
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| valkey.auth | object | `{"enabled":false}` | Valkey ACL authentication. |
-| valkey.auth.enabled | bool | `false` | Enable ACL-based authentication. Requires `aclUsers` and the password in `redis.password` |
-| valkey.enabled | bool | `true` | Deploy the bundled Valkey sub-chart (official Valkey Helm Chart) |
-| valkey.replica.enabled | bool | `false` | Deploy Valkey replicas (master-replica mode). Requires `replica.persistence.size`, and `auth.aclUsers` when authentication is enabled |
-| valkey.resources | object | `{"limits":{"memory":"512Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Resource requests and limits of the Valkey container. Queues grow during a large first import; raise the limit for big libraries |
+| extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
 
 ----------------------------------------------
 Autogenerated from chart metadata using [helm-docs v1.14.2](https://github.com/norwoodj/helm-docs/releases/v1.14.2)

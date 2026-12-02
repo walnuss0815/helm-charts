@@ -594,6 +594,31 @@ entries:
   immich:
   - apiVersion: v2
     appVersion: v3.4.2
+    created: "2026-12-02T10:11:00.965596116Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.0.0
+    - alias: upload-optimizer
+      condition: upload-optimizer.enabled
+      name: immich-upload-optimizer
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.1.4
+    description: A Helm chart for Immich, the high performance self-hosted photo and
+      video management solution.
+    digest: 2543efa526ae6a6fc6f6434be6f35fcfb5220e605bd4d630cc6c258c85c524d8
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-1.1.6/immich-1.1.6.tgz
+    version: 1.1.6
+  - apiVersion: v2
+    appVersion: v3.4.2
     created: "2026-11-24T15:03:46.104805998Z"
     dependencies:
     - condition: valkey.enabled
@@ -1840,6 +1865,24 @@ entries:
   keycloak:
   - apiVersion: v2
     appVersion: 26.8.2
+    created: "2026-12-02T10:11:01.150233078Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: 84c053aea76868f5eb830effaf8b4bb3698b630ffc8cf5d0d5e1c54051512e7e
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-1.0.1/keycloak-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
+    appVersion: 26.8.2
     created: "2026-12-01T13:57:08.950339219Z"
     description: Keycloak, the open source identity and access management solution,
       with a bundled CloudNativePG database
@@ -1947,6 +1990,21 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-0.1.0/keycloak-0.1.0.tgz
     version: 0.1.0
   linkwarden:
+  - apiVersion: v2
+    appVersion: 2.17.0
+    created: "2026-12-02T10:11:01.363109279Z"
+    description: Linkwarden, a self-hosted collaborative bookmark manager that archives
+      web pages, with a bundled CloudNativePG database
+    digest: e82bfc8d7b5fba6a8f25f34ac30a32757dce0904710046a4451d26ca8b095380
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: linkwarden
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/linkwarden-2.0.1/linkwarden-2.0.1.tgz
+    version: 2.0.1
   - apiVersion: v2
     appVersion: 2.17.0
     created: "2026-12-01T18:06:48.409139924Z"
@@ -5842,4 +5900,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T09:54:39.079937043Z"
+generated: "2026-12-02T10:11:01.363550464Z"

@@ -2536,6 +2536,25 @@ entries:
     version: 0.1.0
   openchamber:
   - apiVersion: v2
+    appVersion: v2.8.2
+    created: "2026-12-02T11:42:51.295666482Z"
+    description: A Helm chart for OpenChamber, a web workspace for running and reviewing
+      AI coding work with OpenCode
+    digest: 866501c460c191eeec6e87501dd07fa90b6c2a1669054ad8a74a88a03ab5fcd9
+    home: https://openchamber.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: openchamber
+    sources:
+    - https://github.com/openchamber/openchamber
+    - https://github.com/coyotle/openchamber
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/openchamber-1.0.1/openchamber-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
     appVersion: v2.7.2
     created: "2026-12-01T13:56:49.129596629Z"
     description: A Helm chart for OpenChamber, a web workspace for running and reviewing
@@ -2958,6 +2977,42 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ai-0.1.0/paperless-ai-0.1.0.tgz
     version: 0.1.0
   paperless-ngx:
+  - apiVersion: v2
+    appVersion: 3.4.2
+    created: "2026-12-02T11:42:51.513107173Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.0.0
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.0
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.3.0
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.3.0
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.1.2
+    description: A Helm chart for Kubernetes
+    digest: 2d34391ebfd5d79eca3baac0d2adfd7af935fb5fa83735c222ed924ecbe088a6
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-4.0.2/paperless-ngx-4.0.2.tgz
+    version: 4.0.2
   - apiVersion: v2
     appVersion: 3.4.2
     created: "2026-12-02T10:11:36.308887149Z"
@@ -5964,4 +6019,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T11:16:20.795725538Z"
+generated: "2026-12-02T11:42:51.51474189Z"

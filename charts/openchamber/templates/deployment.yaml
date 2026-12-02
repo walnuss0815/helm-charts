@@ -85,12 +85,12 @@ spec:
           {{- end }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # The image entrypoint prepares SSH keys and oh-my-opencode, then
-          # executes these arguments. Running the server in the foreground makes
-          # it the main process, so it receives SIGTERM and crashes restart the pod.
+          # The image entrypoint prepares SSH keys, then executes these arguments.
+          # Running the server in the foreground makes it the main process, so it
+          # receives SIGTERM and crashes restart the pod.
           args:
             - bun
-            - packages/web/bin/cli.js
+            - packages/web/build/bin/cli.js
             - serve
             - --foreground
             - --port

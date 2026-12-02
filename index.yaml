@@ -5601,6 +5601,20 @@ entries:
     version: 0.1.0
   webdav:
   - apiVersion: v2
+    appVersion: v5.18.0
+    created: "2026-12-02T10:36:42.073676656Z"
+    description: WebDAV server (hacdias/webdav) with a persistent data volume
+    digest: 62bc66a3c5716d92b66788f948bba0e6126a21ca44720783bb004621f2682adc
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: webdav
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/webdav-2.0.1/webdav-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
     appVersion: v5.17.3
     created: "2026-12-01T13:56:18.647321635Z"
     description: WebDAV server (hacdias/webdav) with a persistent data volume
@@ -5936,4 +5950,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T10:11:36.309179881Z"
+generated: "2026-12-02T10:36:42.074367946Z"

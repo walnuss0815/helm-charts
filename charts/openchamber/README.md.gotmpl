@@ -37,6 +37,9 @@ community image built daily from the unmodified upstream `Dockerfile` for every
 upstream release (`linux/amd64`, `linux/arm64`). Override `image.repository`
 to use your own build of the upstream `Dockerfile`.
 
+The chart starts the server from `packages/web/build/bin/cli.js`, which exists
+from OpenChamber v2.7.3. A pinned `image.tag` must be v2.7.3 or newer.
+
 ## Quick start
 
 ```yaml

@@ -140,7 +140,7 @@ openchamber:
     # @section -- Application
     noProxy: ""
   # -- Additional arguments appended to the server command
-  # (`bun packages/web/bin/cli.js serve --foreground --port 3000`)
+  # (`bun packages/web/build/bin/cli.js serve --foreground --port 3000`)
   # @section -- Application
   extraArgs: []
 
@@ -163,9 +163,7 @@ opencode:
 
 ohMyOpencode:
   # -- Install and set up oh-my-opencode on first start (`OH_MY_OPENCODE=true`).
-  # Requires internet access. The setup marker is stored in
-  # `~/.config/opencode`, so keep `persistence.data` enabled to avoid
-  # re-running it after every restart
+  # No effect from OpenChamber v2.8.1, which no longer installs oh-my-opencode
   # @section -- Application
   enabled: false
 

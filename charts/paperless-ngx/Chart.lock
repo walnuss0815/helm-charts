@@ -4,7 +4,7 @@ dependencies:
   version: 1.0.0
 - name: webdav
   repository: https://walnuss0815.github.io/helm-charts
-  version: 2.0.0
+  version: 2.0.1
 - name: tika
   repository: https://walnuss0815.github.io/helm-charts
   version: 0.3.0
@@ -14,5 +14,5 @@ dependencies:
 - name: text-embeddings-inference
   repository: https://walnuss0815.github.io/helm-charts
   version: 0.1.2
-digest: sha256:86fab75c1ac0bc4c2788f89c6c55a40801262b0eec93823baefe1ccd46c253fe
-generated: "2026-12-02T10:13:51.216179746Z"
+digest: sha256:4065097bb44f6de9db116deb4b397bee6f1d2d80242c67502f12c608c018a509
+generated: "2026-12-02T11:43:13.287957476Z"

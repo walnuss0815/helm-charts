@@ -16,7 +16,7 @@ dependencies:
     repository: https://valkey.io/valkey-helm/
     condition: valkey.enabled
   - name: webdav
-    version: "2.0.0"
+    version: "2.0.1"
     repository: https://walnuss0815.github.io/helm-charts
     condition: webdav.enabled
   - name: tika

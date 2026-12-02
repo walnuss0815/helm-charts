@@ -4,7 +4,7 @@ description: WebDAV server (hacdias/webdav) with a persistent data volume
 type: application
 version: 2.0.0
 # renovate: image=hacdias/webdav
-appVersion: "v5.17.3"
+appVersion: "v5.18.0"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

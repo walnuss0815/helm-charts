@@ -2860,6 +2860,20 @@ entries:
     version: 0.1.0
   paperless-ai:
   - apiVersion: v2
+    appVersion: 4.8.2
+    created: "2026-12-02T11:16:20.795395419Z"
+    description: AI document tagging for Paperless-ngx (paperless-ai)
+    digest: 1bfd2a1dc58796c19fd238b1f44ec42d13924df64e32fd61e3c040ae34fe16c5
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ai
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ai-2.0.0/paperless-ai-2.0.0.tgz
+    version: 2.0.0
+  - apiVersion: v2
     appVersion: 3.0.9
     created: "2026-12-01T14:21:02.47457681Z"
     description: AI document tagging for Paperless-ngx (paperless-ai)
@@ -5950,4 +5964,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-02T10:36:42.074367946Z"
+generated: "2026-12-02T11:16:20.795725538Z"

@@ -15,11 +15,10 @@ for dir in charts/*/; do
 
   # A version that differs from the last tag was set by hand: keep it
   if [[ -n $tag && $version == "${tag#"$chart"-}" ]]; then
-    messages=$(git log --format=%B "$tag..HEAD" -- "$dir")
     subjects=$(git log --format=%s "$tag..HEAD" -- "$dir")
     if [[ -n $subjects ]]; then
       IFS=. read -r major minor patch <<<"$version"
-      if grep -qE 'BREAKING CHANGE|!:' <<<"$messages"; then
+      if "$(dirname "${BASH_SOURCE[0]}")/is-breaking.sh" "$dir" "$tag..HEAD"; then
         version=$((major + 1)).0.0
       elif grep -q '^feat' <<<"$subjects"; then
         version=$major.$((minor + 1)).0

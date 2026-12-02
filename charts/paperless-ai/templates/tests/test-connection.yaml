@@ -15,15 +15,16 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   containers:
-    - name: nc
+    - name: wget
       image: busybox:1.36.1
-      command: ['nc']
+      command: ['wget']
       args:
-        - '-z'
-        - '-w'
+        - '-q'
+        - '-O'
+        - '/dev/null'
+        - '-T'
         - '10'
-        - '{{ include "paperless-ai.fullname" . }}'
-        - '{{ .Values.service.port }}'
+        - '{{ include "paperless-ai.fullname" . }}:{{ .Values.service.port }}/health'
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:

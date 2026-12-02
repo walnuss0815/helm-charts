@@ -39,7 +39,7 @@ for f in "${files[@]}"; do
   "$helm4" template ci "$chart" -f "$f" >"$tmp/helm4.yaml" || fail "$ci: helm template"
   if [[ -n ${HELM3:-} ]]; then
     "$HELM3" template ci "$chart" -f "$f" >"$tmp/helm3.yaml" || fail "$ci: helm template (Helm 3)"
-    mask "$tmp/helm3.yaml" >"$tmp/helm3.masked" && mask "$tmp/helm4.yaml" >"$tmp/helm4.masked" ||
+    { mask "$tmp/helm3.yaml" >"$tmp/helm3.masked" && mask "$tmp/helm4.yaml" >"$tmp/helm4.masked"; } ||
       fail "$ci: yq cannot read the rendered manifests"
     diff -u "$tmp/helm3.masked" "$tmp/helm4.masked" >&2 ||
       fail "$ci: Helm 3 and Helm 4 render differently"

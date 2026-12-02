@@ -1,0 +1,31 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+## Upgrading to v2.0.0
+
+The bundled webdav subchart moves to 2.x.
+
+| Old key | New key |
+|---------|---------|
+| `webdav.persistence.data.claimName` | `webdav.persistence.data.existingClaim` |
+
+Rendering fails if the old key is set. Only values that override the key (e.g. together with `fullnameOverride`) need to be renamed; the default still mounts the `video` PVC of this chart. Behaviour changes in the webdav subchart:
+
+- `webdav.user.username.value` and `webdav.user.password.value` are stored in the Secret `<release>-webdav` and referenced through `secretKeyRef`, no longer written into the pod spec. A `secretKeyRef.name` without `key` fails rendering.
+- `webdav.serviceAccount.automount` is now `false`, and `webdav.resources` has default requests and a memory limit.
+
+See the webdav chart's own upgrade note for details.
+
+{{ template "chart.valuesSection" . }}

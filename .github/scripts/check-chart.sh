@@ -17,6 +17,8 @@ chart=$(realpath "$1")
 helm4=${HELM4:-helm}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
+# One schema download per URL for all ci files instead of one per render
+mkdir "$tmp/schemas"
 
 fail() { echo "FAIL ${chart#"$root"/}: $*" >&2; exit 1; }
 # Secret values may be random (genSelfSignedCert in ci files) and must not
@@ -45,7 +47,7 @@ for f in "${files[@]}"; do
       fail "$ci: Helm 3 and Helm 4 render differently"
   fi
   for v in $KUBERNETES_VERSIONS; do
-    kubeconform -strict -summary -kubernetes-version "$v" \
+    kubeconform -strict -summary -cache "$tmp/schemas" -kubernetes-version "$v" \
       -schema-location default \
       -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
       "$tmp/helm4.yaml" >&2 || fail "$ci: kubeconform $v"

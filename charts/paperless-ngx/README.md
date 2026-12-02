@@ -18,7 +18,7 @@ A Helm chart for Kubernetes
 | https://walnuss0815.github.io/helm-charts | gotenberg | 0.3.0 |
 | https://walnuss0815.github.io/helm-charts | embeddings(text-embeddings-inference) | 0.1.2 |
 | https://walnuss0815.github.io/helm-charts | tika | 0.3.0 |
-| https://walnuss0815.github.io/helm-charts | webdav | 2.0.0 |
+| https://walnuss0815.github.io/helm-charts | webdav | 2.0.1 |
 
 ## Upgrading to v4.0.0
 

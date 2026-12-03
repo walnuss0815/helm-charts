@@ -4,7 +4,7 @@ description: AI document tagging for Paperless-ngx (paperless-ai)
 type: application
 version: 2.0.0
 # renovate: image=clusterzx/paperless-ai
-appVersion: "4.8.2"
+appVersion: "4.8.3"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

@@ -4,7 +4,7 @@ description: Gotenberg API for converting documents to PDF
 type: application
 version: 0.3.0
 # renovate: image=gotenberg/gotenberg
-appVersion: "8.40"
+appVersion: "9.12"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

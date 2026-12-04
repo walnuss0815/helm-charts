@@ -2,7 +2,7 @@ apiVersion: v2
 name: linkwarden
 description: Linkwarden, a self-hosted collaborative bookmark manager that archives web pages, with a bundled CloudNativePG database
 type: application
-version: 2.0.1
+version: 2.0.2
 # renovate: image=ghcr.io/linkwarden/linkwarden
 appVersion: "2.17.0"
 maintainers:

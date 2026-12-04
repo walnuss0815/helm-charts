@@ -2,7 +2,7 @@ apiVersion: v2
 name: keycloak
 description: Keycloak, the open source identity and access management solution, with a bundled CloudNativePG database
 type: application
-version: 1.0.1
+version: 1.0.2
 # renovate: image=quay.io/keycloak/keycloak
 appVersion: "26.8.2"
 home: https://www.keycloak.org

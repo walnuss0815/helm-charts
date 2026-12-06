@@ -2627,6 +2627,25 @@ entries:
     version: 0.1.0
   openchamber:
   - apiVersion: v2
+    appVersion: v2.9.0
+    created: "2026-12-06T05:47:51.916353913Z"
+    description: A Helm chart for OpenChamber, a web workspace for running and reviewing
+      AI coding work with OpenCode
+    digest: e9b4f8b016874c0d1cebff1542b8ba5f1d92d5ad617abb508b561c8f6c25abf9
+    home: https://openchamber.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: openchamber
+    sources:
+    - https://github.com/openchamber/openchamber
+    - https://github.com/coyotle/openchamber
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/openchamber-1.0.2/openchamber-1.0.2.tgz
+    version: 1.0.2
+  - apiVersion: v2
     appVersion: v2.8.2
     created: "2026-12-02T11:42:51.295666482Z"
     description: A Helm chart for OpenChamber, a web workspace for running and reviewing
@@ -6216,4 +6235,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-06T02:00:47.211877255Z"
+generated: "2026-12-06T05:47:51.916842114Z"

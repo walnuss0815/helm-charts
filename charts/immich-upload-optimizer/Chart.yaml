@@ -6,7 +6,7 @@ home: https://github.com/miguelangel-nubla/immich-upload-optimizer
 sources:
   - https://github.com/miguelangel-nubla/immich-upload-optimizer
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer
-version: 1.0.0
+version: 2.0.0
 # renovate: image=ghcr.io/miguelangel-nubla/immich-upload-optimizer
 appVersion: "v0.5.6"
 maintainers:

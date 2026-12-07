@@ -105,10 +105,11 @@ httpRoute:
 
 persistence:
   data:
-    # -- Create a PersistentVolumeClaim `<fullname>-data` for the volume with
-    # the SQLite database, the configuration, the presets and the logs of the
-    # server. If `false` and `existingClaim` is not set, an `emptyDir` is used
-    # and the data is lost when the pod restarts
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. The claim
+    # `<fullname>-data` holds the SQLite database, the configuration, the
+    # presets and the logs of the server, which an `emptyDir` loses when the
+    # pod restarts
     # @section -- Storage
     enabled: true
     # -- Name of an existing PersistentVolumeClaim to use instead of creating
@@ -144,10 +145,11 @@ persistence:
     # @section -- Storage
     mountPath: /data
   video:
-    # -- Create a PersistentVolumeClaim `<fullname>-video` for the video
-    # library, mounted by the server, the workers and the bundled webdav
-    # subchart. It is shared by several pods, so `enabled: false` requires
-    # `existingClaim`
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. The volume
+    # `<fullname>-video` holds the video library and is shared with the
+    # workers and the bundled webdav subchart, so instead of an `emptyDir`
+    # rendering fails unless `existingClaim` is set
     # @section -- Storage
     enabled: true
     # -- Name of an existing PersistentVolumeClaim to use instead of creating

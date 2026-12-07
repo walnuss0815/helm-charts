@@ -12,9 +12,10 @@ nameOverride, fullnameOverride and persistence.video.existingClaim.
 */}}
 {{- $defaultClaim := `{{ if contains "handbrake-web" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-handbrake-web{{ end }}-video` }}
 {{- if and .Values.webdav.enabled (eq .Values.webdav.persistence.data.existingClaim $defaultClaim) }}
+{{- $claim := include "handbrake-web.claimName" (dict "root" . "name" "video") | default (printf "%s-video" (include "handbrake-web.fullname" .)) }}
 {{- range $key := list "nameOverride" "fullnameOverride" }}
 {{- if index $.Values $key }}
-{{- fail (printf "webdav.persistence.data.existingClaim still uses its default expression, which does not account for %s: set it to the name of the video claim, %s-video" $key (include "handbrake-web.fullname" $)) }}
+{{- fail (printf "webdav.persistence.data.existingClaim still uses its default expression, which does not account for %s: set it to the name of the video claim, %s" $key $claim) }}
 {{- end }}
 {{- end }}
 {{- if .Values.persistence.video.existingClaim }}

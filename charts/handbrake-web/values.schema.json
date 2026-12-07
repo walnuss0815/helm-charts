@@ -145,7 +145,7 @@
                             "additionalProperties": true
                         },
                         "enabled": {
-                            "description": "Create a PersistentVolumeClaim `\u003cfullname\u003e-data` for the volume with the SQLite database, the configuration, the presets and the logs of the server. If `false` and `existingClaim` is not set, an `emptyDir` is used and the data is lost when the pod restarts",
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. The claim `\u003cfullname\u003e-data` holds the SQLite database, the configuration, the presets and the logs of the server, which an `emptyDir` loses when the pod restarts",
                             "type": "boolean"
                         },
                         "existingClaim": {
@@ -192,7 +192,7 @@
                             "additionalProperties": true
                         },
                         "enabled": {
-                            "description": "Create a PersistentVolumeClaim `\u003cfullname\u003e-video` for the video library, mounted by the server, the workers and the bundled webdav subchart. It is shared by several pods, so `enabled: false` requires `existingClaim`",
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. The volume `\u003cfullname\u003e-video` holds the video library and is shared with the workers and the bundled webdav subchart, so instead of an `emptyDir` rendering fails unless `existingClaim` is set",
                             "type": "boolean"
                         },
                         "existingClaim": {

@@ -1,0 +1,279 @@
+suite: chart
+release:
+  name: test
+values:
+  - ../ci/base-values.yaml
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - serviceaccount.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: a chisel server accepts each reverse port from one client only"
+
+  - it: strategy is Recreate
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: no rules fails
+    set:
+      rules: []
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules is required: set at least one reverse port-forwarding rule, e.g. {local: {port: 80}, remote: {host: traefik.traefik.svc, port: 80}}"
+
+  - it: rule that is not a map fails
+    set:
+      rules:
+        - "80:example:80"
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[0] must be a map with local and remote, e.g. {local: {port: 80}, remote: {host: traefik.traefik.svc, port: 80}}"
+
+  - it: rule without local.port fails
+    set:
+      rules:
+        - remote: {host: example, port: 80}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[0].local.port is required: set the port the chisel server listens on, e.g. 80"
+
+  - it: rule without remote.host fails
+    set:
+      rules:
+        - local: {port: 80}
+          remote: {port: 80}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[0].remote.host is required: set the host in the cluster to forward to, e.g. traefik.traefik.svc"
+
+  - it: rule without remote.port fails
+    set:
+      rules:
+        - local: {port: 80}
+          remote: {host: example}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[0].remote.port is required: set the port of the host to forward to, e.g. 80"
+
+  - it: rule with an unknown protocol fails
+    set:
+      rules:
+        - local: {port: 80}
+          remote: {host: example, port: 80}
+          protocol: sctp
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[0].protocol must be tcp or udp, got sctp"
+
+  - it: the second invalid rule is named by its index
+    set:
+      rules:
+        - local: {port: 80}
+          remote: {host: example, port: 80}
+        - local: {port: 81}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "rules[1].remote.host is required: set the host in the cluster to forward to, e.g. traefik.traefik.svc"
+
+  - it: no server.host fails
+    set:
+      server.host: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "server.host is required: set it to the address of the chisel server, e.g. chisel.example.com"
+
+  - it: unknown key is rejected by the schema
+    set:
+      server.user: admin
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'user' not allowed"
+
+  - it: leftover starter key is rejected by the schema
+    set:
+      service.port: 80
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'service' not allowed"
+
+  - it: retyped auth is rejected
+    set:
+      server.auth: "u:p"
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: numeric port in a string field is rejected
+    set:
+      server.host: 10
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got number, want string"
+
+  - it: string port is rejected
+    set:
+      server.port: "8000"
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want integer"
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: "1"
+              memory: 128Mi
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - notExists:
+          path: spec.template.spec.priorityClassName
+      - notExists:
+          path: spec.template.spec.initContainers
+      - notExists:
+          path: spec.template.spec.topologySpreadConstraints
+
+  - it: pod spec keeps automountServiceAccountToken without a service account
+    set:
+      serviceAccount.create: false
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: serviceaccount.yaml
+
+  - it: arguments with the defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - client
+            - $(CHISEL_SERVER_HOST):$(CHISEL_SERVER_PORT)
+            - R:0.0.0.0:8080:localhost:80/tcp
+
+  - it: arguments with a fingerprint and rule options
+    set:
+      server.fingerprint: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      rules:
+        - local: {interface: 127.0.0.1, port: 53}
+          remote: {host: dns, port: 53}
+          protocol: udp
+        - local: {port: 80}
+          remote: {host: web, port: 8080}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - client
+            - --fingerprint=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            - $(CHISEL_SERVER_HOST):$(CHISEL_SERVER_PORT)
+            - R:127.0.0.1:53:dns:53/udp
+            - R:0.0.0.0:80:web:8080/tcp
+
+  - it: chart variables
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: CHISEL_SERVER_HOST
+              value: localhost
+            - name: CHISEL_SERVER_PORT
+              value: "8000"
+
+  - it: env overrides the chart variables
+    set:
+      env:
+        CHISEL_SERVER_HOST: other
+        CHISEL_SERVER_PORT: 9000
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: CHISEL_SERVER_HOST
+              value: other
+            - name: CHISEL_SERVER_PORT
+              value: "9000"
+
+  - it: server.host is not required if env sets it
+    set:
+      server.host: ""
+      env.CHISEL_SERVER_HOST: other
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: scheduling keys rendered
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 5
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1

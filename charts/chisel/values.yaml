@@ -2,7 +2,8 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of pod replicas
+# -- Number of pod replicas. Must be `1`: a chisel server accepts each reverse
+# port from one client only
 # @section -- General
 replicaCount: 1
 
@@ -39,7 +40,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -47,65 +48,17 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
-
-# -- Remote Chisel server connection configuration
-# @section -- Application
-server:
-  # -- IP address or domain name of a remote server running Chisel. Required
-  # @section -- Application
-  host: ""
-  # -- Port Chisel is using on the remote server
-  # @section -- Application
-  port: 8000
-  # -- Fingerprint of the server's public key (44 characters, ends with `=`),
-  # passed as `--fingerprint`. Strongly recommended: if empty, the client
-  # accepts any server
-  # @section -- Application
-  fingerprint: ""
-  # -- Authentication string for the Chisel remote server
-  # @section -- Application
-  auth:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. The form is
-    # `<user>:<pass>`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-# -- Reverse port-forwarding rules, at least one required. Each maps a port
-# on the chisel server to a host and port in the cluster, e.g.
-# `{local: {port: 80}, remote: {host: traefik.traefik.svc, port: 80}}`.
-# `local.interface` defaults to `0.0.0.0`, `protocol` to `tcp`
-# @section -- Application
-rules: []
-# - local:
-#     port: 80
-#   remote:
-#     host: example
-#     port: 80
-# - local:
-#     port: 443
-#   remote:
-#     host: example
-#     port: 443
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Pod-level security context. The image runs as root; the chart runs it as
 # UID 65532 instead. Helm merges maps: set a key to `null` to remove it, or
-# the whole value to `null`
+# the whole value to `null`. See [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   runAsNonRoot: true
   runAsUser: 65532
   runAsGroup: 65532
@@ -113,9 +66,11 @@ podSecurityContext:
     type: RuntimeDefault
 
 # -- Container-level security context. The client only opens network
-# connections and writes no files, so the root filesystem is read-only
+# connections and writes no files (verified with a read-only root filesystem
+# and no writable volume), so the root filesystem is read-only. See
+# [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
+securityContext:  # @schema additionalProperties: true; skipProperties
   allowPrivilegeEscalation: false
   capabilities:
     drop:
@@ -125,30 +80,39 @@ securityContext:
   runAsUser: 65532
   runAsGroup: 65532
 
-# -- CPU and memory requests and the memory limit of the container. Raise the
-# limit for many concurrent tunnelled connections. Set `limits` to `null` to
-# remove the memory limit
+# -- CPU and memory requests and limits of the container. Measured with the
+# image under these security settings (`docker stats`, one reverse rule, a
+# 64 MiB file downloaded through the tunnel): 3 MiB idle, 28 MiB with 60
+# parallel downloads, 104 MiB with 300, which also use one full core. Raise
+# the limits for more concurrent connections. The CPU limit is a whole core,
+# because the Go runtime (1.25 or newer) sizes its threads (`GOMAXPROCS`) from
+# the CPU limit. See [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 10m
     memory: 32Mi
   limits:
+    cpu: "1"
     memory: 128Mi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. Empty (`{}`) disables the probe. The client
+# opens no port and the image has no shell, so there is nothing to probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe: {}
+livenessProbe: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Readiness probe configuration. Empty (`{}`) disables the probe. The client
+# opens no port and the image has no shell, so there is nothing to probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe: {}
+readinessProbe: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -165,7 +129,7 @@ volumeMounts: []
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
@@ -173,9 +137,67 @@ tolerations: []
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
+
+server:
+  # -- IP address or domain name of a remote server running Chisel. Required
+  # @section -- Application
+  host: ""
+  # -- Port Chisel is using on the remote server
+  # @section -- Application
+  port: 8000
+  # -- Fingerprint of the server's public key (44 characters, ends with `=`),
+  # passed as `--fingerprint`. Strongly recommended: if empty, the client
+  # accepts any server key and a man in the middle can impersonate the server
+  # @section -- Application
+  fingerprint: ""
+  # -- Authentication string for the Chisel server in the form `<user>:<pass>`,
+  # exposed to the client as `AUTH`. Changing it restarts the pod. Optional if
+  # the server does not require authentication. See
+  # [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Application
+  auth:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+# -- Reverse port-forwarding rules, at least one required. Each maps a port
+# on the chisel server to a host and port in the cluster, e.g.
+# `{local: {port: 80}, remote: {host: traefik.traefik.svc, port: 80}}`.
+# `local.interface` defaults to `0.0.0.0`, `protocol` (`tcp` or `udp`) to `tcp`
+# @section -- Application
+rules: []  # @schema itemAdditionalProperties: true
+# - local:
+#     port: 80
+#   remote:
+#     host: example
+#     port: 80
+# - local:
+#     port: 443
+#   remote:
+#     host: example
+#     port: 443

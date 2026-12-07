@@ -1,3 +1,4 @@
+{{- include "chisel.validateValues" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,6 +7,9 @@ metadata:
     {{- include "chisel.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  # A new pod would compete with the old one for the reverse ports of the server
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "chisel.selectorLabels" . | nindent 6 }}
@@ -27,9 +31,18 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "chisel.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
@@ -45,16 +58,13 @@ spec:
             - {{ printf "--fingerprint=%s" . | quote }}
             {{- end }}
             - $(CHISEL_SERVER_HOST):$(CHISEL_SERVER_PORT)
-            {{- if not .Values.rules }}
-            {{- fail "rules is required: set at least one reverse port-forwarding rule" }}
-            {{- end }}
             {{- range .Values.rules }}
             - 'R:{{ .local.interface | default "0.0.0.0" }}:{{ .local.port }}:{{ .remote.host }}:{{ .remote.port }}/{{ .protocol | default "tcp" }}'
             {{- end }}
           env:
             {{- if not (hasKey (.Values.env | default dict) "CHISEL_SERVER_HOST") }}
             - name: CHISEL_SERVER_HOST
-              value: {{ required "server.host is required: set it to the address of the chisel server" .Values.server.host | quote }}
+              value: {{ required "server.host is required: set it to the address of the chisel server, e.g. chisel.example.com" .Values.server.host | quote }}
             {{- end }}
             {{- if not (hasKey (.Values.env | default dict) "CHISEL_SERVER_PORT") }}
             - name: CHISEL_SERVER_PORT
@@ -102,5 +112,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

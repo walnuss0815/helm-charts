@@ -2,6 +2,11 @@ The Chisel client connects to {{ .Values.server.host }}:{{ .Values.server.port }
 {{- range .Values.rules }}
   {{ .local.interface | default "0.0.0.0" }}:{{ .local.port }} (server) -> {{ .remote.host }}:{{ .remote.port }}/{{ .protocol | default "tcp" }}
 {{- end }}
+{{- if not .Values.server.fingerprint }}
+
+WARNING: server.fingerprint is not set, so the client accepts any server key.
+Set it to the fingerprint of your server's public key to rule out a man in the middle.
+{{- end }}
 
 Check the connection with:
   kubectl --namespace {{ .Release.Namespace }} logs deployment/{{ include "chisel.fullname" . }}

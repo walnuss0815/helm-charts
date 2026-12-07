@@ -17,4 +17,50 @@ The Chisel client opens a reverse tunnel to a remote Chisel server and
 forwards the ports of that server to hosts in the cluster. The chart has
 no Service, Ingress or HTTPRoute.
 
-{{ template "chart.valuesSection" . }}
+The client retries a lost connection forever and never exits on its own, and
+it opens no port. There is nothing to probe, so the chart sets no probes and a
+tunnel that hangs is not restarted. Always set `server.fingerprint`: without it
+the client accepts any server key.
+
+## Prerequisites
+
+None. The chart needs no operator or CRDs.
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+
+If none is set, the variable is not set. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and limits, with a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v1.0.0
+
+No key was removed or renamed. The values are now validated by `values.schema.json`: rendering fails for unknown keys and for wrong types, for example `server.port: "8000"` (use `8000`) or a leftover key of the Helm starter such as `service`. Quote numbers in string fields.
+
+Behaviour changes:
+
+- `replicaCount` above `1` fails rendering. A chisel server accepts each reverse port from one client only, so a second pod could never connect.
+- The Deployment uses the `Recreate` strategy, so the old pod stops before the new one starts. Before, the new pod started while the old one still held the ports.
+- `resources.limits.cpu` is `1`. There was no CPU limit before.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- Every entry of `rules` is validated: `local.port`, `remote.host` and `remote.port` are required and `protocol` must be `tcp` or `udp`. Before, a missing key failed with a template error or rendered a wrong argument.
+- The notes warn if `server.fingerprint` is empty.
+- New keys: `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds` and `initContainers`.

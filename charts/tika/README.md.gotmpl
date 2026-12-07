@@ -32,7 +32,7 @@ None: the chart needs no operator or CRDs with the default values.
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
 
 ### Resources
 
@@ -55,7 +55,7 @@ env:
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=50"
 ```
 
-Tesseract sizes its OpenMP threads from the CPUs of the node, not from the CPU limit. The chart sets `OMP_THREAD_LIMIT` to `resources.limits.cpu` (rounded up to whole cores) so it stays within the limit. An `env` entry of the same name replaces it.
+Tesseract sizes its OpenMP threads from the CPUs of the node, not from the CPU limit. The chart sets `OMP_THREAD_LIMIT` to `resources.limits.cpu` (rounded up to whole cores) so it stays within the limit. An `env` entry of the same name replaces it. If you remove `resources.limits.cpu`, `OMP_THREAD_LIMIT` falls back to the allocatable CPUs of the node.
 
 {{ template "chart.valuesSectionMd" . }}
 
@@ -65,7 +65,7 @@ No keys are renamed or removed. The values are now validated by `values.schema.j
 
 Behaviour changes:
 
-- The root filesystem is read-only (`securityContext.readOnlyRootFilesystem: true`) and `/tmp` is an `emptyDir` limited by the new key `tmpSizeLimit` (default `1Gi`). If you override `securityContext` as a whole, or mount a volume at `/tmp` in `volumeMounts`, adjust it: a second mount at `/tmp` fails the pod.
+- The root filesystem is read-only (`securityContext.readOnlyRootFilesystem: true`) and `/tmp` is an `emptyDir` limited by the new key `tmpSizeLimit` (default `1Gi`). If you override `securityContext` as a whole, or mount a volume at `/tmp` in `volumeMounts`, adjust it: a second mount at `/tmp` fails the pod, so remove the extra mount and use `tmpSizeLimit` instead.
 - `resources` changed: the memory request is `2Gi` (it was `512Mi`) and equals the limit, and the CPU limit is `2` (there was none before). Check that your nodes have room for it.
 - `OMP_THREAD_LIMIT` is set from `resources.limits.cpu`. Set it in `env` to replace it.
 - A `startupProbe` is new, and the liveness and readiness probes have timings (period 10 s, timeout 2 s, 3 failures). They still check `/`.
@@ -73,4 +73,4 @@ Behaviour changes:
 - `httpRoute.hostnames` are rendered with `tpl`.
 - The `securityContext` sets the `RuntimeDefault` seccomp profile on the container too (the pod already set it).
 - The Helm test pod has resource requests and limits and a read-only root filesystem.
-- New keys: `enabled` (lets a parent chart set `tika.enabled`, otherwise ignored), `tmpSizeLimit`, `startupProbe`, `service.annotations`, `autoscaling.targetMemoryUtilizationPercentage` (it only worked as a comment before), `autoscaling.behavior`, `initContainers`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
+- New keys: `enabled` (lets a parent chart set `tika.enabled`, otherwise ignored), `tmpSizeLimit`, `startupProbe`, `service.annotations`, `autoscaling.targetMemoryUtilizationPercentage` (now declared in `values.yaml`, so the schema accepts it), `autoscaling.behavior`, `initContainers`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.

@@ -20,6 +20,13 @@ tests:
           path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
           value: http
 
+  - it: accepts the enabled key a parent chart's condition sets
+    set:
+      enabled: true
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
   - it: replicaCount above 1 fails
     set:
       replicaCount: 2

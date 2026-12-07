@@ -1,0 +1,730 @@
+suite: chart
+release:
+  name: test
+templates:
+  - secret.yaml
+  - configmap-config-file.yaml
+  - server-deployment.yaml
+  - microservices-deployment.yaml
+  - machine-learning-deployment.yaml
+  - server-service.yaml
+  - microservices-service.yaml
+  - machine-learning-service.yaml
+  - configmap-env.yaml
+  - servicemonitor.yaml
+  - httproute.yaml
+  - pvc.yaml
+  - tests/test-connection.yaml
+tests:
+  # Removed, renamed and retyped keys are rejected by the schema
+  - it: server.extraEnv is rejected
+    set:
+      server.extraEnv: {A: b}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extraEnv' not allowed"
+
+  - it: microservices.extraEnvFrom is rejected
+    set:
+      microservices.extraEnvFrom: {}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extraEnvFrom' not allowed"
+
+  - it: machineLearning.extraVolumes is rejected
+    set:
+      machineLearning.extraVolumes: []
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extraVolumes' not allowed"
+
+  - it: server.extraVolumeMounts is rejected
+    set:
+      server.extraVolumeMounts: []
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extraVolumeMounts' not allowed"
+
+  - it: postgres.user is rejected
+    set:
+      postgres.user: immich
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'user' not allowed"
+
+  - it: postgres.username as a string is rejected
+    set:
+      postgres.username: immich
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: postgres.keep is rejected
+    set:
+      postgres.keep: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: postgres.monitoring is rejected
+    set:
+      postgres.monitoring.enablePodMonitor: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'monitoring' not allowed"
+
+  - it: persistence.media.keep is rejected
+    set:
+      persistence.media.keep: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: persistence.modelCache.type is rejected
+    set:
+      persistence.modelCache.type: emptyDir
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'type' not allowed"
+
+  - it: monitoring is rejected
+    set:
+      monitoring.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'monitoring' not allowed"
+
+  - it: microservices.service.enabled is rejected
+    set:
+      microservices.service.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'enabled' not allowed"
+
+  - it: redis.username as a string is rejected
+    set:
+      redis.username: immich
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: upload-optimizer is rejected
+    set:
+      upload-optimizer.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'upload-optimizer' not allowed"
+
+  - it: keys removed in version 1 are rejected
+    set:
+      jwtSecret.value: x
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'jwtSecret' not allowed"
+
+  - it: postgres.extensions is rejected
+    set:
+      postgres.extensions: []
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extensions' not allowed"
+
+  - it: postgres.sharedPreloadLibraries is rejected
+    set:
+      postgres.sharedPreloadLibraries: []
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'sharedPreloadLibraries' not allowed"
+
+  - it: postgres.backup.barmanObjectStore is rejected
+    set:
+      postgres.backup.barmanObjectStore: {}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'barmanObjectStore' not allowed"
+
+  - it: server.transcodingDevice is rejected
+    set:
+      server.transcodingDevice: /dev/dri
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'transcodingDevice' not allowed"
+
+  - it: Valkey subchart values pass through
+    set:
+      valkey.replica.enabled: false
+    template: server-deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  # Pod specs
+  - it: every component runs with a read-only root filesystem and pod settings
+    set:
+      server.priorityClassName: high
+      microservices.runtimeClassName: nvidia
+      machineLearning.runtimeClassName: nvidia
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+        template: server-deployment.yaml
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+        template: server-deployment.yaml
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+        template: microservices-deployment.yaml
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+        template: machine-learning-deployment.yaml
+    templates:
+      - server-deployment.yaml
+      - microservices-deployment.yaml
+      - machine-learning-deployment.yaml
+
+  - it: no runtimeClassName by default
+    template: machine-learning-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.runtimeClassName
+
+  - it: default resources
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {cpu: "2", memory: 2Gi}
+        template: server-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 200m, memory: 768Mi}
+            limits: {cpu: "2", memory: 3Gi}
+        template: microservices-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests: {cpu: 250m, memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi}
+        template: machine-learning-deployment.yaml
+
+  - it: microservices have no probes by default
+    template: microservices-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+
+  - it: a microservices probe can be set
+    set:
+      microservices.livenessProbe:
+        exec:
+          command: [true]
+    template: microservices-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command
+          value: [true]
+
+  - it: server probes ping the API
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet: {path: /api/server/ping, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 30
+
+  - it: a null probe is removed, an empty object keeps the default
+    set:
+      server.startupProbe: null
+      machineLearning.livenessProbe: {}
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+        template: server-deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /ping
+        template: machine-learning-deployment.yaml
+
+  - it: machine learning listens on the Service port and sizes its threads from the CPU limit
+    set:
+      machineLearning.service.port: 3004
+    template: machine-learning-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IMMICH_PORT
+            value: "3004"
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: http
+            containerPort: 3004
+            protocol: TCP
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MACHINE_LEARNING_REQUEST_THREADS
+            valueFrom:
+              resourceFieldRef:
+                containerName: machine-learning
+                resource: limits.cpu
+                divisor: "1"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MACHINE_LEARNING_PORT
+          any: true
+
+  - it: machine learning gets a limited /tmp
+    template: machine-learning-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 64Mi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+
+  - it: an env entry replaces a chart variable without a duplicate
+    set:
+      machineLearning.env:
+        MACHINE_LEARNING_REQUEST_THREADS: 4
+        EXTRA:
+          secretKeyRef: {name: s, key: k}
+      server.env:
+        IMMICH_PORT: "9999"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MACHINE_LEARNING_REQUEST_THREADS
+            value: "4"
+          count: 1
+        template: machine-learning-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MACHINE_LEARNING_REQUEST_THREADS
+            valueFrom:
+              resourceFieldRef:
+                containerName: machine-learning
+                resource: limits.cpu
+                divisor: "1"
+        template: machine-learning-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EXTRA
+            valueFrom:
+              secretKeyRef: {name: s, key: k}
+        template: machine-learning-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IMMICH_PORT
+            value: "9999"
+          count: 1
+        template: server-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IMMICH_PORT
+            value: "2283"
+        template: server-deployment.yaml
+
+  - it: envFrom, volumes, volumeMounts and initContainers per component
+    set:
+      microservices:
+        envFrom:
+          - secretRef: {name: extra}
+        volumes:
+          - name: photos
+            emptyDir: {}
+        volumeMounts:
+          - name: photos
+            mountPath: /mnt/photos
+        initContainers:
+          - name: hello
+            image: "busybox:{{ .Release.Name }}"
+    template: microservices-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            secretRef: {name: extra}
+      - contains:
+          path: spec.template.spec.containers[0].envFrom
+          content:
+            configMapRef: {name: test-immich-env}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: photos
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: photos
+            mountPath: /mnt/photos
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: busybox:test
+
+  - it: config-init runs first, read-only, with resources
+    set:
+      config.content: {a: b}
+      server.initContainers:
+        - name: hello
+          image: busybox
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: config-init
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: hello
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].resources.limits.cpu
+          value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IMMICH_CONFIG_FILE
+            value: /config/immich.yaml
+
+  - it: services keep their names and ports
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich
+        template: server-service.yaml
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 2283
+              targetPort: http
+              protocol: TCP
+        template: server-service.yaml
+      - equal:
+          path: metadata.name
+          value: test-immich-machine-learning
+        template: machine-learning-service.yaml
+      - hasDocuments:
+          count: 0
+        template: microservices-service.yaml
+
+  - it: machine-learning Service annotations
+    set:
+      machineLearning.service.annotations: {a: b}
+    template: machine-learning-service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: no machine learning
+    set:
+      machineLearning.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: machine-learning-deployment.yaml
+      - equal:
+          path: data.IMMICH_MACHINE_LEARNING_ENABLED
+          value: "false"
+        template: configmap-env.yaml
+      - hasDocuments:
+          count: 1
+        template: pvc.yaml
+
+  # Metrics
+  - it: metrics open the ports and create the microservices Service
+    set:
+      metrics.enabled: true
+    asserts:
+      - equal:
+          path: data.IMMICH_TELEMETRY_INCLUDE
+          value: all
+        template: configmap-env.yaml
+      - contains:
+          path: spec.ports
+          content:
+            name: metrics-api
+            port: 8081
+            targetPort: metrics-api
+            protocol: TCP
+        template: server-service.yaml
+      - equal:
+          path: metadata.name
+          value: test-immich-microservices
+        template: microservices-service.yaml
+      - equal:
+          path: spec.ports
+          value:
+            - name: metrics-ms
+              port: 8082
+              targetPort: metrics-ms
+              protocol: TCP
+        template: microservices-service.yaml
+      - contains:
+          path: spec.template.spec.containers[0].ports
+          content:
+            name: metrics-ms
+            containerPort: 8082
+            protocol: TCP
+        template: microservices-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: servicemonitor.yaml
+
+  - it: serviceMonitor creates two ServiceMonitors
+    set:
+      metrics.enabled: true
+      serviceMonitor:
+        enabled: true
+        labels: {release: prom}
+        annotations: {a: b}
+        interval: 1m
+        scrapeTimeout: 20s
+        relabelings:
+          - action: keep
+        metricRelabelings:
+          - action: drop
+    template: servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-immich
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: test-immich-microservices
+        documentIndex: 0
+      - equal:
+          path: metadata.labels.release
+          value: prom
+      - equal:
+          path: metadata.annotations.a
+          value: b
+      - equal:
+          path: spec.endpoints[0]
+          value:
+            port: metrics-ms
+            path: /metrics
+            interval: 1m
+            scrapeTimeout: 20s
+            honorLabels: true
+            relabelings:
+              - action: keep
+            metricRelabelings:
+              - action: drop
+        documentIndex: 0
+
+  - it: serviceMonitor without metrics fails
+    set:
+      serviceMonitor.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "serviceMonitor.enabled requires metrics.enabled: true"
+
+  # Persistence
+  - it: PVCs keep their names, sizes and access modes
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-immich-media
+        documentIndex: 0
+      - equal:
+          path: spec
+          value:
+            accessModes: [ReadWriteMany]
+            resources:
+              requests:
+                storage: 100Gi
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: test-immich-machine-learning-cache
+        documentIndex: 1
+      - equal:
+          path: spec
+          value:
+            accessModes: [ReadWriteMany]
+            resources:
+              requests:
+                storage: 5Gi
+        documentIndex: 1
+      - notExists:
+          path: metadata.annotations
+
+  - it: PVC annotations, labels and storage class
+    set:
+      persistence.media:
+        annotations: {helm.sh/resource-policy: keep}
+        labels: {a: b}
+        storageClass: "-"
+    template: pvc.yaml
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.labels.a
+          value: b
+      - equal:
+          path: spec.storageClassName
+          value: ""
+
+  - it: the media volume is mounted by server and microservices
+    templates:
+      - server-deployment.yaml
+      - microservices-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: test-immich-media
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: media
+            mountPath: /data
+
+  - it: existingClaim is rendered with tpl and creates no PVC
+    set:
+      persistence.media.existingClaim: "{{ .Release.Name }}-photos"
+      persistence.modelCache.existingClaim: cache
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: test-photos
+        template: server-deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: model-cache
+            persistentVolumeClaim:
+              claimName: cache
+        template: machine-learning-deployment.yaml
+
+  - it: a disabled model cache is a limited emptyDir
+    set:
+      persistence.modelCache.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: model-cache
+            emptyDir:
+              sizeLimit: 10Gi
+        template: machine-learning-deployment.yaml
+
+  - it: a disabled media volume without existingClaim fails
+    set:
+      persistence.media.enabled: false
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "persistence.media needs enabled: true or existingClaim: the volume is shared by several pods"
+
+  # HTTPRoute and test pod
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      server.httpRoute.enabled: true
+      server.httpRoute.hostnames: ["{{ .Release.Name }}.example.com"]
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-immich
+            port: 2283
+            weight: 1
+
+  - it: the test pod pings the server with limits
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: busybox:1.38.0
+      - equal:
+          path: spec.containers[0].resources.limits.cpu
+          value: "1"
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.containers[0].args
+          content: test-immich:2283/api/server/ping

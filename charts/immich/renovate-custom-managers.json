@@ -1,28 +1,6 @@
 {
-  "description": "Renovate preset for the Immich chart: PostgreSQL and vchord image versions in values.yaml.",
-  "customManagers": [
-    {
-      "customType": "regex",
-      "description": "Update values annotated with a `# renovate: datasource=... depName=...` comment in values.yaml",
-      "managerFilePatterns": [
-        "/(^|/)charts/immich/values\\.yaml$/"
-      ],
-      "matchStrings": [
-        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)(?:\\s+versioning=(?<versioning>\\S+))?(?:\\s+extractVersion=(?<extractVersion>\\S+))?\\s*\\n(?:\\s*#.*\\n)*\\s*[\\w-]+:\\s*\"?(?<currentValue>[^\"\\s]+)\"?"
-      ]
-    }
-  ],
+  "description": "Renovate preset for the Immich chart: the vchord versions Immich supports.",
   "packageRules": [
-    {
-      "description": "PostgreSQL major upgrades of the bundled CNPG cluster are a deliberate, manual change",
-      "matchDepNames": [
-        "ghcr.io/cloudnative-pg/postgresql"
-      ],
-      "matchUpdateTypes": [
-        "major"
-      ],
-      "enabled": false
-    },
     {
       "description": "Immich supports vchord >= 0.3, < 2.0",
       "matchDepNames": [

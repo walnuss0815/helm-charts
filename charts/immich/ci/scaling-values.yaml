@@ -1,0 +1,32 @@
+# Both HPAs (they never scale above minReplicas: kind has no
+# metrics-server), the machine-learning PDB and a topology spread.
+microservices:
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 3
+
+machineLearning:
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 3
+  podDisruptionBudget:
+    enabled: true
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: machine-learning
+
+persistence:
+  media:
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
+    accessModes:
+      - ReadWriteOnce
+  modelCache:
+    # No ReadWriteMany storage in kind: per-pod emptyDir model cache
+    enabled: false

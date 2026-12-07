@@ -2,540 +2,529 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-## @section Global
+## @section General
 
-# -- Container image configuration shared by the server and microservices workloads.
-# @section -- Global
 image:
-  # -- Image repository
-  # @section -- Global
+  # -- Container image repository of the server and microservices workloads
+  # @section -- General
   repository: ghcr.io/immich-app/immich-server
-  # -- Image pull policy
-  # @section -- Global
+  # -- Image pull policy of all Immich containers
+  # @section -- General
   pullPolicy: IfNotPresent
-  # -- Image tag. Overrides the chart appVersion when set
-  # @section -- Global
+  # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Secrets for pulling images from a private registry. See [Kubernetes docs](https://kubernetes.io/docs/tasks/configure-pod-container/pull-image-private-registry/)
-# @section -- Global
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
 # -- Override the chart name
-# @section -- Global
+# @section -- General
 nameOverride: ""
 
-# -- Override the full chart name
-# @section -- Global
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-## @section Service account
-
-# -- Service account configuration. See [Kubernetes docs](https://kubernetes.io/docs/concepts/security/service-accounts/)
-# @section -- Service account
 serviceAccount:
   # -- Specifies whether a service account should be created
-  # @section -- Service account
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials
-  # @section -- Service account
+  # -- Automatically mount the service account's API credentials. Immich does
+  # not need the Kubernetes API
+  # @section -- General
   automount: false
   # -- Annotations to add to the service account
-  # @section -- Service account
-  annotations: {}
+  # @section -- General
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template
-  # @section -- Service account
+  # @section -- General
   name: ""
 
-## @section Common
+## @section Storage
 
-# -- Timezone used by all Immich workers. See [tz database](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)
-# @section -- Common
-timezone: "UTC"
+persistence:
+  media:
+    # -- Create a PersistentVolumeClaim for the media volume, mounted at `/data`
+    # by the server and microservices workloads. It holds the original photos
+    # and videos, thumbnails, encoded videos and the database dumps. It is
+    # shared by both workloads, so `enabled: false` requires `existingClaim`
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim. `ReadWriteMany` lets the
+    # server and microservices pods run on different nodes
+    # @section -- Storage
+    accessModes:
+      - ReadWriteMany
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: 100Gi
+  modelCache:
+    # -- Create a PersistentVolumeClaim `<fullname>-machine-learning-cache` for
+    # the machine-learning model cache, mounted at `/cache` and shared by all
+    # machine-learning replicas. If `false` and `existingClaim` is not set, an
+    # `emptyDir` is used and every pod downloads the models again
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`. Must support `ReadWriteMany` to run replicas
+    # on several nodes
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteMany
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: 5Gi
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set. The default models take about 2Gi
+    # @section -- Storage
+    sizeLimit: 10Gi
 
-# -- Immich log level. One of `verbose`, `debug`, `log`, `warn`, `error`
-# @section -- Common
-logLevel: "log"
+## @section Database
 
-# -- Redis/Valkey connection configuration used by the server and microservices workloads.
-# @section -- Common
-redis:
-  # -- Redis/Valkey host. Uses the bundled valkey subchart when empty
-  # @section -- Common
+# Immich requires PostgreSQL `>= 14, < 20` with the `vchord` (VectorChord) and
+# `earthdistance` extensions. The bundled CloudNativePG cluster uses the official
+# CNPG `standard` image and injects `vchord` through the CNPG ImageVolume
+# extension mechanism. This requires CloudNativePG `1.30`+ and Kubernetes `1.35`+
+# (containerd `2.1`+). See the README section "Database" for details.
+postgres:
+  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
+  # @section -- Database
+  enabled: true
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
+  # @section -- Database
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
+  # @section -- Database
+  inheritedMetadata: {}  # @schema additionalProperties: true; skipProperties
+  # -- Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`
+  # @section -- Database
   host: ""
-  # -- Redis/Valkey port
-  # @section -- Common
-  port: 6379
-  # -- Redis/Valkey database index
-  # @section -- Common
-  dbindex: 0
-  # -- Redis/Valkey username (`REDIS_USERNAME`). Required for ACL users other than `default`
-  # @section -- Common
-  username: ""
-  # -- Redis/Valkey password injected into the server and microservices workloads.
-  # Only needed when authentication is enabled on Valkey. Accepts either an
-  # inline `value` (stored in a chart-managed Secret named `<fullname>-redis-password`)
-  # or a `secretKeyRef` referencing an existing Secret
-  # @section -- Common
-  password:
-    # -- Inline password value. Stored in a chart-managed Secret when set
-    # @section -- Common
-    value: ""
-    # -- Reference to an existing Secret containing the password
-    # @section -- Common
+  # -- Port of the external database
+  # @section -- Database
+  port: 5432
+  # -- Database user (`DB_USERNAME`). Owns the database in the CNPG cluster,
+  # so only `value` is supported with the bundled `Cluster`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `immich`
+  # @section -- Database
+  username:
+    value: immich
     secretKeyRef:
-      # -- Name of the secret
-      # @section -- Common
       name: ""
-      # -- Key within the secret
-      # @section -- Common
       key: ""
-
-## @section Server
-
-# The `server` workload serves the web UI and the REST API. It runs the `api`
-# Immich worker and is the only workload that is exposed externally.
-server:
-  # -- Number of server replicas
-  # @section -- Server
-  replicaCount: 1
+  # -- Name of the database
+  # @section -- Database
+  database: immich
+  # -- Database password (`DB_PASSWORD`). Required for an external database;
+  # optional for the bundled `Cluster`, which generates one if not set
+  # (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret). With
+  # the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the
+  # database: it must contain the keys `username` (equal to
+  # `postgres.username.value`) and `password`, so `key` must be `password`.
+  # See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Database
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- TLS mode of the database connection (`DB_SSL_MODE`), one of
+  # `disable`, `allow`, `prefer`, `require` and `verify-full`. Immich does not
+  # support `verify-ca`. Empty uses `verify-full` with the bundled cluster
+  # and `require` with an external database. Set `disable` for an external
+  # database without TLS
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`), passed to Immich with
+  # `NODE_EXTRA_CA_CERTS` for `verify-full`. Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster; with an external
+  # database, `verify-full` without it needs a publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
+  # -- Name of an existing Secret with `username` and `password` keys, used
+  # to bootstrap the CNPG cluster and as `DB_PASSWORD`. Takes precedence over
+  # `password`
+  # @section -- Database
+  bootstrapSecretOverride: ""
+  # -- Grant the database role superuser privileges (via CNPG declarative role
+  # management). Immich expects this: its built-in database backups use
+  # `pg_dumpall` and it updates the `vchord` extension and reindexes
+  # automatically after a `vchord` upgrade. Without it, run
+  # `ALTER EXTENSION vchord UPDATE` and the reindex manually after each upgrade
+  # @section -- Database
+  superuser: true
   image:
-    # -- Image repository. Defaults to the global `image.repository`
-    # @section -- Server
-    repository: ""
-    # -- Image tag. Defaults to the global `image.tag` or the chart `appVersion`
-    # @section -- Server
-    tag: ""
-  # -- Kubernetes Service configuration for the server.
-  # @section -- Server
-  service:
-    # -- Service type. See [service types](https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types)
-    # @section -- Server
-    type: ClusterIP
-    # -- Service port
-    # @section -- Server
-    port: 2283
-    # -- Service annotations
-    # @section -- Server
-    annotations: {}
-  # -- Ingress configuration for the server.
-  # @section -- Server
-  ingress:
-    # -- Enable ingress
-    # @section -- Server
-    enabled: false
-    # -- Ingress class name
-    # @section -- Server
-    className: ""
-    # -- Ingress annotations
-    # @section -- Server
-    annotations: {}
-    # -- Ingress hosts configuration
-    # @section -- Server
-    hosts:
-      - host: chart-example.local
-        paths:
-          - path: /
-            pathType: ImplementationSpecific
-    # -- Ingress TLS configuration
-    # @section -- Server
-    tls: []
-  # -- Expose the server via a Gateway API HTTPRoute.
-  # @section -- Server
-  httpRoute:
-    # -- Enable HTTPRoute
-    # @section -- Server
-    enabled: false
-    # -- HTTPRoute annotations
-    # @section -- Server
-    annotations: {}
-    # -- Gateways this route is attached to
-    # @section -- Server
-    parentRefs:
-      - name: gateway
-        sectionName: http
-    # -- Hostnames matching the HTTP host header
-    # @section -- Server
-    hostnames:
-      - chart-example.local
-    # -- List of routing rules applied to matched requests. Each rule supports `matches`, `filters` and `timeouts`
-    # @section -- Server
-    rules:
-      - matches:
-          - path:
-              type: PathPrefix
-              value: /
-  # -- Resource requests and limits for the server container.
-  # @section -- Server
-  resources:
+    # -- PostgreSQL image repository of the CNPG cluster instances
+    # @section -- Database
+    repository: ghcr.io/cloudnative-pg/postgresql
+    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+    # -- PostgreSQL image tag. Must start with the PostgreSQL major version
+    # (e.g. `18.7-standard-trixie`), which selects the matching `vchord` image
+    # and paths. Changing the major version triggers a CNPG major upgrade
+    # @section -- Database
+    tag: "18.7-standard-trixie"
+  vchord:
+    # -- Inject the `vchord` extension via an ImageVolume extension. Disable
+    # only if `image` already ships `vchord`
+    # @section -- Database
+    enabled: true
+    # -- `vchord` extension image repository. The tag is `pg<major>-v<version>`
+    # @section -- Database
+    repository: ghcr.io/tensorchord/vchord-scratch
+    # renovate: datasource=docker depName=ghcr.io/tensorchord/vchord-scratch extractVersion=^pg\d+-v(?<version>\d+\.\d+\.\d+)$
+    # -- `vchord` version. Immich accepts `>= 0.3, < 2.0`
+    # @section -- Database
+    version: "1.1.1"
+  # -- Additional ImageVolume extensions in the CNPG `ExtensionConfiguration`
+  # format. See [CNPG docs](https://cloudnative-pg.io/docs/1.30/imagevolume_extensions)
+  # @section -- Database
+  extraExtensions: []  # @schema itemAdditionalProperties: true
+  # -- Additional shared preload libraries. `vchord.so` is always preloaded
+  # @section -- Database
+  extraSharedPreloadLibraries: []
+  # -- SQL statements executed in the Immich database after the bootstrap
+  # (`bootstrap.initdb.postInitApplicationSQL`)
+  # @section -- Database
+  postInitApplicationSQL:
+    - CREATE EXTENSION IF NOT EXISTS vector
+    - CREATE EXTENSION IF NOT EXISTS vchord
+    - CREATE EXTENSION IF NOT EXISTS cube
+    - CREATE EXTENSION IF NOT EXISTS earthdistance
+  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
+  # created if greater than 1
+  # @section -- Database
+  instances: 1
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g.
+  # `localeCollate` or `localeCType`. `database`, `owner` and `secret` are set
+  # by the chart, `postInitApplicationSQL` by `postgres.postInitApplicationSQL`
+  # @section -- Database
+  initdb: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the PostgreSQL instances. Immich
+  # documents at least 2 GB of memory for PostgreSQL with limits; a small
+  # library used 0.5-0.8 GiB (measured with Docker). See
+  # [Value shapes](#value-shapes)
+  # @section -- Database
+  resources:  # @schema additionalProperties: true; skipProperties
     requests:
       cpu: 100m
-      memory: 512Mi
-    limits:
       memory: 2Gi
-  # -- Liveness probe configuration for the server container.
-  # @section -- Server
-  livenessProbe:
-    httpGet:
-      path: /api/server/ping
-      port: http
-    initialDelaySeconds: 30
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
-  # -- Readiness probe configuration for the server container.
-  # @section -- Server
-  readinessProbe:
-    httpGet:
-      path: /api/server/ping
-      port: http
-    initialDelaySeconds: 10
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
-  # -- Startup probe configuration for the server container.
-  # @section -- Server
-  startupProbe:
-    httpGet:
-      path: /api/server/ping
-      port: http
-    initialDelaySeconds: 5
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 30
-  # -- Pod-level security context for the server pods
-  # @section -- Server
-  podSecurityContext:
-    fsGroup: 1000
-    fsGroupChangePolicy: OnRootMismatch
-  # -- Container-level security context for the server container.
-  # @section -- Server
-  securityContext:
-    allowPrivilegeEscalation: false
-    runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
-    capabilities:
-      drop:
-        - ALL
-    seccompProfile:
-      type: RuntimeDefault
-  # -- Extra annotations to add to the server pods
-  # @section -- Server
-  podAnnotations: {}
-  # -- Extra labels to add to the server pods
-  # @section -- Server
-  podLabels: {}
-  # -- Node selector for server pod scheduling
-  # @section -- Server
-  nodeSelector: {}
-  # -- Tolerations for server pod scheduling
-  # @section -- Server
-  tolerations: []
-  # -- Affinity rules for server pod scheduling
-  # @section -- Server
-  affinity: {}
-  # -- Topology spread constraints for the server pods.
-  # See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
-  # @section -- Server
-  topologySpreadConstraints: []
-  # -- Deployment update strategy of the server workload. Empty uses `RollingUpdate`
-  # @section -- Server
-  strategy: {}
-  # -- IPs or CIDRs of trusted reverse proxies (`IMMICH_TRUSTED_PROXIES`), e.g. the
-  # pod CIDR of the ingress controller. Required for correct client IPs behind a proxy
-  # @section -- Server
-  trustedProxies: []
-  # -- Additional environment variables for the server container
-  # @section -- Server
-  extraEnv: {}
-  # -- Additional environment variables sourced from ConfigMaps or Secrets for the server container.
-  # Mapping of variable names to Kubernetes `valueFrom` objects, e.g.
-  # `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`
-  # @section -- Server
-  extraEnvFrom: {}
-  # -- Additional volumes for the server pods, e.g. an external library or host devices
-  # @section -- Server
-  extraVolumes: []
-  # -- Additional volume mounts for the server container
-  # @section -- Server
-  extraVolumeMounts: []
-
-## @section Microservices
-
-# The `microservices` workload handles background jobs (thumbnail generation,
-# metadata extraction, transcoding, ...). Scale it up to increase job throughput.
-microservices:
-  # -- Number of microservices replicas
-  # @section -- Microservices
-  replicaCount: 1
-  image:
-    # -- Image repository. Defaults to the global `image.repository`
-    # @section -- Microservices
-    repository: ""
-    # -- Image tag. Defaults to the global `image.tag` or the chart `appVersion`
-    # @section -- Microservices
-    tag: ""
-  service:
-    # -- Enable the microservices Service. Only required for scraping its metrics.
-    # The Service only exposes a metrics port.
-    # @section -- Microservices
-    enabled: false
-    # -- Service annotations
-    # @section -- Microservices
-    annotations: {}
-  # -- Resource requests and limits for the microservices container.
-  # @section -- Microservices
-  resources:
-    requests:
-      cpu: 200m
-      memory: 512Mi
     limits:
+      cpu: "1"
       memory: 2Gi
-  # -- Liveness probe configuration for the microservices container.
-  # @section -- Microservices
-  livenessProbe: {}
-  # -- Readiness probe configuration for the microservices container.
-  # @section -- Microservices
-  readinessProbe: {}
-  # -- Startup probe configuration for the microservices container.
-  # @section -- Microservices
-  startupProbe: {}
-  # -- Pod-level security context for the microservices pods
-  # @section -- Microservices
-  podSecurityContext:
-    fsGroup: 1000
-    fsGroupChangePolicy: OnRootMismatch
-  # -- Container-level security context for the microservices container.
-  # @section -- Microservices
-  securityContext:
-    allowPrivilegeEscalation: false
-    runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
-    capabilities:
-      drop:
-        - ALL
-    seccompProfile:
-      type: RuntimeDefault
-  # -- Extra annotations to add to the microservices pods
-  # @section -- Microservices
-  podAnnotations: {}
-  # -- Extra labels to add to the microservices pods
-  # @section -- Microservices
-  podLabels: {}
-  # -- Node selector for microservices pod scheduling
-  # @section -- Microservices
-  nodeSelector: {}
-  # -- Tolerations for microservices pod scheduling
-  # @section -- Microservices
-  tolerations: []
-  # -- Affinity rules for microservices pod scheduling
-  # @section -- Microservices
-  affinity: {}
-  # -- Topology spread constraints for the microservices pods.
-  # See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
-  # @section -- Microservices
-  topologySpreadConstraints: []
-  # -- Deployment update strategy of the microservices workload. Empty uses `RollingUpdate`
-  # @section -- Microservices
-  strategy: {}
-  # -- Horizontal Pod Autoscaler for the microservices workload.
-  # Every scaled-up replica must be connected to the same Postgres and Redis
-  # instances and mount the same media volume, so make sure
-  # `persistence.media` is backed by storage that supports multi-pod access
-  # (`ReadWriteMany`). See [Immich docs](https://docs.immich.app/guides/scaling-immich)
-  # @section -- Microservices
-  autoscaling:
-    # -- Enable autoscaling of the microservices deployment
-    # @section -- Microservices
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)
+  # @section -- Database
+  podSecurityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)
+  # @section -- Database
+  securityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  storage:
+    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
+    # @section -- Database
+    storageClass: ""
+    # -- Storage size of each instance of the bundled `Cluster`
+    # @section -- Database
+    size: 100Gi
+  backup:
+    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
+    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
+    # @section -- Database
     enabled: false
-    # -- Lower limit for the number of microservices replicas
-    # @section -- Microservices
-    minReplicas: 1
-    # -- Upper limit for the number of microservices replicas
-    # @section -- Microservices
-    maxReplicas: 5
-    # -- Target CPU utilization percentage to scale on
-    # @section -- Microservices
-    targetCPUUtilizationPercentage: 80
-    # -- Target memory utilization percentage to scale on. Disabled when empty
-    # @section -- Microservices
-    targetMemoryUtilizationPercentage: ""
-    # -- Scale-up/down behavior. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior)
-    # @section -- Microservices
-    behavior: {}
-  # -- Additional environment variables for the microservices container
-  # @section -- Microservices
-  extraEnv: {}
-  # -- Additional environment variables sourced from ConfigMaps or Secrets for the microservices container.
-  # Mapping of variable names to Kubernetes `valueFrom` objects, e.g.
-  # `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`
-  # @section -- Microservices
-  extraEnvFrom: {}
-  # -- Additional volumes for the microservices pods, e.g. an external library or host devices
-  # @section -- Microservices
-  extraVolumes: []
-  # -- Additional volume mounts for the microservices container
-  # @section -- Microservices
-  extraVolumeMounts: []
+    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
+    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
+    # @section -- Database
+    method: plugin
+    # -- Backup schedule as a six-field cron expression including seconds
+    # (e.g. `0 0 3 * * *` = daily at 03:00)
+    # @section -- Database
+    schedule: "0 0 3 * * *"
+    # -- Take a backup immediately when the `ScheduledBackup` is created
+    # @section -- Database
+    immediate: false
+    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
+    # @section -- Database
+    target: ""
+    objectStore:
+      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
+      # `configuration`. Set to `false` to reference an existing one via `name`
+      # @section -- Database
+      create: true
+      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
+      # @section -- Database
+      name: ""
+      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
+      # `s3Credentials`, `wal`, `data`, ...). See the
+      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
+      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
+      # @section -- Database
+      configuration: {}  # @schema additionalProperties: true; skipProperties
+      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
+      # @section -- Database
+      retentionPolicy: 30d
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`. The
+      # default resources are not measured: the plugin documents no numbers,
+      # so they are sized for reported backup peaks. An OOM-killed sidecar
+      # stops WAL archiving
+      # @section -- Database
+      instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+      # -- Folder name of this cluster inside the object store. Defaults to the
+      # Cluster name. Must differ from `recovery.serverName` when restoring
+      # from the same object store
+      # @section -- Database
+      serverName: ""
+    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
+    # @section -- Database
+    volumeSnapshot: {}  # @schema additionalProperties: true; skipProperties
+  recovery:
+    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
+    # Only applies when the Cluster is created
+    # @section -- Database
+    enabled: false
+    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
+    # @section -- Database
+    objectStoreName: ""
+    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
+    # @section -- Database
+    serverName: ""
+    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
+    # `bootstrap.recovery.volumeSnapshots` format
+    # @section -- Database
+    volumeSnapshots: {}  # @schema additionalProperties: true; skipProperties
+    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
+    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
+    # @section -- Database
+    recoveryTarget: {}  # @schema additionalProperties: true; skipProperties
+  podMonitor:
+    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # (replaces the deprecated CNPG `enablePodMonitor`)
+    # @section -- Database
+    enabled: false
+    # -- Extra labels to add to the PodMonitor
+    # @section -- Database
+    labels: {}  # @schema additionalProperties: true; skipProperties
 
-## @section Machine learning
+## @section Cache
 
-# The `machine-learning` workload runs the machine learning models (smart search,
-# face recognition, object detection, ...). It can be disabled, moved to a
-# GPU-enabled node or even a separate cluster.
-machineLearning:
-  # -- Enable the machine-learning workload
-  # @section -- Machine learning
+redis:
+  # -- Host of the Redis-compatible server. Empty uses the bundled Valkey
+  # @section -- Cache
+  host: ""
+  # -- Port of the Redis-compatible server
+  # @section -- Cache
+  port: 6379
+  # -- Database index of the Redis-compatible server
+  # @section -- Cache
+  dbindex: 0
+  # -- Redis user (`REDIS_USERNAME`). Not set uses the `default` user. See
+  # [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Cache
+  username:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Redis password (`REDIS_PASSWORD`). The bundled Valkey reads the same
+  # Secret (`valkey.auth`), so changing it restarts Valkey and Immich. Not
+  # generated for an external server (`host` set). A generated password is
+  # created once and kept; delete its Secret to rotate it. See
+  # [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Cache
+  password:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+# The bundled Valkey subchart. See the
+# [Valkey chart](https://github.com/valkey-io/valkey-helm/blob/main/valkey/README.md)
+# for all keys.
+valkey:  # @schema additionalProperties: true
+  # -- Deploy the bundled Valkey subchart. If `false`, set `redis.host`
+  # @section -- Cache
   enabled: true
-  # -- Number of machine-learning replicas
-  # @section -- Machine learning
-  replicaCount: 1
-  image:
-    # -- Image repository
-    # @section -- Machine learning
-    repository: ghcr.io/immich-app/immich-machine-learning
-    # -- Image tag. Defaults to the chart `appVersion`
-    # @section -- Machine learning
-    tag: ""
-    # -- Hardware-acceleration tag suffix appended to the image tag,
-    # e.g. `-cuda`, `-rocm`, `-openvino`, `-armnn` or `-rknn`
-    # @section -- Machine learning
-    tagSuffix: ""
-  service:
-    # -- Service port
-    # @section -- Machine learning
-    port: 3003
-  # -- Resource requests and limits for the machine-learning container.
-  # @section -- Machine learning
-  resources:
+  # -- Valkey ACL authentication. The `default` user reads its password from
+  # the Secret of `redis.password`: `usersExistingSecret` (rendered with
+  # `tpl`) and `aclUsers.default.passwordKey` must name it. The default names
+  # the generated Secret `<fullname>-redis-password-generated` (key
+  # `password`); rendering fails with the values to set if they do not match
+  # `redis.password`
+  # @default -- on, `default` user with the key `password` of `<fullname>-redis-password-generated`
+  # @section -- Cache
+  auth:  # @schema additionalProperties: true; skipProperties
+    enabled: true
+    usersExistingSecret: '{{ if contains "immich" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-immich{{ end }}-redis-password-generated'
+    aclUsers:
+      default:
+        permissions: "~* &* +@all"
+        passwordKey: password
+  # -- CPU and memory requests and limits of the Valkey container. Idle
+  # Valkey used 16-17 MiB (measured with Docker); queues grow during a large
+  # first import, so raise the memory limit for big libraries. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  resources:  # @schema additionalProperties: true; skipProperties
     requests:
-      cpu: 250m
-      memory: 1Gi
+      cpu: 50m
+      memory: 128Mi
     limits:
-      memory: 3Gi
-  # -- Liveness probe configuration for the machine-learning container.
-  # @section -- Machine learning
-  livenessProbe:
-    httpGet:
-      path: /ping
-      port: http
-    initialDelaySeconds: 30
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
-  # -- Readiness probe configuration for the machine-learning container.
-  # @section -- Machine learning
-  readinessProbe:
-    httpGet:
-      path: /ping
-      port: http
-    initialDelaySeconds: 10
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 3
-  # -- Startup probe configuration for the machine-learning container.
-  # @section -- Machine learning
-  startupProbe:
-    httpGet:
-      path: /ping
-      port: http
-    initialDelaySeconds: 5
-    periodSeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 30
-  # -- Pod-level security context for the machine-learning pods
-  # @section -- Machine learning
-  podSecurityContext:
-    fsGroup: 1000
-    fsGroupChangePolicy: OnRootMismatch
-  # -- Container-level security context for the machine-learning container.
-  # @section -- Machine learning
-  securityContext:
-    allowPrivilegeEscalation: false
+      cpu: "1"
+      memory: 512Mi
+  # -- CPU and memory requests and limits of the Valkey init container. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  initResources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: "1"
+      memory: 32Mi
+  # -- Pod-level security context of Valkey. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
     runAsNonRoot: true
     runAsUser: 1000
     runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container-level security context of the Valkey container and its init
+  # container. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
     capabilities:
       drop:
         - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
     seccompProfile:
       type: RuntimeDefault
-  # -- Extra annotations to add to the machine-learning pods
-  # @section -- Machine learning
-  podAnnotations: {}
-  # -- Extra labels to add to the machine-learning pods
-  # @section -- Machine learning
-  podLabels: {}
-  # -- Node selector for machine-learning pod scheduling
-  # @section -- Machine learning
-  nodeSelector: {}
-  # -- Tolerations for machine-learning pod scheduling
-  # @section -- Machine learning
-  tolerations: []
-  # -- Affinity rules for machine-learning pod scheduling
-  # @section -- Machine learning
-  affinity: {}
-  # -- Topology spread constraints for the machine-learning pods, e.g. to spread
-  # replicas across nodes. See [Kubernetes docs](https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/)
-  # @section -- Machine learning
-  topologySpreadConstraints: []
-  # -- Deployment update strategy of the machine-learning workload. Empty uses `RollingUpdate`
-  # @section -- Machine learning
-  strategy: {}
-  podDisruptionBudget:
-    # -- Create a PodDisruptionBudget for the machine-learning pods
-    # @section -- Machine learning
-    enabled: false
-    # -- Maximum number of unavailable machine-learning pods during voluntary disruptions
-    # @section -- Machine learning
-    maxUnavailable: 1
-  # Machine learning is stateless: the server reaches all replicas through one
-  # Service. Throughput is bounded by the job concurrency of the server, not only
-  # by the number of replicas (see the README section "Scaling machine learning").
-  autoscaling:
-    # -- Enable the HorizontalPodAutoscaler of the machine-learning workload.
-    # Replicas on different nodes require `persistence.modelCache.type: emptyDir`
-    # or a `pvc` backed by `ReadWriteMany` storage
-    # @section -- Machine learning
-    enabled: false
-    # -- Lower limit for the number of machine-learning replicas
-    # @section -- Machine learning
-    minReplicas: 1
-    # -- Upper limit for the number of machine-learning replicas
-    # @section -- Machine learning
-    maxReplicas: 5
-    # -- Target CPU utilization percentage to scale on
-    # @section -- Machine learning
-    targetCPUUtilizationPercentage: 80
-    # -- Target memory utilization percentage to scale on. Disabled when empty.
-    # Not recommended: loaded models stay in memory until their TTL expires
-    # @section -- Machine learning
-    targetMemoryUtilizationPercentage: ""
-    # -- Scale-up/down behavior. The default delays scale-down by 10 minutes so
-    # replicas are not removed between job bursts. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior)
-    # @section -- Machine learning
-    behavior:
-      scaleDown:
-        stabilizationWindowSeconds: 600
-  # -- Additional environment variables for the machine-learning container.
-  # Machine learning device overrides like `MACHINE_LEARNING_DEVICES` belong here.
-  # @section -- Machine learning
-  extraEnv: {}
-  # -- Additional environment variables sourced from ConfigMaps or Secrets for the machine-learning container.
-  # Mapping of variable names to Kubernetes `valueFrom` objects, e.g.
-  # `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`
-  # @section -- Machine learning
-  extraEnvFrom: {}
-  # -- Additional volumes for the machine-learning pods, e.g. an external library or host devices
-  # @section -- Machine learning
-  extraVolumes: []
-  # -- Additional volume mounts for the machine-learning container
-  # @section -- Machine learning
-  extraVolumeMounts: []
 
-## @section Configuration file
+## @section Monitoring
+
+serviceMonitor:
+  # -- Specifies whether Prometheus Operator ServiceMonitors should be
+  # created for the server and microservices metrics. Requires
+  # `metrics.enabled`
+  # @section -- Monitoring
+  enabled: false
+  # -- Annotations to add to the ServiceMonitors
+  # @section -- Monitoring
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Extra labels to add to the ServiceMonitors
+  # @section -- Monitoring
+  labels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Scrape interval
+  # @section -- Monitoring
+  interval: 30s
+  # -- Scrape timeout
+  # @section -- Monitoring
+  scrapeTimeout: 10s
+  # -- Relabeling rules applied to the targets before scraping, in the
+  # Prometheus Operator `relabelings` format
+  # @section -- Monitoring
+  relabelings: []  # @schema itemAdditionalProperties: true
+  # -- Relabeling rules applied to the samples before ingestion, in the
+  # Prometheus Operator `metricRelabelings` format
+  # @section -- Monitoring
+  metricRelabelings: []  # @schema itemAdditionalProperties: true
+
+## @section Extras
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []
+
+## @section Application
+
+# -- Time zone of all Immich workers (`TZ`), see the
+# [tz database](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)
+# @section -- Application
+timezone: "UTC"
+
+# -- Immich log level (`IMMICH_LOG_LEVEL`), one of `verbose`, `debug`, `log`,
+# `warn` and `error`
+# @section -- Application
+logLevel: "log"
+
+metrics:
+  # -- Expose Prometheus metrics: sets `IMMICH_TELEMETRY_INCLUDE=all`, opens
+  # the port `metrics-api` (8081) on the server Service and creates the
+  # Service `<fullname>-microservices` with the port `metrics-ms` (8082). See
+  # [Immich docs](https://docs.immich.app/features/monitoring/)
+  # @section -- Application
+  enabled: false
 
 # Optional Immich config file (see https://docs.immich.app/install/config-file).
 # Setting `config.content` makes the admin settings UI read-only, so the file is
@@ -547,396 +536,549 @@ config:
   # settings UI read-only. Write sensitive values as `${UPPER_SNAKE_CASE}`
   # placeholders (an entire YAML scalar, e.g. `clientSecret: ${OAUTH_CLIENT_SECRET}`)
   # and provide them via `config.env`
-  # @section -- Configuration file
-  content: {}
-  # -- Values substituted for the `${TOKEN}` placeholders in `content` at pod start.
-  # Map of placeholder name to a value source: `value` (plain text, testing only),
-  # `secretKeyRef` or `configMapRef` (each with `name` and `key`). Resolved values
-  # are written to an in-memory volume and never stored in a ConfigMap
-  # @section -- Configuration file
-  env: {}
-  # -- Resource requests and limits of the init container that renders the
-  # configuration file
-  # @section -- Configuration file
-  initResources:
+  # @section -- Application
+  content: {}  # @schema additionalProperties: true; skipProperties
+  # -- Values substituted for the `${TOKEN}` placeholders in `content` at pod
+  # start. Map of placeholder name to one value source: `secretKeyRef` or
+  # `configMapRef` (each with `name` and `key`, rendered with `tpl`), or
+  # `value` (plain text, rendered with `tpl` and stored in the chart-managed
+  # Secret `<fullname>-config-env`). Resolved values are written to an
+  # in-memory volume and never stored in a ConfigMap
+  # @section -- Application
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the `config-init` container that
+  # renders the configuration file. Not measured: a Node script that writes
+  # one small file. See [Value shapes](#value-shapes)
+  # @section -- Application
+  initResources:  # @schema additionalProperties: true; skipProperties
     requests:
       cpu: 10m
       memory: 64Mi
     limits:
+      cpu: "1"
       memory: 128Mi
 
-## @section Persistence
+## @section Server
 
-persistence:
-  # -- Shared library media volume mounted by the server and microservices workloads
-  # at the fixed container path `/data` (the Immich `IMMICH_MEDIA_LOCATION` default).
-  # The volume must support sharing across pods (`ReadWriteMany`).
-  # @section -- Persistence
-  media:
-    # -- Enable dynamic provisioning of the media volume. Set to `false` when using an `existingClaim`.
-    # `existingClaim` is required when `false`
-    # @section -- Persistence
-    enabled: true
-    # -- Name of an existing PVC to use instead of creating a new one
-    # @section -- Persistence
-    existingClaim: ""
-    # -- Keep the media PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # original photos and videos
-    # @section -- Persistence
-    keep: true
-    # -- Annotations for the media volume PVC
-    # @section -- Persistence
-    annotations: {}
-    # -- Storage class for the media volume. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    # @section -- Persistence
-    storageClass: ""
-    # -- Access modes for the media volume
-    # @section -- Persistence
-    accessModes:
-      - ReadWriteMany
-    # -- Size of the media volume
-    # @section -- Persistence
-    size: 100Gi
-  # Machine learning model cache, mounted at `/cache` (`MACHINE_LEARNING_CACHE_FOLDER`).
-  # Shared by all machine-learning replicas, so only node-independent options are
-  # offered: an `emptyDir` per pod or a `ReadWriteMany` PVC.
-  modelCache:
-    # -- Model cache volume type: `pvc` (a `ReadWriteMany` PVC shared by all
-    # replicas) or `emptyDir` (per pod; models are downloaded again on each pod start)
-    # @section -- Persistence
-    type: pvc
-    # -- Size limit of the `emptyDir`. Only used with `type: emptyDir`
-    # @section -- Persistence
-    sizeLimit: 10Gi
-    # -- Name of an existing PVC to use instead of creating one. Only used with
-    # `type: pvc`. Must support `ReadWriteMany` to run replicas on several nodes
-    # @section -- Persistence
-    existingClaim: ""
-    # -- Annotations for the model cache PVC
-    # @section -- Persistence
-    annotations: {}
-    # -- Storage class for the model cache PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    # @section -- Persistence
-    storageClass: ""
-    # -- Size of the model cache PVC
-    # @section -- Persistence
-    size: 5Gi
-
-## @section Monitoring
-
-# Immich serves Prometheus metrics on the `/metrics` endpoint. The server exposes
-# API metrics (`IMMICH_API_METRICS_PORT`, default 8081) and the microservices
-# workload exposes microservice metrics (`IMMICH_MICROSERVICES_METRICS_PORT`, default 8082).
-# See [Immich docs](https://docs.immich.app/features/monitoring/)
-monitoring:
-  # -- Enable metrics scraping. Sets `IMMICH_TELEMETRY_INCLUDE=all` on the workloads
-  # @section -- Monitoring
-  enabled: false
-  serviceMonitors:
-    # -- Create ServiceMonitors for the server and microservices services.
-    # Enable this only when a Prometheus Operator (CRDs) is installed in the cluster
-    # @section -- Monitoring
-    enabled: false
-  # -- Scrape interval for the ServiceMonitors
-  # @section -- Monitoring
-  interval: 30s
-  # -- Scrape timeout for the ServiceMonitors
-  # @section -- Monitoring
-  scrapeTimeout: 10s
-  # -- Annotations to add to the ServiceMonitors
-  # @section -- Monitoring
-  annotations: {}
-  # -- Extra labels to add to the ServiceMonitors
-  # @section -- Monitoring
-  labels: {}
-  # -- NamespaceSelector for the ServiceMonitors.
-  # Empty selects the namespace the ServiceMonitors are deployed in.
-  # @section -- Monitoring
-  namespaceSelector: {}
-  # -- HonorLabels for the ServiceMonitors. Keeps exported labels of the workload over server-generated names
-  # @section -- Monitoring
-  honorLabels: true
-  # -- Port the server exposes API metrics on. Also sets `IMMICH_API_METRICS_PORT`
-  # @section -- Monitoring
-  apiMetricsPort: 8081
-  # -- Port the microservices workload exposes metrics on. Also sets `IMMICH_MICROSERVICES_METRICS_PORT`
-  # @section -- Monitoring
-  microservicesMetricsPort: 8082
-
-## @section PostgreSQL
-
-# Immich requires PostgreSQL `>= 14, < 20` with the `vchord` (VectorChord) and
-# `earthdistance` extensions. The bundled CloudNativePG cluster uses the official
-# CNPG `standard` image and injects `vchord` through the CNPG ImageVolume
-# extension mechanism. This requires CloudNativePG `1.30`+ and Kubernetes `1.35`+
-# (containerd `2.1`+). See the README section "Database" for details.
-postgres:
-  # -- Deploy a CloudNativePG `Cluster`. Set to `false` to use an external database
-  # @section -- PostgreSQL
-  enabled: true
-  # -- Keep the CNPG Cluster and the database PVCs it owns when the release is
-  # uninstalled or the Argo CD Application is deleted
-  # (`helm.sh/resource-policy: keep`). The cluster keeps running until it is
-  # deleted manually, see Persistence in the README
-  # @section -- PostgreSQL
-  keep: true
-  # -- Annotations to add to the CNPG Cluster
-  # @section -- PostgreSQL
-  annotations: {}
-  # -- Host of an external database. Required when `enabled` is `false`
-  # @section -- PostgreSQL
-  host: ""
-  # -- Port of an external database. Only used when `enabled` is `false`
-  # @section -- PostgreSQL
-  port: 5432
-  # -- Name of the role that owns the Immich database (also used as `DB_USERNAME`)
-  # @section -- PostgreSQL
-  user: immich
-  # -- Name of the Immich database
-  # @section -- PostgreSQL
-  database: immich
-  # -- SSL mode of the database connection (`DB_SSL_MODE`), e.g. `require` for an
-  # external database. Empty uses the Immich default
-  # @section -- PostgreSQL
-  sslMode: ""
-  # -- PostgreSQL password of `user`. If no source is set and `enabled` is `true`,
-  # CloudNativePG generates a random password in the `<fullname>-postgresql-app`
-  # Secret. Required when `enabled` is `false`
-  # @section -- PostgreSQL
-  password:
-    # -- Plain-text value, stored in a chart-managed Secret. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`
-    # @section -- PostgreSQL
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret. With the bundled cluster, the Secret also
-      # bootstraps the database: it must contain the keys `username` (equal to
-      # `user`) and `password`, so `key` must be `password`
-      # @section -- PostgreSQL
-      name: ""
-      # -- Key within the Secret
-      # @section -- PostgreSQL
-      key: ""
-  # -- Name of an existing Secret with `username` and `password` keys used to
-  # bootstrap the CNPG cluster and as `DB_PASSWORD`. Takes precedence over `password`
-  # @section -- PostgreSQL
-  bootstrapSecretOverride: ""
-  # -- Grant the database role superuser privileges (via CNPG declarative role
-  # management). Immich expects this: its built-in database backups use
-  # `pg_dumpall` and it updates the `vchord` extension and reindexes
-  # automatically after a `vchord` upgrade. Without it, run
-  # `ALTER EXTENSION vchord UPDATE` and the reindex manually after each upgrade
-  # @section -- PostgreSQL
-  superuser: true
+# The `server` workload serves the web UI and the REST API. It runs the `api`
+# Immich worker and is the only workload that is exposed externally.
+server:
+  # -- Number of server pod replicas. More than 1 needs `ReadWriteMany` media
+  # storage across nodes
+  # @section -- Server
+  replicaCount: 1
+  # -- Deployment update strategy. Empty uses `RollingUpdate`
+  # @section -- Server
+  strategy: {}  # @schema additionalProperties: true; skipProperties
   image:
-    # -- PostgreSQL image repository for the CNPG cluster instances
-    # @section -- PostgreSQL
-    repository: ghcr.io/cloudnative-pg/postgresql
-    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
-    # -- PostgreSQL image tag. Must start with the PostgreSQL major version
-    # (e.g. `18.7-standard-trixie`), which selects the matching `vchord` image
-    # and paths. Changing the major version triggers a CNPG major upgrade
-    # @section -- PostgreSQL
-    tag: "18.7-standard-trixie"
-  vchord:
-    # -- Inject the `vchord` extension via an ImageVolume extension. Disable
-    # only if `image` already ships `vchord`
-    # @section -- PostgreSQL
-    enabled: true
-    # -- `vchord` extension image repository. The tag is `pg<major>-v<version>`
-    # @section -- PostgreSQL
-    repository: ghcr.io/tensorchord/vchord-scratch
-    # renovate: datasource=docker depName=ghcr.io/tensorchord/vchord-scratch extractVersion=^pg\d+-v(?<version>\d+\.\d+\.\d+)$
-    # -- `vchord` version. Immich accepts `>= 0.3, < 2.0`
-    # @section -- PostgreSQL
-    version: "1.1.1"
-  # -- Additional ImageVolume extensions in the CNPG `ExtensionConfiguration`
-  # format. See [CNPG docs](https://cloudnative-pg.io/docs/1.30/imagevolume_extensions)
-  # @section -- PostgreSQL
-  extraExtensions: []
-  # -- Additional shared preload libraries. `vchord.so` is always preloaded
-  # @section -- PostgreSQL
-  extraSharedPreloadLibraries: []
-  # -- SQL statements executed in the Immich database after the bootstrap
-  # @section -- PostgreSQL
-  postInitApplicationSQL:
-    - CREATE EXTENSION IF NOT EXISTS vector
-    - CREATE EXTENSION IF NOT EXISTS vchord
-    - CREATE EXTENSION IF NOT EXISTS cube
-    - CREATE EXTENSION IF NOT EXISTS earthdistance
-  # -- Number of PostgreSQL instances in the CNPG cluster
-  # @section -- PostgreSQL
-  instances: 1
-  # -- Resource requests and limits of the PostgreSQL pod. The memory limit
-  # leaves room for index builds; CloudNativePG recommends equal memory
-  # requests and limits for production. Set `limits` to `null` to remove the
-  # memory limit
-  # @section -- PostgreSQL
-  resources:
+    # -- Container image repository. Defaults to `image.repository`
+    # @section -- Server
+    repository: ""
+    # -- Image tag. Defaults to `image.tag` or the chart's `appVersion`
+    # @section -- Server
+    tag: ""
+  # -- Annotations to add to the server pods
+  # @section -- Server
+  podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels to add to the server pods
+  # @section -- Server
+  podLabels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Pod-level security context. See [Value shapes](#value-shapes)
+  # @section -- Server
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  # -- Container-level security context of the server and `config-init`
+  # containers. The root filesystem is read-only: the server writes to the
+  # media volume only. See [Value shapes](#value-shapes)
+  # @section -- Server
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  service:
+    # -- Kubernetes Service type
+    # @section -- Server
+    type: ClusterIP
+    # -- Service port. The server also listens on it (`IMMICH_PORT`)
+    # @section -- Server
+    port: 2283
+    # -- Annotations to add to the Service
+    # @section -- Server
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+  ingress:
+    # -- Specifies whether an Ingress should be created
+    # @section -- Server
+    enabled: false
+    # -- Ingress class name
+    # @section -- Server
+    className: ""
+    # -- Annotations to add to the Ingress
+    # @section -- Server
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Ingress hosts and their paths
+    # @section -- Server
+    hosts:  # @schema itemAdditionalProperties: true
+      - host: chart-example.local
+        paths:
+          - path: /
+            pathType: ImplementationSpecific
+    # -- Ingress TLS configuration
+    # @section -- Server
+    tls: []  # @schema itemAdditionalProperties: true
+    #  - secretName: chart-example-tls
+    #    hosts:
+    #      - chart-example.local
+  httpRoute:
+    # -- Specifies whether a Gateway API HTTPRoute should be created
+    # @section -- Server
+    enabled: false
+    # -- Annotations to add to the HTTPRoute
+    # @section -- Server
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Gateways the HTTPRoute attaches to
+    # @section -- Server
+    parentRefs:  # @schema itemAdditionalProperties: true
+      - name: gateway
+        sectionName: http
+        # namespace: default
+    # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+    # @section -- Server
+    hostnames:
+      - chart-example.local
+    # -- HTTPRoute rules, e.g. path matches and filters
+    # @section -- Server
+    rules:  # @schema itemAdditionalProperties: true
+      - matches:  # @schema hidden
+          - path:
+              type: PathPrefix
+              value: /
+  # -- IPs or CIDRs of trusted reverse proxies (`IMMICH_TRUSTED_PROXIES`), e.g. the
+  # pod CIDR of the ingress controller. Required for correct client IPs behind a proxy
+  # @section -- Server
+  trustedProxies: []
+  # -- CPU and memory requests and limits of the container. Measured with
+  # Docker (2 CPUs): about 0.45 GiB idle, a peak of 0.55-0.6 GiB (cgroup
+  # `memory.peak`) while uploading 24 MP photos and a 4K video and serving
+  # a zip download, and up to 0.9 CPU while starting. Raise the memory limit for many parallel uploads or large
+  # downloads. See [Value shapes](#value-shapes)
+  # @section -- Server
+  resources:  # @schema additionalProperties: true; skipProperties
     requests:
       cpu: 100m
-      memory: 256Mi
-    limits:
-      memory: 2Gi
-  # -- Pod-level security context for the PostgreSQL instances. Empty applies the
-  # CloudNativePG defaults (UID/GID `26`)
-  # @section -- PostgreSQL
-  podSecurityContext: {}
-  # -- Container-level security context for the PostgreSQL instance container.
-  # Merged with the CloudNativePG defaults
-  # @section -- PostgreSQL
-  securityContext: {}
-  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.nodeSelector`
-  # @section -- PostgreSQL
-  nodeSelector: {}
-  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.tolerations`
-  # @section -- PostgreSQL
-  tolerations: []
-  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
-  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
-  # `additionalPodAntiAffinity`, ...). See the
-  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
-  # @section -- PostgreSQL
-  affinity: {}
-  storage:
-    # -- Storage class for the PostgreSQL PVCs
-    # @section -- PostgreSQL
-    storageClass: ""
-    # -- Size of the PostgreSQL PVC
-    # @section -- PostgreSQL
-    size: 100Gi
-  backup:
-    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
-    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
-    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
-    # @section -- PostgreSQL
-    enabled: false
-    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
-    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
-    # @section -- PostgreSQL
-    method: plugin
-    # -- Backup schedule as a six-field cron expression including seconds
-    # (e.g. `0 0 3 * * *` = daily at 03:00)
-    # @section -- PostgreSQL
-    schedule: "0 0 3 * * *"
-    # -- Take a backup immediately when the `ScheduledBackup` is created
-    # @section -- PostgreSQL
-    immediate: false
-    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
-    # @section -- PostgreSQL
-    target: ""
-    objectStore:
-      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
-      # `configuration`. Set to `false` to reference an existing one via `name`
-      # @section -- PostgreSQL
-      create: true
-      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
-      # @section -- PostgreSQL
-      name: ""
-      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
-      # `s3Credentials`, `wal`, `data`, ...). See the
-      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
-      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
-      # @section -- PostgreSQL
-      configuration: {}
-      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
-      # @section -- PostgreSQL
-      retentionPolicy: 30d
-      # -- Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`)
-      # @section -- PostgreSQL
-      instanceSidecarConfiguration: {}
-      # -- Folder name of this cluster inside the object store. Defaults to the
-      # Cluster name. Change it when restoring into the same object store
-      # @section -- PostgreSQL
-      serverName: ""
-    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
-    # @section -- PostgreSQL
-    volumeSnapshot: {}
-  recovery:
-    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
-    # Only applies when the Cluster is created
-    # @section -- PostgreSQL
-    enabled: false
-    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
-    # @section -- PostgreSQL
-    objectStoreName: ""
-    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
-    # @section -- PostgreSQL
-    serverName: ""
-    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
-    # `bootstrap.recovery.volumeSnapshots` format
-    # @section -- PostgreSQL
-    volumeSnapshots: {}
-    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
-    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
-    # @section -- PostgreSQL
-    recoveryTarget: {}
-  monitoring:
-    # -- Create a Prometheus Operator `PodMonitor` named
-    # `<fullname>-postgresql-metrics` for the PostgreSQL instances. Requires the
-    # Prometheus Operator CRDs. The chart renders it itself because the CNPG
-    # `enablePodMonitor` field is deprecated
-    # @section -- PostgreSQL
-    enablePodMonitor: false
-
-## @section Valkey
-
-# Authentication is disabled by default. For classic mode with a password, enable
-# authentication and provide the same password via `redis.password`.
-# See the [Valkey chart docs](https://github.com/valkey-io/valkey-helm/blob/main/valkey/README.md)
-valkey:
-  # -- Deploy the bundled Valkey sub-chart (official Valkey Helm Chart)
-  # @section -- Valkey
-  enabled: true
-  # -- Valkey ACL authentication.
-  # @section -- Valkey
-  auth:
-    # -- Enable ACL-based authentication. Requires `aclUsers` and the password in `redis.password`
-    # @section -- Valkey
-    enabled: false
-  # -- Resource requests and limits of the Valkey container. Queues grow
-  # during a large first import; raise the limit for big libraries
-  # @section -- Valkey
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
       memory: 512Mi
-  replica:
-    # -- Deploy Valkey replicas (master-replica mode). Requires `replica.persistence.size`, and `auth.aclUsers` when authentication is enabled
-    # @section -- Valkey
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  # -- Startup probe configuration. `null` disables the probe. The first start
+  # and upgrades run database migrations. See [Value shapes](#value-shapes)
+  # @section -- Server
+  startupProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 30
+  # -- Liveness probe configuration. `null` disables the probe. See
+  # [Value shapes](#value-shapes)
+  # @section -- Server
+  livenessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Readiness probe configuration. `null` disables the probe. See
+  # [Value shapes](#value-shapes)
+  # @section -- Server
+  readinessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /api/server/ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Additional environment variables as a map of variable name to a value, or
+  # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+  # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+  # same name
+  # @section -- Server
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables from ConfigMaps or Secrets, using the
+  # Kubernetes `envFrom` list syntax
+  # @section -- Server
+  envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Additional volumes, using the Kubernetes `volumes` syntax, e.g. an
+  # external library
+  # @section -- Server
+  volumes: []  # @schema itemAdditionalProperties: true
+  # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+  # @section -- Server
+  volumeMounts: []  # @schema itemAdditionalProperties: true
+  # -- Node labels for pod assignment
+  # @section -- Server
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for pod assignment
+  # @section -- Server
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Affinity rules for pod assignment
+  # @section -- Server
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  # -- Topology spread constraints for pod assignment
+  # @section -- Server
+  topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+  # -- Priority class name of the pod
+  # @section -- Server
+  priorityClassName: ""
+  # -- Seconds the pod gets to shut down before it is killed
+  # @section -- Server
+  terminationGracePeriodSeconds: 30
+  # -- Additional init containers, using the Kubernetes `initContainers`
+  # syntax. The list is rendered with `tpl`. They run after `config-init`
+  # @section -- Server
+  initContainers: []  # @schema itemAdditionalProperties: true
+
+## @section Microservices
+
+# The `microservices` workload handles background jobs (thumbnail generation,
+# metadata extraction, transcoding, ...). Scale it up to increase job throughput.
+microservices:
+  # -- Number of microservices pod replicas. Ignored when
+  # `autoscaling.enabled` is `true`. More than 1 needs `ReadWriteMany` media
+  # storage across nodes
+  # @section -- Microservices
+  replicaCount: 1
+  # -- Deployment update strategy. Empty uses `RollingUpdate`
+  # @section -- Microservices
+  strategy: {}  # @schema additionalProperties: true; skipProperties
+  image:
+    # -- Container image repository. Defaults to `image.repository`
+    # @section -- Microservices
+    repository: ""
+    # -- Image tag. Defaults to `image.tag` or the chart's `appVersion`
+    # @section -- Microservices
+    tag: ""
+  # -- Annotations to add to the microservices pods
+  # @section -- Microservices
+  podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels to add to the microservices pods
+  # @section -- Microservices
+  podLabels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Pod-level security context. See [Value shapes](#value-shapes)
+  # @section -- Microservices
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  # -- Container-level security context of the microservices and
+  # `config-init` containers. The root filesystem is read-only: the jobs
+  # (thumbnails, transcoding, database dumps) write to the media volume only.
+  # See [Value shapes](#value-shapes)
+  # @section -- Microservices
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  service:
+    # -- Annotations to add to the Service. The Service
+    # `<fullname>-microservices` exists only with `metrics.enabled`
+    # @section -- Microservices
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the container. Measured with
+  # Docker (2 CPUs): about 0.5-0.65 GiB idle and a peak of 1.4-1.6 GiB
+  # (cgroup `memory.peak`) while transcoding one 20 s 4K H.264 video, with
+  # the CPU at the limit. Transcoding uses every CPU it gets: raise the CPU limit for
+  # faster jobs and the memory limit for parallel transcodes or larger
+  # videos. See [Value shapes](#value-shapes)
+  # @section -- Microservices
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 200m
+      memory: 768Mi
+    limits:
+      cpu: "2"
+      memory: 3Gi
+  # -- (object) Startup probe configuration. `null` disables the probe. The
+  # microservices worker has no endpoint to probe, so the default is `null`;
+  # a crashed worker exits and the pod restarts. See [Value shapes](#value-shapes)
+  # @default -- `null`
+  # @section -- Microservices
+  startupProbe: null  # @schema type:[object, null]; additionalProperties: true; skipProperties
+  # -- (object) Liveness probe configuration. `null` disables the probe. The
+  # microservices worker has no endpoint to probe, so the default is `null`;
+  # a crashed worker exits and the pod restarts. See [Value shapes](#value-shapes)
+  # @default -- `null`
+  # @section -- Microservices
+  livenessProbe: null  # @schema type:[object, null]; additionalProperties: true; skipProperties
+  # -- (object) Readiness probe configuration. `null` disables the probe. The
+  # microservices worker has no endpoint to probe and receives no traffic, so
+  # the default is `null`. See [Value shapes](#value-shapes)
+  # @default -- `null`
+  # @section -- Microservices
+  readinessProbe: null  # @schema type:[object, null]; additionalProperties: true; skipProperties
+  autoscaling:
+    # -- Specifies whether a Horizontal Pod Autoscaler should be created. Every
+    # replica mounts the media volume, so replicas on several nodes need
+    # `ReadWriteMany` media storage. See [Immich docs](https://docs.immich.app/guides/scaling-immich)
+    # @section -- Microservices
     enabled: false
+    # -- Minimum number of replicas
+    # @section -- Microservices
+    minReplicas: 1
+    # -- Maximum number of replicas
+    # @section -- Microservices
+    maxReplicas: 5
+    # -- Target average CPU utilization in percent
+    # @section -- Microservices
+    targetCPUUtilizationPercentage: 80
+    # -- Target average memory utilization in percent. Empty disables it
+    # @section -- Microservices
+    targetMemoryUtilizationPercentage: ""  # @schema type:[integer,string]
+    # -- Scaling behavior of the Horizontal Pod Autoscaler. See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior)
+    # @section -- Microservices
+    behavior: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables as a map of variable name to a value, or
+  # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+  # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+  # same name
+  # @section -- Microservices
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables from ConfigMaps or Secrets, using the
+  # Kubernetes `envFrom` list syntax
+  # @section -- Microservices
+  envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Additional volumes, using the Kubernetes `volumes` syntax, e.g. an
+  # external library or host devices
+  # @section -- Microservices
+  volumes: []  # @schema itemAdditionalProperties: true
+  # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+  # @section -- Microservices
+  volumeMounts: []  # @schema itemAdditionalProperties: true
+  # -- Node labels for pod assignment
+  # @section -- Microservices
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for pod assignment
+  # @section -- Microservices
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Affinity rules for pod assignment
+  # @section -- Microservices
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  # -- Topology spread constraints for pod assignment
+  # @section -- Microservices
+  topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+  # -- Priority class name of the pod
+  # @section -- Microservices
+  priorityClassName: ""
+  # -- Seconds the pod gets to shut down before it is killed
+  # @section -- Microservices
+  terminationGracePeriodSeconds: 30
+  # -- RuntimeClass of the pod, e.g. `nvidia` for hardware transcoding with
+  # the NVIDIA Container Toolkit. Empty uses the cluster default
+  # @section -- Microservices
+  runtimeClassName: ""
+  # -- Additional init containers, using the Kubernetes `initContainers`
+  # syntax. The list is rendered with `tpl`. They run after `config-init`
+  # @section -- Microservices
+  initContainers: []  # @schema itemAdditionalProperties: true
 
-## @section Upload optimizer
+## @section Machine learning
 
-# Immich Upload Optimizer is a smart upload proxy that losslessly recompresses images
-# and transcodes videos (optionally hardware accelerated) before they reach Immich.
-# Enabling it deploys the bundled `immich-upload-optimizer` sub-chart (aliased as
-# `upload-optimizer` below for brevity). See that chart's values for the full set of
-# options (`config.tasks`, `resources`, `ingress`, `httpRoute`, ...) - only the values
-# needed to wire it up to this chart are set here.
-#
-# This is NOT wired into `server.ingress`/`server.httpRoute` automatically: point
-# clients at the proxy instead of the server directly by configuring the sub-chart's
-# own `upload-optimizer.ingress`/`upload-optimizer.httpRoute` (left disabled by default,
-# same as `server.ingress`/`server.httpRoute`).
-upload-optimizer:
-  # -- Deploy the bundled immich-upload-optimizer sub-chart in front of the server
-  # @section -- Upload optimizer
-  enabled: false
-  # -- Upstream Immich server URL the proxy forwards optimized uploads to. Defaults to
-  # the bundled server Service, assuming the top-level `nameOverride`/`fullnameOverride`
-  # are left unset (the sub-chart cannot see those values directly, only its own).
-  # If you set either of those, override this to match the server Service name.
-  # @section -- Upload optimizer
-  upstream: 'http://{{ if contains "immich" .Release.Name }}{{ .Release.Name }}{{ else }}{{ printf "%s-immich" .Release.Name }}{{ end }}:2283'
-
-## @section Other
-
-# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
-# string or a map and is rendered with `tpl`
-# @section -- Other
-extraManifests: []
+# The `machine-learning` workload runs the machine learning models (smart search,
+# face recognition, OCR, ...). It can be disabled, moved to a GPU-enabled node
+# or even a separate cluster.
+machineLearning:
+  # -- Deploy the machine-learning workload. If `false`, Immich runs without
+  # smart search, face recognition and OCR
+  # @section -- Machine learning
+  enabled: true
+  # -- Number of machine-learning pod replicas. Ignored when
+  # `autoscaling.enabled` is `true`
+  # @section -- Machine learning
+  replicaCount: 1
+  # -- Deployment update strategy. Empty uses `RollingUpdate`
+  # @section -- Machine learning
+  strategy: {}  # @schema additionalProperties: true; skipProperties
+  image:
+    # -- Container image repository
+    # @section -- Machine learning
+    repository: ghcr.io/immich-app/immich-machine-learning
+    # -- Image tag. Defaults to the chart's `appVersion` if not set
+    # @section -- Machine learning
+    tag: ""
+    # -- Hardware-acceleration tag suffix appended to the image tag,
+    # e.g. `-cuda`, `-rocm`, `-openvino`, `-armnn` or `-rknn`
+    # @section -- Machine learning
+    tagSuffix: ""
+  # -- Annotations to add to the machine-learning pods
+  # @section -- Machine learning
+  podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels to add to the machine-learning pods
+  # @section -- Machine learning
+  podLabels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Pod-level security context. See [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  # -- Container-level security context. The root filesystem is read-only:
+  # machine learning writes to the model cache (`/cache`) and to `/tmp`. The
+  # CPU image was measured; the hardware-accelerated images may need more.
+  # See [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+  service:
+    # -- Service port. Machine learning also listens on it (`IMMICH_PORT`)
+    # @section -- Machine learning
+    port: 3003
+    # -- Annotations to add to the Service
+    # @section -- Machine learning
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the container. Measured with
+  # Docker (2 CPUs): about 0.2-0.3 GiB idle and 1.2-2 GiB while the three
+  # default models (CLIP ViT-B-32, buffalo_l, PP-OCRv5) are loaded at once,
+  # with the CPU at the limit; the first download adds about 2 GiB of
+  # reclaimable page cache. The CPU limit also sets
+  # `MACHINE_LEARNING_REQUEST_THREADS`. Raise the memory limit for larger
+  # models or `MACHINE_LEARNING_WORKERS` above 1. See [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 3Gi
+  # -- Startup probe configuration. `null` disables the probe. Preloaded
+  # models (`MACHINE_LEARNING_PRELOAD__*`) are downloaded at start. See
+  # [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  startupProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 30
+  # -- Liveness probe configuration. `null` disables the probe. See
+  # [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  livenessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Readiness probe configuration. `null` disables the probe. See
+  # [Value shapes](#value-shapes)
+  # @section -- Machine learning
+  readinessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /ping
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  autoscaling:
+    # -- Specifies whether a Horizontal Pod Autoscaler should be created.
+    # Replicas on different nodes need `persistence.modelCache.enabled: false`
+    # or `ReadWriteMany` storage
+    # @section -- Machine learning
+    enabled: false
+    # -- Minimum number of replicas
+    # @section -- Machine learning
+    minReplicas: 1
+    # -- Maximum number of replicas
+    # @section -- Machine learning
+    maxReplicas: 5
+    # -- Target average CPU utilization in percent
+    # @section -- Machine learning
+    targetCPUUtilizationPercentage: 80
+    # -- Target average memory utilization in percent. Empty disables it. Not
+    # recommended: loaded models stay in memory until their TTL expires
+    # @section -- Machine learning
+    targetMemoryUtilizationPercentage: ""  # @schema type:[integer,string]
+    # -- Scaling behavior of the Horizontal Pod Autoscaler. The default delays
+    # scale-down by 10 minutes so replicas are not removed between job bursts.
+    # See [Kubernetes docs](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/#configurable-scaling-behavior)
+    # @section -- Machine learning
+    behavior:  # @schema additionalProperties: true; skipProperties
+      scaleDown:
+        stabilizationWindowSeconds: 600
+  podDisruptionBudget:
+    # -- Specifies whether a PodDisruptionBudget should be created
+    # @section -- Machine learning
+    enabled: false
+    # -- Maximum number of unavailable pods during voluntary disruptions
+    # @section -- Machine learning
+    maxUnavailable: 1  # @schema type:[integer,string]
+  # -- Additional environment variables as a map of variable name to a value, or
+  # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+  # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+  # same name. Device and tuning settings such as `MACHINE_LEARNING_WORKERS`
+  # belong here
+  # @section -- Machine learning
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables from ConfigMaps or Secrets, using the
+  # Kubernetes `envFrom` list syntax
+  # @section -- Machine learning
+  envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Additional volumes, using the Kubernetes `volumes` syntax, e.g. host
+  # devices
+  # @section -- Machine learning
+  volumes: []  # @schema itemAdditionalProperties: true
+  # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+  # @section -- Machine learning
+  volumeMounts: []  # @schema itemAdditionalProperties: true
+  # -- Node labels for pod assignment
+  # @section -- Machine learning
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for pod assignment
+  # @section -- Machine learning
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Affinity rules for pod assignment
+  # @section -- Machine learning
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  # -- Topology spread constraints for pod assignment, e.g. to spread replicas
+  # across nodes
+  # @section -- Machine learning
+  topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+  # -- Priority class name of the pod
+  # @section -- Machine learning
+  priorityClassName: ""
+  # -- Seconds the pod gets to shut down before it is killed
+  # @section -- Machine learning
+  terminationGracePeriodSeconds: 30
+  # -- RuntimeClass of the pod, e.g. `nvidia` for the CUDA image with the
+  # NVIDIA Container Toolkit. Empty uses the cluster default
+  # @section -- Machine learning
+  runtimeClassName: ""
+  # -- Additional init containers, using the Kubernetes `initContainers`
+  # syntax. The list is rendered with `tpl`
+  # @section -- Machine learning
+  initContainers: []  # @schema itemAdditionalProperties: true

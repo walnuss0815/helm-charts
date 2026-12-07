@@ -5,27 +5,20 @@ metadata:
   labels:
     {{- include "immich.labels" . | nindent 4 }}
 data:
-  TZ: {{ .Values.timezone }}
-  IMMICH_LOG_LEVEL: {{ .Values.logLevel }}
-  DB_HOSTNAME: {{ include "immich.databaseHost" . }}
+  TZ: {{ .Values.timezone | quote }}
+  IMMICH_LOG_LEVEL: {{ .Values.logLevel | quote }}
+  DB_HOSTNAME: {{ include "immich.databaseHost" . | quote }}
   DB_PORT: {{ include "immich.databasePort" . | quote }}
-  DB_USERNAME: {{ .Values.postgres.user }}
-  DB_DATABASE_NAME: {{ .Values.postgres.database }}
-  {{- with .Values.postgres.sslMode }}
-  DB_SSL_MODE: {{ . | quote }}
-  {{- end }}
-  REDIS_HOSTNAME: {{ include "immich.redisHost" . }}
+  DB_DATABASE_NAME: {{ .Values.postgres.database | quote }}
+  DB_SSL_MODE: {{ include "immich.databaseSslMode" . | quote }}
+  REDIS_HOSTNAME: {{ include "immich.redisHost" . | quote }}
   REDIS_PORT: {{ .Values.redis.port | toString | quote }}
   REDIS_DBINDEX: {{ .Values.redis.dbindex | toString | quote }}
-  {{- with .Values.redis.username }}
-  REDIS_USERNAME: {{ . | quote }}
-  {{- end }}
   {{- if .Values.machineLearning.enabled }}
   IMMICH_MACHINE_LEARNING_URL: http://{{ include "immich.fullname" . }}-machine-learning:{{ .Values.machineLearning.service.port }}
-  {{- end }}
-  {{- if not .Values.machineLearning.enabled }}
+  {{- else }}
   IMMICH_MACHINE_LEARNING_ENABLED: "false"
   {{- end }}
-  {{- if .Values.monitoring.enabled }}
+  {{- if .Values.metrics.enabled }}
   IMMICH_TELEMETRY_INCLUDE: all
   {{- end }}

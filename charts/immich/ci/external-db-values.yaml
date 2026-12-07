@@ -1,26 +1,26 @@
-# Install test referencing the database password through a secretKeyRef instead
-# of an inline value (ExternalSecret-style). PostgreSQL is external, i.e. the
-# chart does not create a CNPG Cluster.
-# Throw-away PostgreSQL used by the install test. Bootstrapped with the
-# credentials Immich expects so the Immich server becomes healthy and
-# `helm install --wait` succeeds.
+# An external PostgreSQL fixture (no CNPG Cluster) without TLS, so
+# postgres.sslMode is disable. The password comes from a secretKeyRef.
 postgres:
   enabled: false
   host: immich-postgres
   port: 5432
+  username:
+    value: immich
   password:
     secretKeyRef:
       name: immich-ci-db
       key: POSTGRES_PASSWORD
+  sslMode: disable
 
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
     accessModes:
       - ReadWriteOnce
   modelCache:
-    # Workaround: No ReadWriteMany storage in the CI, so use a per-pod cache
-    type: emptyDir
+    # No ReadWriteMany storage in kind: per-pod emptyDir model cache
+    enabled: false
 
 extraManifests:
   - |
@@ -28,7 +28,6 @@ extraManifests:
     kind: ConfigMap
     metadata:
       name: immich-ci-db-init
-      namespace: {{ .Release.Namespace }}
     data:
       init.sql: |
         CREATE EXTENSION IF NOT EXISTS vector;
@@ -58,7 +57,6 @@ extraManifests:
     kind: Deployment
     metadata:
       name: immich-ci-db
-      namespace: {{ .Release.Namespace }}
     spec:
       replicas: 1
       selector:
@@ -131,7 +129,6 @@ extraManifests:
     kind: Service
     metadata:
       name: immich-postgres
-      namespace: {{ .Release.Namespace }}
     spec:
       selector:
         app: immich-ci-db

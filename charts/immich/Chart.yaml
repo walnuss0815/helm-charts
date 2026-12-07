@@ -5,6 +5,10 @@ type: application
 version: 1.1.7
 # renovate: image=ghcr.io/immich-app/immich-server
 appVersion: "v3.4.2"
+home: https://immich.app
+sources:
+  - https://github.com/immich-app/immich
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com
@@ -15,8 +19,3 @@ dependencies:
     version: "1.0.0"
     repository: https://valkey.io/valkey-helm/
     condition: valkey.enabled
-  - name: immich-upload-optimizer
-    version: "0.1.4"
-    repository: https://walnuss0815.github.io/helm-charts
-    alias: upload-optimizer
-    condition: upload-optimizer.enabled

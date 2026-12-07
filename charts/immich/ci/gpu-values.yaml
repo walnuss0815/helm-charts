@@ -1,22 +1,15 @@
-# Install test exercising the hardware-acceleration values. No GPU/accelerator
-# is present in the test cluster, so only the values plumbing (tolerations,
-# supplemental groups and the ffmpeg acceleration setting in the config file)
-# is exercised, not actual devices.
-# Uses the bundled CNPG Cluster (chart default) for the database.
-
+# The hardware-acceleration values without a GPU (kind has none): tolerations,
+# supplemental groups and the ffmpeg acceleration setting in the config file.
+# runtimeClassName is not set: kind has no nvidia RuntimeClass.
 machineLearning:
   tolerations:
     - key: "nvidia.com/gpu"
       operator: "Exists"
-  # tagSuffix: -cuda
-  # resources:
-  #   limits:
-  #     nvidia.com/gpu: "1"
 
 microservices:
   podSecurityContext:
     fsGroup: 1000
-    # GID of the host `render` group (device access for VAAPI/QSV)
+    # GID of the host render group (device access for VAAPI/QSV)
     supplementalGroups:
       - 993
 
@@ -28,9 +21,10 @@ config:
 
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
     accessModes:
       - ReadWriteOnce
   modelCache:
-    # Workaround: No ReadWriteMany storage in the CI, so use a per-pod cache
-    type: emptyDir
+    # No ReadWriteMany storage in kind: per-pod emptyDir model cache
+    enabled: false

@@ -1,13 +1,9 @@
-# Install test using pre-provisioned PVCs for the media and model cache volumes.
-# The PVCs themselves are created via extraManifests in the test cluster.
-# Uses the bundled CNPG Cluster (chart default) for the database.
+# Pre-provisioned PVCs for the media and model cache volumes, created through
+# extraManifests. existingClaim is rendered with tpl.
 
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
-    accessModes:
-      - ReadWriteOnce
-    existingClaim: immich-ci-media
+    existingClaim: "{{ .Release.Name }}-ci-media"
   modelCache:
     existingClaim: immich-ci-model-cache
 
@@ -16,7 +12,7 @@ extraManifests:
     apiVersion: v1
     kind: PersistentVolumeClaim
     metadata:
-      name: immich-ci-media
+      name: {{ .Release.Name }}-ci-media
     spec:
       accessModes:
         - ReadWriteOnce

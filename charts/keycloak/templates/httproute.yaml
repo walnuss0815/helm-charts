@@ -15,11 +15,13 @@ metadata:
 spec:
   parentRefs:
     {{- with .Values.httpRoute.parentRefs }}
-    {{- toYaml . | nindent 4 }}
+      {{- toYaml . | nindent 4 }}
     {{- end }}
   {{- with .Values.httpRoute.hostnames }}
   hostnames:
-    {{- tpl (toYaml .) $ | nindent 4 }}
+    {{- range . }}
+    - {{ tpl . $ | quote }}
+    {{- end }}
   {{- end }}
   rules:
     {{- range .Values.httpRoute.rules }}

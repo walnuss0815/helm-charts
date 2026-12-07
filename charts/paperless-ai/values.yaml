@@ -2,7 +2,8 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of pod replicas
+# -- Number of pod replicas. Must be `1`: the SQLite database, the job queue
+# and the rate limits live in one process
 # @section -- General
 replicaCount: 1
 
@@ -33,13 +34,13 @@ serviceAccount:
   # -- Specifies whether a service account should be created
   # @section -- General
   create: true
-  # -- Automatically mount the service account's API credentials. paperless-ai
-  # does not need access to the Kubernetes API
+  # -- Automatically mount the service account's API credentials.
+  # paperless-ai does not need access to the Kubernetes API
   # @section -- General
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -47,36 +48,45 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Pod-level security context. Runs as root because the image has no
-# non-root user and existing data volumes are owned by root. To run as
-# non-root, set `runAsNonRoot`, `runAsUser`, `runAsGroup` and `fsGroup` (e.g.
-# `1000`) and make sure the data volume belongs to that user; `fsGroup` does
-# not change ownership on hostPath or NFS volumes
+# -- Pod-level security context. The container runs as root (UID `0`) because
+# the data volumes of existing releases are owned by root: as non-root the app
+# fails with `EPERM` when it writes `config.json` there, even with `fsGroup`.
+# To run as non-root on a new or `chown`ed volume, see [Running as
+# non-root](#running-as-non-root). See [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container-level security context. Capabilities are kept because root
-# needs them to write to volumes owned by other users
+# -- Container-level security context. Runs as root because the data volumes
+# of existing releases are owned by root (see `podSecurityContext`), with all
+# capabilities dropped, so it cannot write to volumes owned by another user. Only the data volume is writable, the root
+# filesystem is read-only. See [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
+securityContext:  # @schema additionalProperties: true; skipProperties
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
   allowPrivilegeEscalation: false
 
 service:
   # -- Kubernetes Service type
   # @section -- Networking
   type: ClusterIP
-  # -- Service port. Also used as the container port, so it must match the port
-  # paperless-ai listens on (`3000`)
+  # -- Service port. Also used as the container port, and the chart sets it as
+  # `PAPERLESS_AI_PORT`
   # @section -- Networking
   port: 3000
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
 
 ingress:
   # -- Specifies whether an Ingress should be created
@@ -87,18 +97,17 @@ ingress:
   className: ""
   # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
-  # kubernetes.io/tls-acme: "true"
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
@@ -109,21 +118,21 @@ httpRoute:
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames the HTTPRoute matches
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
   # @section -- Networking
   hostnames:
     - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-    - matches:
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
@@ -143,23 +152,27 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- CPU and memory requests and the memory limit of the container.
-# paperless-ai 4 is one Node.js process and downloads its models into the data
-# volume (`/app/data/models`). Helm merges maps: set `limits` to `null` to
-# remove the memory limit
+# -- CPU and memory requests and limits of the container. Measured with Docker
+# (`--cpus 2`) on 4.9.1: 107 MiB idle, a peak of 943 MiB for OCR of one A4 page
+# (cgroup `memory.peak`). Local embeddings, the Office converter and long
+# documents were not measured: raise the memory limit for many-page OCR,
+# Office conversion and large RAG indexes. The CPU limit is whole cores, which
+# Node.js uses for its thread counts. See [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
     memory: 512Mi
   limits:
-    memory: 3Gi
+    cpu: "2"
+    memory: 2Gi
 
-# -- Startup probe configuration. Empty (`{}`) disables the probe. `/health`
-# answers without authentication. paperless-ai 4 migrates the data of a 3.x
-# volume before it listens, so up to 5 minutes are allowed
+# -- Startup probe configuration. `null` disables the probe. `/health` answers
+# without authentication. paperless-ai 4 migrates the data of a 3.x volume
+# before it listens, so up to 5 minutes are allowed. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-startupProbe:
+startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
@@ -167,25 +180,31 @@ startupProbe:
   timeoutSeconds: 5
   failureThreshold: 60
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. `null` disables the probe. `/health` answers
+# without authentication and fails if the database does not answer. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
+  timeoutSeconds: 5
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Readiness probe configuration. `null` disables the probe. `/health`
+# answers without authentication and fails if the database does not answer.
+# See [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+readinessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
+  timeoutSeconds: 5
 
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -203,14 +222,14 @@ persistence:
     # one. Rendered with `tpl`
     # @section -- Storage
     existingClaim: ""
-    # -- Keep the created PersistentVolumeClaim when the release is uninstalled
-    # (`helm.sh/resource-policy: keep`). Delete it manually with `kubectl
-    # delete pvc <fullname>-data`
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
     # @section -- Storage
-    keep: true
-    # -- Annotations to add to the PersistentVolumeClaim
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    annotations: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -219,31 +238,26 @@ persistence:
     # @section -- Storage
     accessModes:
       - ReadWriteOnce
-    # -- Size of the PersistentVolumeClaim
+    # -- Size of the PersistentVolumeClaim. The default is small for the
+    # 4.x features, see [Data volume](#data-volume)
     # @section -- Storage
     size: "1Gi"
-    # -- Size limit of the `emptyDir` used if no PersistentVolumeClaim is used
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
     # @section -- Storage
-    sizeLimit: ""
+    sizeLimit: 1Gi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
 volumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
 
 # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
 # @section -- Storage
 volumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
-#   readOnly: true
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
@@ -251,7 +265,24 @@ tolerations: []
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`

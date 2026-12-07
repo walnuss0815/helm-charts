@@ -1,0 +1,7 @@
+# Authentication with the generated password
+immich:
+  url: "http://immich.example.com"
+  apiKey:
+    value: "my-api-key"
+auth:
+  enabled: true

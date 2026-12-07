@@ -1,0 +1,13 @@
+# Offline assets on a PersistentVolumeClaim, with a non-default port
+immich:
+  url: "http://immich.example.com"
+  apiKey:
+    value: "my-api-key"
+service:
+  port: 8080
+persistence:
+  offline-assets:
+    enabled: true
+config:
+  offline_mode:
+    enabled: true

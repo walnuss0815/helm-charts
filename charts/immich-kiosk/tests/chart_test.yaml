@@ -1,0 +1,427 @@
+suite: chart
+release:
+  name: test
+set:
+  immich:
+    url: http://immich.test
+    apiKey:
+      value: key
+templates:
+  - deployment.yaml
+  - config-cm.yaml
+  - custom-css-cm.yaml
+  - secret.yaml
+  - pvc.yaml
+  - service.yaml
+  - httproute.yaml
+  - extra-manifests.yaml
+tests:
+  - it: unknown keys are rejected
+    set:
+      foo: bar
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'foo' not allowed"
+
+  - it: the old top-level password is rejected, it moved to auth.password
+    set:
+      password:
+        value: secret
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'password' not allowed"
+
+  - it: a retyped secret object is rejected
+    set:
+      immich:
+        apiKey: abc
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: envFrom as a map is rejected
+    set:
+      envFrom:
+        FOO: bar
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got object, want array"
+
+  - it: immich.url is required
+    set:
+      immich:
+        url: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "immich.url is required: set it to the URL of your Immich server, e.g. http://immich-server.immich.svc:2283"
+
+  - it: immich.apiKey is required
+    set:
+      immich:
+        apiKey:
+          value: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "immich.apiKey is required: set immich.apiKey.value or immich.apiKey.secretKeyRef.name and .key"
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsGroup: 65532
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            fsGroup: 65532
+            fsGroupChangePolicy: OnRootMismatch
+            runAsGroup: 65532
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+      - notExists:
+          path: spec.strategy
+
+  - it: /tmp is a limited emptyDir, a video needs it with a read-only root
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: an empty tmpSizeLimit means no limit
+    set:
+      tmpSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: probes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 12
+
+  - it: a null probe is removed
+    set:
+      startupProbe: null
+      livenessProbe: null
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - exists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: an empty probe keeps its default
+    set:
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+
+  - it: KIOSK_PORT follows service.port
+    set:
+      service:
+        port: 8080
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: KIOSK_PORT
+            value: "8080"
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+        template: deployment.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+        template: service.yaml
+
+  - it: chart variables are skipped if env sets them
+    set:
+      env:
+        KIOSK_PORT: "9000"
+        TZ: Europe/Berlin
+        KIOSK_IMMICH_URL: http://other
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: KIOSK_BEHIND_PROXY
+              value: "true"
+            - name: KIOSK_IMMICH_API_KEY_FILE
+              value: /etc/immich-kiosk/secrets/immich-api-key
+            - name: LANG
+              value: en_GB
+            - name: KIOSK_IMMICH_URL
+              value: http://other
+            - name: KIOSK_PORT
+              value: "9000"
+            - name: TZ
+              value: Europe/Berlin
+
+  - it: offline assets are a limited emptyDir by default
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: offline-assets
+            emptyDir:
+              sizeLimit: 1Gi
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: offline-assets
+            mountPath: /offline-assets
+        template: deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - notExists:
+          path: spec.strategy
+        template: deployment.yaml
+
+  - it: offline assets on a PVC
+    set:
+      persistence:
+        offline-assets:
+          enabled: true
+          labels: {backup: daily}
+          annotations: {helm.sh/resource-policy: keep}
+          storageClass: fast
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-kiosk-offline-assets
+        template: pvc.yaml
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+        template: pvc.yaml
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        template: pvc.yaml
+      - equal:
+          path: spec
+          value:
+            accessModes:
+              - ReadWriteOnce
+            resources:
+              requests:
+                storage: 1Gi
+            storageClassName: fast
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: offline-assets
+            persistentVolumeClaim:
+              claimName: test-immich-kiosk-offline-assets
+        template: deployment.yaml
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+        template: deployment.yaml
+
+  - it: an existing claim is mounted and no PVC is created
+    set:
+      persistence:
+        offline-assets:
+          existingClaim: "{{ .Release.Name }}-claim"
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: offline-assets
+            persistentVolumeClaim:
+              claimName: test-claim
+        template: deployment.yaml
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+        template: deployment.yaml
+
+  - it: replicaCount above 1 fails with a PVC
+    set:
+      replicaCount: 2
+      persistence:
+        offline-assets:
+          enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1 with persistence.offline-assets: the volume is ReadWriteOnce and the kiosk keeps its videos per pod"
+
+  - it: replicaCount above 1 is allowed without a PVC
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: keep is rejected by the schema
+    set:
+      persistence:
+        offline-assets:
+          keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: pod spec keys
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 10
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 10
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: service annotations
+    set:
+      service:
+        annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute:
+        enabled: true
+        hostnames:
+          - "{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+
+  - it: extraManifests accepts a string and a map
+    set:
+      extraManifests:
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-a"
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: b
+    template: extra-manifests.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-a
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: b
+        documentIndex: 1

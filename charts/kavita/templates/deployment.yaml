@@ -1,3 +1,4 @@
+{{- include "kavita.validateValues" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,10 +30,39 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "kavita.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      initContainers:
+        # Kavita rewrites <base href> in index.html at every start, so the
+        # file lives on a writable volume while the root filesystem is read-only
+        - name: index-html
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [cp, /kavita/wwwroot/index.html, /index/index.html]
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+          volumeMounts:
+            - name: index-html
+              mountPath: /index
+        {{- with .Values.initContainers }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           {{- with .Values.securityContext }}
@@ -43,12 +73,16 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 5000
               protocol: TCP
-          {{- with .Values.env }}
           env:
+            {{- if not (hasKey (.Values.env | default dict) "TMPDIR") }}
+            - name: TMPDIR
+              value: /scratch
+            {{- end }}
+            {{- with .Values.env }}
             {{- include "kavita.env" (dict "env" . "root" $) | nindent 12 }}
-          {{- end }}
+            {{- end }}
           {{- with .Values.envFrom }}
           envFrom:
             {{- toYaml . | nindent 12 }}
@@ -61,6 +95,10 @@ spec:
           readinessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -70,17 +108,27 @@ spec:
               mountPath: /kavita/config
             - name: library
               mountPath: /library
-          {{- with .Values.volumeMounts }}
+            - name: scratch
+              mountPath: /scratch
+            - name: index-html
+              mountPath: /kavita/wwwroot/index.html
+              subPath: index.html
+            {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
+            {{- end }}
       volumes:
         - name: config
           {{- include "kavita.volumeSource" (dict "root" $ "name" "config" "shared" false) | nindent 10 }}
         - name: library
           {{- include "kavita.volumeSource" (dict "root" $ "name" "library" "shared" false) | nindent 10 }}
-      {{- with .Values.volumes }}
+        - name: scratch
+          emptyDir: {{ ternary (dict "sizeLimit" .Values.tmpSizeLimit) (dict) (not (empty .Values.tmpSizeLimit)) | toJson }}
+        - name: index-html
+          emptyDir:
+            sizeLimit: 1Mi
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -91,5 +139,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -10,7 +10,7 @@ concurrency:
 
 env:
   # renovate: datasource=github-releases depName=helm/helm
-  HELM4_VERSION: v4.3.2
+  HELM4_VERSION: v4.3.3
   # renovate: datasource=github-releases depName=helm/helm
   HELM3_VERSION: v3.22.2
   # renovate: datasource=github-releases depName=helm/chart-testing extractVersion=^v(?<version>.+)$

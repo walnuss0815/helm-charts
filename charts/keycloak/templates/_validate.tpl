@@ -5,20 +5,6 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- $kc := .Values.keycloak -}}
 {{- $pg := .Values.postgres -}}
 
-{{- range $old, $new := dict "extraEnv" "env" "extraEnvFrom" "env" "extraVolumes" "volumes" "extraVolumeMounts" "volumeMounts" -}}
-{{- if hasKey $.Values $old -}}
-{{- fail (printf "%s was removed: use %s (see Upgrading in the chart README)" $old $new) -}}
-{{- end -}}
-{{- end -}}
-{{- range $path, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret -}}
-{{- if hasKey ($entry | default dict) "generate" -}}
-{{- fail (printf "%s.generate was removed: use %s.value or %s.secretKeyRef (see Upgrading in the chart README)" $path $path $path) -}}
-{{- end -}}
-{{- end -}}
-{{- if hasKey $pg "enablePDB" -}}
-{{- fail "postgres.enablePDB was removed: a PodDisruptionBudget is created when postgres.instances is greater than 1 (see Upgrading in the chart README)" -}}
-{{- end -}}
-
 {{- if not (has .Values.build.mode (list "initContainer" "prebuilt" "auto")) -}}
 {{- fail (printf "build.mode must be one of initContainer, prebuilt or auto, got %q" (toString .Values.build.mode)) -}}
 {{- end -}}
@@ -36,7 +22,7 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- fail "keycloak.httpRelativePath must start with /" -}}
 {{- end -}}
 
-{{- range $name, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret "postgres.password" .Values.postgres.password -}}
+{{- range $name, $entry := dict "bootstrapAdmin.user.username" .Values.bootstrapAdmin.user.username "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientId" .Values.bootstrapAdmin.client.clientId "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password -}}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict -}}
 {{- if and $ref.name (not $ref.key) -}}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) -}}
@@ -45,27 +31,28 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- fail (printf "%s.secretKeyRef.name is required when %s.secretKeyRef.key is set" $name $name) -}}
 {{- end -}}
 {{- end -}}
-{{- range $name, $entry := dict "bootstrapAdmin.user.password" .Values.bootstrapAdmin.user.password "bootstrapAdmin.client.clientSecret" .Values.bootstrapAdmin.client.clientSecret -}}
-{{- if and $entry.value ($entry.secretKeyRef | default dict).name -}}
-{{- fail (printf "%s: set only one of value or secretKeyRef" $name) -}}
-{{- end -}}
-{{- end -}}
 {{- range $field := list "nodeSelector" "tolerations" -}}
 {{- if and (index $.Values.postgres $field) (index ($.Values.postgres.affinity | default dict) $field) -}}
 {{- fail (printf "postgres.%s and postgres.affinity.%s are both set: set only one. postgres.%s is merged into the CloudNativePG spec.affinity" $field $field $field) -}}
 {{- end -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.user.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.user.password)) -}}
-{{- fail "bootstrapAdmin.user.password is required: set secretKeyRef or value, or disable bootstrapAdmin.user" -}}
+{{- fail "bootstrapAdmin.user.password is required: set generate, value or secretKeyRef, or disable bootstrapAdmin.user" -}}
 {{- end -}}
-{{- if and .Values.bootstrapAdmin.user.enabled (not .Values.bootstrapAdmin.user.username) -}}
-{{- fail "bootstrapAdmin.user.username is required" -}}
+{{- if and .Values.bootstrapAdmin.user.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.user.username)) -}}
+{{- fail "bootstrapAdmin.user.username is required: set value or secretKeyRef, or disable bootstrapAdmin.user" -}}
 {{- end -}}
 {{- if and .Values.bootstrapAdmin.client.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.client.clientSecret)) -}}
-{{- fail "bootstrapAdmin.client.clientSecret is required: set secretKeyRef or value, or disable bootstrapAdmin.client" -}}
+{{- fail "bootstrapAdmin.client.clientSecret is required: set generate, value or secretKeyRef, or disable bootstrapAdmin.client" -}}
 {{- end -}}
-{{- if and .Values.bootstrapAdmin.client.enabled (not .Values.bootstrapAdmin.client.clientId) -}}
-{{- fail "bootstrapAdmin.client.clientId is required" -}}
+{{- if and .Values.bootstrapAdmin.client.enabled (not (include "keycloak.secretConfigured" .Values.bootstrapAdmin.client.clientId)) -}}
+{{- fail "bootstrapAdmin.client.clientId is required: set value or secretKeyRef, or disable bootstrapAdmin.client" -}}
+{{- end -}}
+{{- if not (include "keycloak.secretConfigured" $pg.username) -}}
+{{- fail "postgres.username is required: set value or secretKeyRef" -}}
+{{- end -}}
+{{- if and $pg.enabled (or (not $pg.username.value) ($pg.username.secretKeyRef | default dict).name) -}}
+{{- fail "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)" -}}
 {{- end -}}
 
 {{- $themeNames := list -}}

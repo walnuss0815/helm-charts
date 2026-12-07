@@ -189,14 +189,43 @@ Name of the chart-managed Secret with the bootstrap admin credentials.
 {{- include "keycloak.fullname" . }}-bootstrap-admin
 {{- end }}
 
-{{- define "keycloak.secretConfigured" -}}
-{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{/*
+Name of the chart-managed Secret with the bootstrap admin client credentials.
+*/}}
+{{- define "keycloak.bootstrapClientSecretName" -}}
+{{- include "keycloak.fullname" . }}-bootstrap-client
 {{- end }}
 
 {{/*
-valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
-"key" is the key of the value in the chart-managed bootstrap admin Secret.
-Usage: include "keycloak.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "keycloak.secretConfigured" .Values.x
+*/}}
+{{- define "keycloak.secretConfigured" -}}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- end }}
+
+{{/*
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "keycloak.secretGenerated" .Values.x
+*/}}
+{{- define "keycloak.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin")
+*/}}
+{{- define "keycloak.generatedSecretName" -}}
+{{ include "keycloak.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret "managedName" (value is set),
+else the generated Secret "generatedName" (identities have none).
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "keycloak.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "managedName" (include "keycloak.bootstrapAdminSecretName" $) "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "x")))
 */}}
 {{- define "keycloak.secretKeyRef" -}}
 {{- $ref := .secret.secretKeyRef | default dict -}}
@@ -204,17 +233,13 @@ secretKeyRef:
   {{- if $ref.name }}
   name: {{ tpl (toString $ref.name) .root | quote }}
   key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else if .secret.value }}
+  name: {{ .managedName }}
+  key: {{ .key | quote }}
   {{- else }}
-  name: {{ include "keycloak.bootstrapAdminSecretName" .root }}
+  name: {{ .generatedName }}
   key: {{ .key | quote }}
   {{- end }}
-{{- end }}
-
-{{/*
-Returns "true" when the chart-managed bootstrap admin Secret is rendered.
-*/}}
-{{- define "keycloak.bootstrapAdminSecretEnabled" -}}
-{{- if or .Values.bootstrapAdmin.user.enabled .Values.bootstrapAdmin.client.enabled -}}true{{- end -}}
 {{- end }}
 
 {{/*
@@ -316,6 +341,38 @@ valueFrom:
   secretKeyRef:
     name: {{ include "keycloak.databaseClusterName" . }}-app
     key: password
+{{- end }}
+{{- end }}
+
+{{/*
+valueFrom block of the database username. With the bundled cluster it comes
+from the Secret the password comes from. With an external database it comes
+from the username's own secret object.
+*/}}
+{{- define "keycloak.databaseUsernameEnv" -}}
+{{- if not .Values.postgres.enabled -}}
+valueFrom:
+  {{- include "keycloak.secretKeyRef" (dict "root" . "secret" .Values.postgres.username "path" "postgres.username" "key" "username" "managedName" (include "keycloak.databaseCredentialName" .)) | nindent 2 }}
+{{- else if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: username
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: username
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "keycloak.databaseCredentialName" . }}
+    key: username
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "keycloak.databaseClusterName" . }}-app
+    key: username
 {{- end }}
 {{- end }}
 

@@ -3,6 +3,7 @@
 {{- $user := .Values.bootstrapAdmin.user -}}
 {{- $client := .Values.bootstrapAdmin.client -}}
 {{- $adminSecret := include "keycloak.bootstrapAdminSecretName" . -}}
+{{- $clientSecret := include "keycloak.bootstrapClientSecretName" . -}}
 {{- $dbTls := eq (include "keycloak.databaseTlsMode" .) "verify-server" -}}
 {{- $themes := fromYamlArray (include "keycloak.themes" .) -}}
 {{- $themesCopy := include "keycloak.themesCopy" . -}}
@@ -180,32 +181,32 @@ spec:
             - name: KCRAW_DB_PASSWORD
               {{- include "keycloak.databasePasswordEnv" . | nindent 14 }}
             {{- end }}
+            {{- if not (hasKey $env "KC_DB_USERNAME") }}
+            - name: KC_DB_USERNAME
+              {{- include "keycloak.databaseUsernameEnv" . | nindent 14 }}
+            {{- end }}
             {{- if $user.enabled }}
             {{- if not (hasKey $env "KC_BOOTSTRAP_ADMIN_USERNAME") }}
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
-                secretKeyRef:
-                  name: {{ $adminSecret }}
-                  key: username
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.username "path" "bootstrapAdmin.user.username" "key" "username" "managedName" $adminSecret) | nindent 16 }}
             {{- end }}
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_PASSWORD") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
-                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password") | nindent 16 }}
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password" "managedName" $adminSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin"))) | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- if $client.enabled }}
             {{- if not (hasKey $env "KC_BOOTSTRAP_ADMIN_CLIENT_ID") }}
             - name: KC_BOOTSTRAP_ADMIN_CLIENT_ID
               valueFrom:
-                secretKeyRef:
-                  name: {{ $adminSecret }}
-                  key: client-id
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientId "path" "bootstrapAdmin.client.clientId" "key" "client-id" "managedName" $clientSecret) | nindent 16 }}
             {{- end }}
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET
               valueFrom:
-                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret") | nindent 16 }}
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret" "managedName" $clientSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-client"))) | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- include "keycloak.env" (dict "env" $env "root" $) | nindent 12 }}

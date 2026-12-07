@@ -89,7 +89,7 @@ spec:
       source: backup-source
       {{- end }}
       database: {{ $pg.database }}
-      owner: {{ $pg.username }}
+      owner: {{ $pg.username.value }}
       {{- if include "keycloak.databasePasswordProvided" . }}
       secret:
         name: {{ include "keycloak.bootstrapSecretName" . }}
@@ -101,7 +101,7 @@ spec:
     {{- else }}
     initdb:
       database: {{ $pg.database }}
-      owner: {{ $pg.username }}
+      owner: {{ $pg.username.value }}
       {{- if include "keycloak.databasePasswordProvided" . }}
       secret:
         name: {{ include "keycloak.bootstrapSecretName" . }}

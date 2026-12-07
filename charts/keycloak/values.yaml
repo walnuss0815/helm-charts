@@ -460,16 +460,19 @@ postgres:
       # @section -- Database
       retentionPolicy: 30d
       # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
-      # the other fields of the plugin's `instanceSidecarConfiguration`
+      # the other fields of the plugin's `instanceSidecarConfiguration`. The
+      # default resources are not measured: the plugin documents no numbers,
+      # so they are sized for reported backup peaks. An OOM-killed sidecar
+      # stops WAL archiving
       # @section -- Database
       instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
         resources:
           requests:
             cpu: 10m
-            memory: 64Mi
+            memory: 128Mi
           limits:
             cpu: "1"
-            memory: 256Mi
+            memory: 512Mi
       # -- Folder name of this cluster inside the object store. Defaults to the
       # Cluster name. Must differ from `recovery.serverName` when restoring
       # from the same object store
@@ -548,12 +551,12 @@ tolerations: []  # @schema itemAdditionalProperties: true
 # @section -- Scheduling
 affinity: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Topology spread constraints, e.g. to spread replicas across nodes. The
-# list is rendered with `tpl`
+# -- Topology spread constraints for pod assignment. The list is rendered with
+# `tpl`
 # @section -- Scheduling
 topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
 
-# -- Priority class name of the pods
+# -- Priority class name of the pod
 # @section -- Scheduling
 priorityClassName: ""
 

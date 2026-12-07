@@ -1,0 +1,336 @@
+suite: database
+release:
+  name: test
+set:
+  nextauth.url: https://links.example.test/api/v1/auth
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - postgres-cluster.yaml
+tests:
+  - it: bundled default verifies the server against the CNPG CA
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require&sslaccept=strict&sslcert=/etc/linkwarden/db-ca/ca.crt"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-linkwarden-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/linkwarden/db-ca
+            readOnly: true
+
+  - it: the chart variables of the database
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_HOST')].value
+          value: test-linkwarden-postgresql-rw
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_PORT')].value
+          value: "5432"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_NAME')].value
+          value: linkwarden
+
+  - it: DATABASE_URL comes after the variables it composes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[5].name
+          value: NEXTAUTH_SECRET
+      - equal:
+          path: spec.template.spec.containers[0].env[6].name
+          value: DATABASE_USER
+      - equal:
+          path: spec.template.spec.containers[0].env[7].name
+          value: DATABASE_PASSWORD
+      - equal:
+          path: spec.template.spec.containers[0].env[8].name
+          value: DATABASE_URL
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 9
+
+  - it: an env entry replaces a database variable and stays before DATABASE_URL
+    set:
+      env.DATABASE_HOST: other-host
+      env.DATABASE_USER:
+        secretKeyRef: {name: own, key: u}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_HOST')].value
+          value: other-host
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 9
+      - equal:
+          path: spec.template.spec.containers[0].env[8].name
+          value: DATABASE_URL
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_USER')].valueFrom.secretKeyRef.name
+          value: own
+
+  - it: external default requires TLS without verifying
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_HOST')].value
+          value: db
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: disable
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: disable
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable"
+
+  - it: bundled disable has no CA
+    set:
+      postgres.sslMode: disable
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=disable"
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: allow becomes prefer, because Prisma has no allow
+    set:
+      postgres.sslMode: allow
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=prefer"
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: prefer and require pass through
+    set:
+      postgres.sslMode: prefer
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=prefer"
+
+  - it: require passes through without a CA
+    set:
+      postgres.sslMode: require
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require"
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: verify-ca is verify-full for Prisma
+    set:
+      postgres.sslMode: verify-ca
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require&sslaccept=strict&sslcert=/etc/linkwarden/db-ca/ca.crt"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-linkwarden-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+
+  - it: verify-ca with an external CA
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-ca
+        caSecretKeyRef:
+          name: ca
+          key: ca.crt
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require&sslaccept=strict&sslcert=/etc/linkwarden/db-ca/ca.crt"
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+
+  - it: verify-full external with a custom CA key
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+        caSecretKeyRef:
+          name: ca
+          key: root.pem
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: root.pem
+                  path: ca.crt
+
+  - it: verify-full external without a CA uses the system certificates
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=require&sslaccept=strict"
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: env.DATABASE_URL with an external database owns the connection
+    set:
+      postgres.enabled: false
+      env.DATABASE_URL: postgresql://own
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_URL')].value
+          value: postgresql://own
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_HOST')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DATABASE_USER')]
+      - notExists:
+          path: spec.template.spec.initContainers
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: cluster has no annotations or inheritedMetadata by default
+    template: postgres-cluster.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+      - notExists:
+          path: spec.inheritedMetadata
+
+  - it: cluster annotations
+    set:
+      postgres.annotations:
+        helm.sh/resource-policy: keep
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: cluster inheritedMetadata
+    set:
+      postgres.inheritedMetadata:
+        labels:
+          a: b
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: spec.inheritedMetadata.labels.a
+          value: b
+
+  - it: cluster name, storage and resources
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-linkwarden-postgresql
+      - equal:
+          path: spec.storage.size
+          value: 8Gi
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 1Gi

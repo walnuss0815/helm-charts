@@ -9,17 +9,16 @@ metadata:
   labels:
     {{- include "linkwarden.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgresql
-  {{- if or $pg.keep $pg.annotations }}
+  {{- with $pg.annotations }}
   annotations:
-    {{- if $pg.keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with $pg.annotations }}
     {{- toYaml . | nindent 4 }}
-    {{- end }}
   {{- end }}
 spec:
   description: Linkwarden PostgreSQL cluster
+  {{- with $pg.inheritedMetadata }}
+  inheritedMetadata:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   imageName: {{ include "linkwarden.databaseImage" . }}
   instances: {{ $pg.instances }}
   enablePDB: {{ gt (int $pg.instances) 1 }}
@@ -89,7 +88,7 @@ spec:
       source: backup-source
       {{- end }}
       database: {{ $pg.database }}
-      owner: {{ $pg.username }}
+      owner: {{ $pg.username.value }}
       {{- if include "linkwarden.databasePasswordProvided" . }}
       secret:
         name: {{ include "linkwarden.bootstrapSecretName" . }}
@@ -101,7 +100,7 @@ spec:
     {{- else }}
     initdb:
       database: {{ $pg.database }}
-      owner: {{ $pg.username }}
+      owner: {{ $pg.username.value }}
       {{- if include "linkwarden.databasePasswordProvided" . }}
       secret:
         name: {{ include "linkwarden.bootstrapSecretName" . }}

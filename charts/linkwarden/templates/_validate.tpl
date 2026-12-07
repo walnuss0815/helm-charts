@@ -1,36 +1,26 @@
 {{/*
-Fail on removed or retyped values instead of silently ignoring them.
-Included once from the main workload template.
+Checks the values schema cannot express. Included once from the main
+workload template.
 */}}
 {{- define "linkwarden.validateValues" -}}
 {{- $pg := .Values.postgres -}}
+{{- $env := .Values.env | default dict -}}
 
-{{- if hasKey .Values "database" }}
-{{- fail "database was removed: use postgres (see Upgrading in the chart README)" }}
-{{- end }}
-{{- if hasKey $pg "secret" }}
-{{- fail "postgres.secret was removed: use postgres.password or postgres.bootstrapSecretOverride (see Upgrading in the chart README)" }}
-{{- end }}
-{{- if hasKey $pg "persistence" }}
-{{- fail "postgres.persistence was removed: the bundled PostgreSQL subchart was replaced by CloudNativePG, use postgres.storage (see Upgrading in the chart README)" }}
-{{- end }}
-{{- if hasKey $pg "service" }}
-{{- fail "postgres.service was removed: the bundled PostgreSQL subchart was replaced by CloudNativePG, whose Service is <fullname>-postgresql-rw (see Upgrading in the chart README)" }}
-{{- end }}
-{{- range $key, $_ := $pg.initdb }}
-{{- if contains "." $key }}
-{{- fail (printf "postgres.initdb.%s looks like an init script of the removed PostgreSQL subchart: use postgres.initdb.postInitApplicationSQL (see Upgrading in the chart README)" $key) }}
-{{- end }}
-{{- end }}
-{{- if and $pg.enabled (hasKey (.Values.env | default dict) "DATABASE_URL") }}
-{{- fail "env.DATABASE_URL is set while postgres.enabled is true: set postgres.enabled: false to use your own database" }}
-{{- end }}
+{{- if gt (int .Values.replicaCount) 1 -}}
+{{- fail "replicaCount must be 1: the worker has no lock on the links it archives, so a second pod would archive the same links" -}}
+{{- end -}}
 
-{{- if not (include "linkwarden.secretConfigured" .Values.nextauth.secret) }}
-{{- fail "nextauth.secret is required: set nextauth.secret.value or nextauth.secret.secretKeyRef.name and nextauth.secret.secretKeyRef.key" }}
-{{- end }}
+{{- if and (not .Values.nextauth.url) (not (hasKey $env "NEXTAUTH_URL")) -}}
+{{- fail "nextauth.url is required: set the public URL of the NextAuth endpoint, e.g. https://links.example.com/api/v1/auth" -}}
+{{- end -}}
+{{- if and (not (hasKey $env "NEXTAUTH_SECRET")) (not (include "linkwarden.secretConfigured" .Values.nextauth.secret)) -}}
+{{- fail "nextauth.secret is required: set nextauth.secret.generate, nextauth.secret.value or nextauth.secret.secretKeyRef.name and .key" -}}
+{{- end -}}
+{{- if and $pg.enabled (hasKey $env "DATABASE_URL") -}}
+{{- fail "env.DATABASE_URL is set while postgres.enabled is true: set postgres.enabled: false to use your own database" -}}
+{{- end -}}
 
-{{- range $name, $entry := dict "nextauth.secret" .Values.nextauth.secret "postgres.password" $pg.password -}}
+{{- range $name, $entry := dict "nextauth.secret" .Values.nextauth.secret "postgres.username" $pg.username "postgres.password" $pg.password -}}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict -}}
 {{- if and $ref.name (not $ref.key) -}}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) -}}
@@ -45,6 +35,12 @@ Included once from the main workload template.
 {{- end -}}
 {{- end -}}
 
+{{- if not (include "linkwarden.secretConfigured" $pg.username) -}}
+{{- fail "postgres.username is required: set value or secretKeyRef" -}}
+{{- end -}}
+{{- if and $pg.enabled (or (not $pg.username.value) ($pg.username.secretKeyRef | default dict).name) -}}
+{{- fail "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)" -}}
+{{- end -}}
 {{- /* With env.DATABASE_URL and an external database, the user owns the connection */ -}}
 {{- if and (not $pg.enabled) (include "linkwarden.databaseManaged" .) -}}
 {{- if not $pg.host -}}
@@ -56,6 +52,12 @@ Included once from the main workload template.
 {{- end -}}
 {{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") -}}
 {{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" -}}
+{{- end -}}
+{{- if not (has (include "linkwarden.databaseSslMode" .) (list "disable" "allow" "prefer" "require" "verify-ca" "verify-full")) -}}
+{{- fail (printf "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got %q" (toString $pg.sslMode)) -}}
+{{- end -}}
+{{- if and (eq (include "linkwarden.databaseSslMode" .) "verify-ca") (not (include "linkwarden.databaseCaSecretName" .)) -}}
+{{- fail "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database" -}}
 {{- end -}}
 
 {{- if $pg.enabled -}}

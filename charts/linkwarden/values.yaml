@@ -4,7 +4,8 @@
 
 ## @section General
 
-# -- Number of pod replicas
+# -- Number of pod replicas. Must be `1`: the worker has no lock on the links
+# it archives, and the data volume is `ReadWriteOnce`
 # @section -- General
 replicaCount: 1
 
@@ -41,64 +42,33 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
-  # -- Name of the service account to use. If not set and `create` is `true`,
-  # a name is generated using the fullname template
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template
   # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
-
-## @section Application
-
-nextauth:
-  # -- Public URL of the NextAuth API endpoint (`NEXTAUTH_URL`). Must be the
-  # real, externally reachable URL in any non-local deployment: NextAuth uses
-  # it for redirect and callback validation, so behind an Ingress it must
-  # match the Ingress host, not localhost
-  # @section -- Application
-  url: "http://localhost:3000/api/v1/auth"
-  # -- NextAuth session-signing secret (`NEXTAUTH_SECRET`). Required: set
-  # `value` or `secretKeyRef`
-  # @section -- Application
-  secret:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-auth:
-  # -- Disable new user registration (`NEXT_PUBLIC_DISABLE_REGISTRATION`)
-  # @section -- Application
-  disableRegistration: false
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
 ## @section Security
 
-# -- Pod-level security context
+# -- Pod-level security context. See [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   fsGroup: 1000
   fsGroupChangePolicy: OnRootMismatch
 
 # -- Container-level security context. Also used by the `wait-for-database`
-# init container. `runAsUser` and `runAsGroup` are passed to Linkwarden as
-# `UID` and `GID`
+# init container. The root filesystem is read-only: Linkwarden writes to
+# `/tmp`, `/data/apps/web/.next/cache` and the data volume only. See
+# [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
+securityContext:  # @schema additionalProperties: true; skipProperties
   capabilities:
     drop:
       - ALL
@@ -116,7 +86,10 @@ service:
   # -- Kubernetes Service type
   # @section -- Networking
   type: ClusterIP
-  # -- Service port
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Service port. Linkwarden listens on port `3000` in the container, whatever this is
   # @section -- Networking
   port: 3000
 
@@ -129,17 +102,17 @@ ingress:
   className: ""
   # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
@@ -150,21 +123,21 @@ httpRoute:
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames the HTTPRoute matches
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
   # @section -- Networking
   hostnames:
     - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-    - matches:
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
@@ -179,30 +152,48 @@ httpRoute:
 
 ## @section Resources
 
-# -- CPU and memory requests and the memory limit of the container
+# -- CPU and memory requests and limits of the container. Measured with Docker
+# under these settings: 0.47 GiB right after the start, 0.55-0.7 GiB when idle
+# after archiving, a peak of 1.9 GiB (cgroup `memory.peak`, includes page
+# cache) while archiving 16 links in two rounds, and up to 3.8 of 4 CPUs. The
+# archiving browser sets the peak: raise the limits for more parallel archives
+# (`ARCHIVE_TAKE_COUNT`) or very large pages. See [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
-    memory: 512Mi
+    memory: 768Mi
   limits:
-    memory: 1Gi
+    cpu: "4"
+    memory: 3Gi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Startup probe configuration. `null` disables the probe. The port opens
+# only after the database migrations ran, which takes longer after an upgrade
+# than on a restart. See [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /
     port: http
-  initialDelaySeconds: 10
+  periodSeconds: 5
+  failureThreshold: 60
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. `null` disables the probe. Linkwarden has no
+# health endpoint: the probe requests the start page, as the upstream image's
+# `HEALTHCHECK` does. See [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /
     port: http
-  initialDelaySeconds: 10
+
+# -- Readiness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /
+    port: http
 
 ## @section Environment
 
@@ -211,7 +202,7 @@ readinessProbe:
 # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
 # same name. `DATABASE_URL` is only allowed with `postgres.enabled: false`
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -223,21 +214,22 @@ envFrom: []
 persistence:
   data:
     # -- Create a PersistentVolumeClaim for this volume. If `false` and
-    # `existingClaim` is not set, an `emptyDir` is used. Holds the archived
-    # pages, screenshots and uploads
+    # `existingClaim` is not set, an `emptyDir` is used. Mounted at
+    # `/data/data`, it holds the archived pages, screenshots and uploads
     # @section -- Storage
     enabled: true
     # -- Name of an existing PersistentVolumeClaim to use instead of creating
     # one. Rendered with `tpl`
     # @section -- Storage
     existingClaim: ""
-    # -- Keep the created PersistentVolumeClaim when the release is
-    # uninstalled (`helm.sh/resource-policy: keep`)
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
     # @section -- Storage
-    keep: true
-    # -- Annotations to add to the PersistentVolumeClaim
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    annotations: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -246,9 +238,24 @@ persistence:
     # @section -- Storage
     accessModes:
       - ReadWriteOnce
-    # -- Size of the PersistentVolumeClaim
+    # -- Size of the PersistentVolumeClaim. An archived page takes about
+    # `8Mi`, so `2Gi` holds about 250 links
     # @section -- Storage
     size: "2Gi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 2Gi
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. It
+# holds the temporary profile of the archiving browser
+# @section -- Storage
+tmpSizeLimit: 512Mi
+
+# -- Size limit of the `emptyDir` mounted at `/data/apps/web/.next/cache`, the
+# cache of the Next.js image optimizer. Empty for no limit
+# @section -- Storage
+cacheSizeLimit: 256Mi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
@@ -260,18 +267,18 @@ volumeMounts: []
 
 ## @section Database
 
+# By default the chart deploys a CloudNativePG `Cluster`, which requires the
+# CloudNativePG operator.
 postgres:
   # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
   # @section -- Database
   enabled: true
-  # -- Keep the CNPG Cluster and the database PVCs it owns when the release is
-  # uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running
-  # until it is deleted manually, see Database in the README
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
   # @section -- Database
-  keep: true
-  # -- Annotations to add to the CNPG Cluster
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
   # @section -- Database
-  annotations: {}
+  inheritedMetadata: {}  # @schema additionalProperties: true; skipProperties
   # -- Host of the external database. Ignored if `enabled` is `true`. Required
   # if `enabled` is `false`, unless `env.DATABASE_URL` is set
   # @section -- Database
@@ -279,32 +286,51 @@ postgres:
   # -- Port of the external database
   # @section -- Database
   port: 5432
+  # -- Database user (`DATABASE_USER`). Owns the database in the CNPG cluster,
+  # so only `value` is supported with the bundled `Cluster`. Must be URL-safe,
+  # because the chart builds `DATABASE_URL` from it. See
+  # [Value shapes](#value-shapes)
+  # @default -- `linkwarden`
+  # @section -- Database
+  username:
+    value: linkwarden
+    secretKeyRef:
+      name: ""
+      key: ""
   # -- Name of the database
   # @section -- Database
   database: linkwarden
-  # -- Database user. Owns the database in the CNPG cluster
-  # @section -- Database
-  username: linkwarden
-  # -- Database password. Required for an external database; optional for the
-  # bundled `Cluster`, which generates one if not set (CloudNativePG stores it
-  # in the `<fullname>-postgresql-app` Secret)
+  # -- Database password (`DATABASE_PASSWORD`). Required for an external
+  # database; optional for the bundled `Cluster`, which generates one if not
+  # set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret).
+  # With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the
+  # database: it must be of type `kubernetes.io/basic-auth` with the keys
+  # `username` (equal to `postgres.username.value`) and `password`, so `key`
+  # must be `password`. Must be URL-safe, because the chart builds
+  # `DATABASE_URL` from it. See [Value shapes](#value-shapes)
+  # @default -- not set
   # @section -- Database
   password:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`
-    # @section -- Database
     value: ""
     secretKeyRef:
-      # -- Name of an existing Secret. With the bundled cluster, the Secret also
-      # bootstraps the database: it must be of type `kubernetes.io/basic-auth`
-      # with the keys `username` (equal to `username`) and `password`, so `key`
-      # must be `password`
-      # @section -- Database
       name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Database
       key: ""
+  # -- TLS mode of the database connection, one of the libpq `sslmode` values
+  # `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`.
+  # Empty uses `verify-full` with the bundled cluster and `require` with an
+  # external database. Set `disable` for an external database without TLS.
+  # Prisma knows fewer modes: see the README for the mapping
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
+  # `verify-ca` with an external database; `verify-full` without it needs a
+  # publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
   # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
   # `username` and `password` keys, used to bootstrap the CNPG cluster and as
   # the Linkwarden database password. Takes precedence over `password`
@@ -324,6 +350,45 @@ postgres:
   # created if greater than 1. Use 2+ for high availability
   # @section -- Database
   instances: 1
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
+  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
+  # @section -- Database
+  initdb: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the PostgreSQL instances. See
+  # [Value shapes](#value-shapes)
+  # @section -- Database
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)
+  # @section -- Database
+  podSecurityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)
+  # @section -- Database
+  securityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}  # @schema additionalProperties: true; skipProperties
   storage:
     # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
     # @section -- Database
@@ -331,43 +396,6 @@ postgres:
     # -- Storage size of each instance of the bundled `Cluster`
     # @section -- Database
     size: 8Gi
-  # -- CPU and memory requests and the memory limit of the PostgreSQL instances
-  # @section -- Database
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      memory: 1Gi
-  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
-  # @section -- Database
-  parameters: {}
-  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
-  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
-  # @section -- Database
-  initdb: {}
-  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
-  # CloudNativePG defaults (UID/GID `26`)
-  # @section -- Database
-  podSecurityContext: {}
-  # -- Container-level security context of the PostgreSQL instance container.
-  # Merged with the CloudNativePG defaults
-  # @section -- Database
-  securityContext: {}
-  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.nodeSelector`
-  # @section -- Database
-  nodeSelector: {}
-  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.tolerations`
-  # @section -- Database
-  tolerations: []
-  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
-  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
-  # `additionalPodAntiAffinity`, ...). See the
-  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
-  # @section -- Database
-  affinity: {}
   backup:
     # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
     # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
@@ -401,13 +429,24 @@ postgres:
       # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
       # When set, WAL archiving is enabled even with `method: volumeSnapshot`
       # @section -- Database
-      configuration: {}
+      configuration: {}  # @schema additionalProperties: true; skipProperties
       # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
       # @section -- Database
       retentionPolicy: 30d
-      # -- Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`)
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`. The
+      # default resources are not measured: the plugin documents no numbers,
+      # so they are sized for reported backup peaks. An OOM-killed sidecar
+      # stops WAL archiving
       # @section -- Database
-      instanceSidecarConfiguration: {}
+      instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
       # -- Folder name of this cluster inside the object store. Defaults to the
       # Cluster name. Must differ from `recovery.serverName` when restoring
       # from the same object store
@@ -415,7 +454,7 @@ postgres:
       serverName: ""
     # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
     # @section -- Database
-    volumeSnapshot: {}
+    volumeSnapshot: {}  # @schema additionalProperties: true; skipProperties
   recovery:
     # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
     # Only applies when the Cluster is created
@@ -430,36 +469,84 @@ postgres:
     # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
     # `bootstrap.recovery.volumeSnapshots` format
     # @section -- Database
-    volumeSnapshots: {}
+    volumeSnapshots: {}  # @schema additionalProperties: true; skipProperties
     # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
     # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
     # @section -- Database
-    recoveryTarget: {}
+    recoveryTarget: {}  # @schema additionalProperties: true; skipProperties
   podMonitor:
     # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # (replaces the deprecated CNPG `enablePodMonitor`)
     # @section -- Database
     enabled: false
     # -- Extra labels to add to the PodMonitor
     # @section -- Database
-    labels: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
+
 
 ## @section Scheduling
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
-tolerations: []
+tolerations: []  # @schema itemAdditionalProperties: true
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment. The list is rendered with
+# `tpl`
+# @section -- Scheduling
+topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
 
 ## @section Extras
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`. They run before the chart's
+# `wait-for-database` init container
+# @section -- Extras
+initContainers: []  # @schema itemAdditionalProperties: true
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
+
+## @section Application
+
+nextauth:
+  # -- Public URL of the NextAuth API endpoint (`NEXTAUTH_URL`), e.g.
+  # `https://links.example.com/api/v1/auth`. Required. NextAuth uses it for
+  # redirect and callback validation, so it must be the externally reachable
+  # URL, matching the Ingress or HTTPRoute host
+  # @section -- Application
+  url: ""
+  # -- NextAuth session-signing secret (`NEXTAUTH_SECRET`). It also signs the
+  # links of preserved files and the email verification codes, so changing it
+  # signs every user out. A generated secret is created once and kept; delete
+  # its Secret to rotate it. See [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Application
+  secret:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+auth:
+  # -- Disable new user registration (`NEXT_PUBLIC_DISABLE_REGISTRATION`)
+  # @section -- Application
+  disableRegistration: false

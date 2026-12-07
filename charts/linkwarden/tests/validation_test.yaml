@@ -201,3 +201,25 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "postgres.image.tag is required"
+
+  - it: postgres.sslMode is ignored with env.DATABASE_URL and an external database
+    set:
+      postgres.enabled: false
+      postgres.sslMode: bogus
+      env.DATABASE_URL: postgresql://own
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: verify-ca needs no CA with env.DATABASE_URL and an external database
+    set:
+      postgres.enabled: false
+      postgres.sslMode: verify-ca
+      env.DATABASE_URL: postgresql://own
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}

@@ -262,7 +262,6 @@ The `Cluster` spec changes (resources, see below), so CloudNativePG restarts the
 | `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
 | `postgres.keep: true` | `postgres.annotations: {helm.sh/resource-policy: keep}` |
 | `postgres.username: linkwarden` | `postgres.username.value: linkwarden` (a secret object; with the bundled `Cluster` only `value`) |
-| `nextauth.secret: {value, secretKeyRef}` | unchanged, plus `nextauth.secret.generate` |
 
 The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for the keys of version 1 (`database`, `postgres.secret`, `postgres.persistence`, `postgres.service`), for unknown keys and for wrong types, for example `postgres.username: linkwarden` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`; `postgres.port` must be a number. The PVC name `<fullname>-data`, its size and access modes, the Secret names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-nextauth-secret-generated` (`Password`, `ExternalSecret` and the generated Secret, only if you set neither `value` nor `secretKeyRef`).
 

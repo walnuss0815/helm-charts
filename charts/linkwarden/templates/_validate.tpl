@@ -53,11 +53,14 @@ workload template.
 {{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") -}}
 {{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" -}}
 {{- end -}}
+{{- /* postgres.sslMode is ignored when env.DATABASE_URL owns the connection */ -}}
+{{- if include "linkwarden.databaseManaged" . -}}
 {{- if not (has (include "linkwarden.databaseSslMode" .) (list "disable" "allow" "prefer" "require" "verify-ca" "verify-full")) -}}
 {{- fail (printf "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got %q" (toString $pg.sslMode)) -}}
 {{- end -}}
 {{- if and (eq (include "linkwarden.databaseSslMode" .) "verify-ca") (not (include "linkwarden.databaseCaSecretName" .)) -}}
 {{- fail "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database" -}}
+{{- end -}}
 {{- end -}}
 
 {{- if $pg.enabled -}}

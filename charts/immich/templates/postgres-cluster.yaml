@@ -1,4 +1,7 @@
 {{- if .Values.postgres.enabled }}
+{{- $pg := .Values.postgres -}}
+{{- $bk := $pg.backup -}}
+{{- $rec := $pg.recovery -}}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:
@@ -6,56 +9,64 @@ metadata:
   labels:
     {{- include "immich.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgresql
-  {{- if or .Values.postgres.keep .Values.postgres.annotations }}
+  {{- with $pg.annotations }}
   annotations:
-    {{- if .Values.postgres.keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with .Values.postgres.annotations }}
     {{- toYaml . | nindent 4 }}
-    {{- end }}
   {{- end }}
 spec:
   description: Immich PostgreSQL cluster
+  {{- with $pg.inheritedMetadata }}
+  inheritedMetadata:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   imageName: {{ include "immich.databaseImage" . }}
-  instances: {{ .Values.postgres.instances }}
-  {{- with .Values.postgres.podSecurityContext }}
+  instances: {{ $pg.instances }}
+  enablePDB: {{ gt (int $pg.instances) 1 }}
+  {{- with $pg.podSecurityContext }}
   podSecurityContext:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with .Values.postgres.securityContext }}
+  {{- with $pg.securityContext }}
   securityContext:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- $preload := uniq (concat (list "vchord.so") (.Values.postgres.extraSharedPreloadLibraries | default list)) }}
+  {{- $preload := uniq (concat (list "vchord.so") ($pg.extraSharedPreloadLibraries | default list)) }}
   postgresql:
     shared_preload_libraries:
       {{- toYaml $preload | nindent 6 }}
-    {{- if or .Values.postgres.vchord.enabled .Values.postgres.extraExtensions }}
+    {{- with $pg.parameters }}
+    parameters:
+      {{- range $key, $value := . }}
+      {{ $key }}: {{ toString $value | quote }}
+      {{- end }}
+    {{- end }}
+    {{- if or $pg.vchord.enabled $pg.extraExtensions }}
     extensions:
-      {{- if .Values.postgres.vchord.enabled }}
+      {{- if $pg.vchord.enabled }}
       {{- include "immich.vchordExtension" . | nindent 6 }}
       {{- end }}
-      {{- with .Values.postgres.extraExtensions }}
+      {{- with $pg.extraExtensions }}
       {{- toYaml . | nindent 6 }}
       {{- end }}
     {{- end }}
   managed:
     roles:
-      - name: {{ .Values.postgres.user }}
+      - name: {{ $pg.username.value }}
         ensure: present
+        connectionLimit: -1
+        inherit: true
         login: true
-        superuser: {{ .Values.postgres.superuser }}
-  {{- with .Values.postgres.resources }}
+        superuser: {{ $pg.superuser }}
+  {{- with $pg.resources }}
   resources:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   {{- /* CloudNativePG only knows these fields below spec.affinity */ -}}
-  {{- $affinity := deepCopy (.Values.postgres.affinity | default dict) }}
-  {{- with .Values.postgres.nodeSelector }}
+  {{- $affinity := deepCopy ($pg.affinity | default dict) }}
+  {{- with $pg.nodeSelector }}
   {{- $_ := set $affinity "nodeSelector" . }}
   {{- end }}
-  {{- with .Values.postgres.tolerations }}
+  {{- with $pg.tolerations }}
   {{- $_ := set $affinity "tolerations" . }}
   {{- end }}
   {{- with $affinity }}
@@ -63,12 +74,10 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   storage:
-    {{- with .Values.postgres.storage.storageClass }}
+    {{- with $pg.storage.storageClass }}
     storageClass: {{ . }}
     {{- end }}
-    size: {{ .Values.postgres.storage.size | quote }}
-  {{- $bk := .Values.postgres.backup }}
-  {{- $rec := .Values.postgres.recovery }}
+    size: {{ $pg.storage.size | quote }}
   {{- if include "immich.walArchivingEnabled" . }}
   plugins:
     - name: barman-cloud.cloudnative-pg.io
@@ -98,8 +107,8 @@ spec:
       {{- else }}
       source: backup-source
       {{- end }}
-      database: {{ .Values.postgres.database }}
-      owner: {{ .Values.postgres.user }}
+      database: {{ $pg.database }}
+      owner: {{ $pg.username.value }}
       {{- if include "immich.databasePasswordProvided" . }}
       secret:
         name: {{ include "immich.bootstrapSecretName" . }}
@@ -110,15 +119,18 @@ spec:
       {{- end }}
     {{- else }}
     initdb:
-      database: {{ .Values.postgres.database }}
-      owner: {{ .Values.postgres.user }}
+      database: {{ $pg.database }}
+      owner: {{ $pg.username.value }}
       {{- if include "immich.databasePasswordProvided" . }}
       secret:
         name: {{ include "immich.bootstrapSecretName" . }}
       {{- end }}
-      {{- if .Values.postgres.postInitApplicationSQL }}
+      {{- with $pg.postInitApplicationSQL }}
       postInitApplicationSQL:
-        {{- toYaml .Values.postgres.postInitApplicationSQL | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (omit ($pg.initdb | default dict) "database" "owner" "secret" "postInitApplicationSQL") }}
+      {{- toYaml . | nindent 6 }}
       {{- end }}
     {{- end }}
   {{- if and $rec.enabled (not $rec.volumeSnapshots) }}

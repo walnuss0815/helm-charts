@@ -1,3 +1,5 @@
+{{- $c := .Values.microservices }}
+{{- $env := $c.env | default dict }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,10 +8,10 @@ metadata:
     {{- include "immich.labels" . | nindent 4 }}
     app.kubernetes.io/component: microservices
 spec:
-  {{- if not .Values.microservices.autoscaling.enabled }}
-  replicas: {{ .Values.microservices.replicaCount }}
+  {{- if not $c.autoscaling.enabled }}
+  replicas: {{ $c.replicaCount }}
   {{- end }}
-  {{- with .Values.microservices.strategy }}
+  {{- with $c.strategy }}
   strategy:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -21,13 +23,13 @@ spec:
       annotations:
         checksum/immich-env: {{ include (print $.Template.BasePath "/configmap-env.yaml") . | sha256sum }}
         checksum/immich-config-file: {{ include (print $.Template.BasePath "/configmap-config-file.yaml") . | sha256sum }}
-        checksum/immich-secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
-        {{- with .Values.microservices.podAnnotations }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with $c.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       labels:
         {{- include "immich.componentSelectorLabels" (dict "root" $ "component" "microservices") | nindent 8 }}
-        {{- with .Values.microservices.podLabels }}
+        {{- with $c.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
@@ -36,70 +38,127 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "immich.serviceAccountName" . }}
-      {{- with .Values.microservices.podSecurityContext }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with $c.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ $c.terminationGracePeriodSeconds }}
+      {{- with $c.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with $c.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       enableServiceLinks: false
-      {{- if include "immich.configFileEnabled" . }}
+      {{- if or (include "immich.configFileEnabled" .) $c.initContainers }}
       initContainers:
-        {{- include "immich.configFileInitContainer" (dict "root" $ "workload" .Values.microservices) | nindent 8 }}
-      {{- end }}
-      containers:
-        - name: microservices
-          {{- with .Values.microservices.securityContext }}
+        {{- if include "immich.configFileEnabled" . }}
+        - name: config-init
+          {{- with $c.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          image: "{{ include "immich.image" (dict "root" $ "workload" .Values.microservices) }}"
-          imagePullPolicy: {{ $.Values.image.pullPolicy }}
-          ports:
-            {{- if or .Values.monitoring.enabled .Values.microservices.service.enabled }}
-            - name: metrics-ms
-              containerPort: {{ .Values.monitoring.microservicesMetricsPort }}
-              protocol: TCP
+          image: {{ include "immich.image" (dict "root" $ "workload" $c) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - node
+            - /config.template/substitute-config.js
+            - /config.template/{{ include "immich.configFilename" . }}
+            - {{ include "immich.configFilePath" . }}
+          {{- with .Values.config.env }}
+          env:
+            {{- range $token, $entry := . }}
+            - name: {{ $token | quote }}
+              {{- include "immich.configEnvVar" (dict "root" $ "token" $token "entry" $entry) | nindent 14 }}
             {{- end }}
+          {{- end }}
+          {{- with .Values.config.initResources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config-template
+              mountPath: /config.template
+              readOnly: true
+            - name: config
+              mountPath: /config
+        {{- end }}
+        {{- with $c.initContainers }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: microservices
+          {{- with $c.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ include "immich.image" (dict "root" $ "workload" $c) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.metrics.enabled }}
+          ports:
+            - name: metrics-ms
+              containerPort: 8082
+              protocol: TCP
+          {{- end }}
           envFrom:
             - configMapRef:
                 name: {{ include "immich.envConfigName" . }}
+            {{- with $c.envFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           env:
+            {{- if not (hasKey $env "IMMICH_WORKERS_EXCLUDE") }}
             - name: IMMICH_WORKERS_EXCLUDE
               value: "api"
-            {{- if .Values.monitoring.enabled }}
-            - name: IMMICH_MICROSERVICES_METRICS_PORT
-              value: {{ .Values.monitoring.microservicesMetricsPort | toString | quote }}
             {{- end }}
+            {{- if and .Values.metrics.enabled (not (hasKey $env "IMMICH_MICROSERVICES_METRICS_PORT")) }}
+            - name: IMMICH_MICROSERVICES_METRICS_PORT
+              value: "8082"
+            {{- end }}
+            {{- if not (hasKey $env "DB_USERNAME") }}
+            - name: DB_USERNAME
+              {{- include "immich.databaseUsernameEnv" . | nindent 14 }}
+            {{- end }}
+            {{- if not (hasKey $env "DB_PASSWORD") }}
             - name: DB_PASSWORD
               {{- include "immich.databasePasswordEnv" . | nindent 14 }}
-            {{- if include "immich.secretConfigured" .Values.redis.password }}
-            - name: REDIS_PASSWORD
-              {{- include "immich.secretEnvVar" (dict "root" $ "entry" .Values.redis.password "secret" (include "immich.redisPasswordName" .) "key" "password") | nindent 14 }}
             {{- end }}
-            {{- if include "immich.configFileEnabled" . }}
+            {{- if and (include "immich.databaseCaMounted" .) (not (hasKey $env "NODE_EXTRA_CA_CERTS")) }}
+            - name: NODE_EXTRA_CA_CERTS
+              value: {{ include "immich.databaseCaPath" . }}/ca.crt
+            {{- end }}
+            {{- if and (include "immich.secretConfigured" .Values.redis.username) (not (hasKey $env "REDIS_USERNAME")) }}
+            - name: REDIS_USERNAME
+              valueFrom:
+                {{- include "immich.redisUsernameRef" . | nindent 16 }}
+            {{- end }}
+            {{- if and (include "immich.redisPasswordConfigured" .) (not (hasKey $env "REDIS_PASSWORD")) }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                {{- include "immich.redisPasswordRef" . | nindent 16 }}
+            {{- end }}
+            {{- if and (include "immich.configFileEnabled" .) (not (hasKey $env "IMMICH_CONFIG_FILE")) }}
             - name: IMMICH_CONFIG_FILE
               value: {{ include "immich.configFilePath" . }}
             {{- end }}
-            {{- range $key, $value := .Values.microservices.extraEnv }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
+            {{- with $env }}
+            {{- include "immich.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
-            {{- range $key, $valueFrom := .Values.microservices.extraEnvFrom }}
-            - name: {{ $key | quote }}
-              valueFrom: {{ toYaml $valueFrom | nindent 16 }}
-            {{- end }}
-          {{- with .Values.microservices.livenessProbe }}
-          livenessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.microservices.readinessProbe }}
-          readinessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.microservices.startupProbe }}
+          {{- with $c.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.microservices.resources }}
+          {{- with $c.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -107,34 +166,54 @@ spec:
             - name: media
               mountPath: /data
             {{- if include "immich.configFileEnabled" . }}
-            {{- include "immich.configFileVolumeMount" . | nindent 12 }}
+            - name: config
+              mountPath: /config
+              readOnly: true
             {{- end }}
-            {{- with .Values.microservices.extraVolumeMounts }}
+            {{- if include "immich.databaseCaMounted" . }}
+            - name: db-ca
+              mountPath: {{ include "immich.databaseCaPath" . }}
+              readOnly: true
+            {{- end }}
+            {{- with $c.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - name: media
-          persistentVolumeClaim:
-            claimName: {{ include "immich.mediaVolumeName" . }}
+          {{- include "immich.volumeSource" (dict "root" $ "name" "media" "shared" true) | nindent 10 }}
         {{- if include "immich.configFileEnabled" . }}
-        {{- include "immich.configFileVolumes" . | nindent 8 }}
+        - name: config-template
+          configMap:
+            name: {{ include "immich.configFileConfigMapName" . }}
+        - name: config
+          emptyDir:
+            medium: Memory
+            sizeLimit: 2Mi
         {{- end }}
-        {{- with .Values.microservices.extraVolumes }}
+        {{- if include "immich.databaseCaMounted" . }}
+        - name: db-ca
+          secret:
+            secretName: {{ include "immich.databaseCaSecretName" . }}
+            items:
+              - key: {{ include "immich.databaseCaSecretKey" . }}
+                path: ca.crt
+        {{- end }}
+        {{- with $c.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.microservices.nodeSelector }}
+      {{- with $c.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.microservices.affinity }}
+      {{- with $c.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.microservices.tolerations }}
+      {{- with $c.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.microservices.topologySpreadConstraints }}
+      {{- with $c.topologySpreadConstraints }}
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

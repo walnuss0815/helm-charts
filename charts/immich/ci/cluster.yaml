@@ -4,3 +4,7 @@ operators:
     repo: https://cloudnative-pg.github.io/charts
     version: 0.29.2
     namespace: cnpg-system
+  - name: external-secrets
+    repo: https://charts.external-secrets.io
+    version: 2.15.0
+    namespace: external-secrets

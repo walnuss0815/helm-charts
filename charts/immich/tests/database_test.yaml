@@ -1,0 +1,489 @@
+suite: database
+release:
+  name: test
+templates:
+  - configmap-config-file.yaml
+  - server-deployment.yaml
+  - microservices-deployment.yaml
+  - configmap-env.yaml
+  - secret.yaml
+  - postgres-cluster.yaml
+  - postgres-podmonitor.yaml
+tests:
+  - it: bundled default verifies the server against the CNPG CA
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-immich-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/immich/db-ca
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+            value: /etc/immich/db-ca/ca.crt
+
+  - it: microservices verify the database too
+    template: microservices-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+            value: /etc/immich/db-ca/ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/immich/db-ca
+            readOnly: true
+
+  - it: the connection settings of the bundled cluster
+    template: configmap-env.yaml
+    asserts:
+      - equal:
+          path: data.DB_HOSTNAME
+          value: test-immich-postgresql-rw
+      - equal:
+          path: data.DB_PORT
+          value: "5432"
+      - equal:
+          path: data.DB_DATABASE_NAME
+          value: immich
+      - equal:
+          path: data.DB_SSL_MODE
+          value: verify-full
+      - notExists:
+          path: data.DB_USERNAME
+
+  - it: bundled credentials come from the CNPG app Secret
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-immich-postgresql-app
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-immich-postgresql-app
+                key: password
+
+  - it: a password value bootstraps the cluster from the chart-managed Secret
+    set:
+      postgres.password.value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-immich-postgresql-credentials
+                key: username
+        template: server-deployment.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: test-immich-postgresql-credentials
+        template: postgres-cluster.yaml
+      - equal:
+          path: type
+          value: Opaque
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-immich-postgresql-credentials
+      - equal:
+          path: data
+          value:
+            username: aW1taWNo
+            password: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-immich-postgresql-credentials
+
+  - it: a password secretKeyRef bootstraps the cluster from the user's Secret
+    set:
+      postgres.password.secretKeyRef: {name: "{{ .Release.Name }}-db", key: password}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-db
+                key: username
+        template: server-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-db
+                key: password
+        template: server-deployment.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: test-db
+        template: postgres-cluster.yaml
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+
+  - it: bootstrapSecretOverride wins
+    set:
+      postgres.bootstrapSecretOverride: own
+      postgres.password.value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: password
+        template: server-deployment.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: own
+        template: postgres-cluster.yaml
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+
+  - it: external database requires TLS without verifying
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: pw
+    asserts:
+      - equal:
+          path: data.DB_SSL_MODE
+          value: require
+        template: configmap-env.yaml
+      - equal:
+          path: data.DB_HOSTNAME
+          value: db
+        template: configmap-env.yaml
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+        template: server-deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+          any: true
+        template: server-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: postgres-cluster.yaml
+
+  - it: external username value and password value share the credentials Secret
+    set:
+      postgres:
+        enabled: false
+        host: db
+        port: 5433
+        password:
+          value: pw
+    asserts:
+      - equal:
+          path: data.DB_PORT
+          value: "5433"
+        template: configmap-env.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-immich-postgresql-credentials
+                key: username
+        template: server-deployment.yaml
+      - equal:
+          path: data
+          value:
+            username: aW1taWNo
+            password: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-immich-postgresql-credentials
+
+  - it: external username from a Secret
+    set:
+      postgres:
+        enabled: false
+        host: db
+        username:
+          value: ""
+          secretKeyRef: {name: db-user, key: user}
+        password:
+          secretKeyRef: {name: db-pw, key: pw}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: db-user
+                key: user
+        template: server-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: db-pw
+                key: pw
+        template: server-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+
+  - it: disable has no CA
+    set:
+      postgres.sslMode: disable
+    asserts:
+      - equal:
+          path: data.DB_SSL_MODE
+          value: disable
+        template: configmap-env.yaml
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+        template: server-deployment.yaml
+
+  - it: require does not mount the CA
+    set:
+      postgres.sslMode: require
+    template: server-deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: verify-full external with a custom CA key
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: pw
+        sslMode: verify-full
+        caSecretKeyRef:
+          name: ca
+          key: root.pem
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: root.pem
+                  path: ca.crt
+
+  - it: verify-full external without a CA uses the system certificates
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: pw
+        sslMode: verify-full
+    asserts:
+      - equal:
+          path: data.DB_SSL_MODE
+          value: verify-full
+        template: configmap-env.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+          any: true
+        template: server-deployment.yaml
+
+  - it: verify-ca fails
+    set:
+      postgres.sslMode: verify-ca
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.sslMode: immich supports verify-full, not verify-ca"
+
+  - it: an unknown sslMode fails
+    set:
+      postgres.sslMode: strict
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'postgres.sslMode must be one of disable, allow, prefer, require, verify-full or empty, got "strict"'
+
+  - it: an env entry replaces NODE_EXTRA_CA_CERTS
+    set:
+      server.env.NODE_EXTRA_CA_CERTS: /own.pem
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+            value: /own.pem
+          count: 1
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NODE_EXTRA_CA_CERTS
+            value: /etc/immich/db-ca/ca.crt
+
+  - it: cluster name, storage, resources and roles
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-postgresql
+      - equal:
+          path: spec.storage.size
+          value: 100Gi
+      - equal:
+          path: spec.enablePDB
+          value: false
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 2Gi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+      - equal:
+          path: spec.managed.roles
+          value:
+            - name: immich
+              ensure: present
+              connectionLimit: -1
+              inherit: true
+              login: true
+              superuser: true
+      - equal:
+          path: spec.bootstrap.initdb.owner
+          value: immich
+      - notExists:
+          path: spec.bootstrap.initdb.secret
+      - equal:
+          path: spec.bootstrap.initdb.postInitApplicationSQL
+          value:
+            - CREATE EXTENSION IF NOT EXISTS vector
+            - CREATE EXTENSION IF NOT EXISTS vchord
+            - CREATE EXTENSION IF NOT EXISTS cube
+            - CREATE EXTENSION IF NOT EXISTS earthdistance
+      - equal:
+          path: spec.postgresql.shared_preload_libraries
+          value: [vchord.so]
+      - equal:
+          path: spec.postgresql.extensions[0].image.reference
+          value: ghcr.io/tensorchord/vchord-scratch:pg18-v1.1.1
+      - notExists:
+          path: metadata.annotations
+      - notExists:
+          path: spec.inheritedMetadata
+
+  - it: cluster annotations, inheritedMetadata, parameters and initdb
+    set:
+      postgres.annotations:
+        helm.sh/resource-policy: keep
+      postgres.inheritedMetadata:
+        labels:
+          a: b
+      postgres.parameters:
+        max_connections: 200
+      postgres.initdb:
+        localeCollate: C
+        database: ignored
+      postgres.instances: 2
+      postgres.superuser: false
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.inheritedMetadata.labels.a
+          value: b
+      - equal:
+          path: spec.postgresql.parameters.max_connections
+          value: "200"
+      - equal:
+          path: spec.bootstrap.initdb.localeCollate
+          value: C
+      - equal:
+          path: spec.bootstrap.initdb.database
+          value: immich
+      - equal:
+          path: spec.enablePDB
+          value: true
+      - equal:
+          path: spec.managed.roles[0].superuser
+          value: false
+
+  - it: initdb.postInitApplicationSQL fails
+    set:
+      postgres.initdb.postInitApplicationSQL: [SELECT 1]
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.initdb.postInitApplicationSQL is not used: set postgres.postInitApplicationSQL (its default creates the extensions Immich needs)"
+
+  - it: podMonitor is named like the cluster
+    set:
+      postgres.podMonitor.enabled: true
+      postgres.podMonitor.labels:
+        release: prom
+    template: postgres-podmonitor.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-postgresql
+      - equal:
+          path: metadata.labels.release
+          value: prom
+      - equal:
+          path: spec.selector.matchLabels["cnpg.io/cluster"]
+          value: test-immich-postgresql

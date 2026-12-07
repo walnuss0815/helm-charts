@@ -1,19 +1,14 @@
-# Install test with Prometheus metrics enabled. The server and microservices
-# workloads get `IMMICH_TELEMETRY_INCLUDE=all` and expose metrics ports.
-# ServiceMonitors are opt-in (`monitoring.serviceMonitors.enabled`) and are not
-# created here: the chart-testing kind cluster has no Prometheus Operator CRDs.
-# Uses the bundled CNPG Cluster (chart default) for the database.
-
-monitoring:
+# Prometheus metrics: IMMICH_TELEMETRY_INCLUDE=all, the metrics ports and the
+# microservices Service. No ServiceMonitor: kind has no Prometheus Operator.
+metrics:
   enabled: true
-  serviceMonitors:
-    enabled: false
 
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
     accessModes:
       - ReadWriteOnce
   modelCache:
-    # Workaround: No ReadWriteMany storage in the CI, so use a per-pod cache
-    type: emptyDir
+    # No ReadWriteMany storage in kind: per-pod emptyDir model cache
+    enabled: false

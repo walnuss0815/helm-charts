@@ -71,8 +71,9 @@ Create the name of the service account to use
 {{- end }}
 
 {{/*
-Resolve the Immich server container image (shared by the server and
-microservices workloads). Usage: include "immich.image" (dict "root" $ "workload" $sub)
+Container image of a workload: its own repository and tag, else the global
+`image`, else the chart appVersion, plus the optional tag suffix.
+Usage: include "immich.image" (dict "root" $ "workload" $sub)
 */}}
 {{- define "immich.image" -}}
 {{- $root := .root -}}
@@ -84,51 +85,261 @@ microservices workloads). Usage: include "immich.image" (dict "root" $ "workload
 {{- end }}
 
 {{/*
-Resolve the Redis/Valkey host. When the bundled valkey subchart is enabled and no
-explicit host is given, the subchart service name (<release>-valkey) is used.
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "immich.env" (dict "env" .Values.server.env "root" $)
 */}}
-{{- define "immich.redisHost" -}}
-{{- if .Values.redis.host -}}
-{{- .Values.redis.host -}}
-{{- else if .Values.valkey.enabled -}}
-{{- printf "%s-valkey" .Release.Name -}}
-{{- else -}}
-{{- fail "redis.host must be configured when valkey.enabled is false" -}}
+{{- define "immich.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "immich.secretConfigured" .Values.x
+*/}}
+{{- define "immich.secretConfigured" -}}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- end }}
+
+{{/*
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "immich.secretGenerated" .Values.x
+*/}}
+{{- define "immich.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "immich.generatedSecretName" (dict "root" $ "purpose" "redis-password")
+*/}}
+{{- define "immich.generatedSecretName" -}}
+{{ include "immich.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret "managedName" (value is set),
+else the generated Secret "generatedName" (identities have none).
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "immich.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "managedName" "..." "generatedName" "...")
+*/}}
+{{- define "immich.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else if .secret.value }}
+  name: {{ .managedName }}
+  key: {{ .key | quote }}
+  {{- else }}
+  name: {{ .generatedName }}
+  key: {{ .key | quote }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+The model cache PVC keeps its historic name.
+Usage: include "immich.claimName" (dict "root" $ "name" "media")
+*/}}
+{{- define "immich.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "immich.fullname" .root }}-{{ get (dict "modelCache" "machine-learning-cache") .name | default .name }}
 {{- end -}}
 {{- end }}
 
 {{/*
-Resolve the PostgreSQL host. When the bundled CNPG cluster is enabled, the cluster's
-read-write service (<fullname>-postgresql-rw) is used; otherwise the external host
-configured via `postgres.host` is required.
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "immich.volumeSource" (dict "root" $ "name" "media" "shared" true)
+*/}}
+{{- define "immich.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "immich.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Name of the CNPG Cluster.
+*/}}
+{{- define "immich.databaseClusterName" -}}
+{{- include "immich.fullname" . }}-postgresql
+{{- end }}
+
+{{/*
+Database host: the read-write Service of the bundled cluster or the external host.
 */}}
 {{- define "immich.databaseHost" -}}
 {{- if .Values.postgres.enabled -}}
-{{- printf "%s-postgresql-rw" (include "immich.fullname" .) -}}
+{{- printf "%s-rw" (include "immich.databaseClusterName" .) -}}
 {{- else -}}
-{{- required "postgres.host is required when postgres.enabled is false" .Values.postgres.host -}}
+{{- .Values.postgres.host -}}
 {{- end -}}
 {{- end }}
 
 {{/*
-Resolve the PostgreSQL port.
+Database port.
 */}}
 {{- define "immich.databasePort" -}}
 {{- if .Values.postgres.enabled -}}
 {{- "5432" -}}
-{{- else if .Values.postgres.port -}}
-{{- .Values.postgres.port | toString -}}
 {{- else -}}
-{{- "5432" -}}
+{{- .Values.postgres.port | default 5432 | toString -}}
 {{- end -}}
 {{- end }}
 
 {{/*
-Resolve the PostgreSQL container image of the CNPG cluster. The image is always
-pinned so the PostgreSQL major version cannot change with an operator upgrade.
+Name of the chart-managed Secret with the database credentials (`username` and
+`password`). Created when `postgres.password.value` is set, or for the
+username of an external database.
+*/}}
+{{- define "immich.databaseCredentialName" -}}
+{{- include "immich.fullname" . }}-postgresql-credentials
+{{- end }}
+
+{{/*
+Returns "true" when a database password source is configured.
+*/}}
+{{- define "immich.databasePasswordProvided" -}}
+{{- if or .Values.postgres.password.value (.Values.postgres.password.secretKeyRef | default dict).name .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Name of the Secret that bootstraps the CNPG cluster role (`username`/`password`).
+*/}}
+{{- define "immich.bootstrapSecretName" -}}
+{{- if .Values.postgres.bootstrapSecretOverride -}}
+{{- .Values.postgres.bootstrapSecretOverride -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+{{- tpl .Values.postgres.password.secretKeyRef.name . -}}
+{{- else -}}
+{{- include "immich.databaseCredentialName" . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+valueFrom block of the database password. Falls back to the Secret
+CloudNativePG generates for the application role.
+*/}}
+{{- define "immich.databasePasswordEnv" -}}
+{{- if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: password
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: {{ tpl .Values.postgres.password.secretKeyRef.key . }}
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "immich.databaseCredentialName" . }}
+    key: password
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "immich.databaseClusterName" . }}-app
+    key: password
+{{- end }}
+{{- end }}
+
+{{/*
+valueFrom block of the database username. With the bundled cluster it comes
+from the Secret the password comes from. With an external database it comes
+from the username's own secret object.
+*/}}
+{{- define "immich.databaseUsernameEnv" -}}
+{{- if not .Values.postgres.enabled -}}
+valueFrom:
+  {{- include "immich.secretKeyRef" (dict "root" . "secret" .Values.postgres.username "path" "postgres.username" "key" "username" "managedName" (include "immich.databaseCredentialName" .)) | nindent 2 }}
+{{- else if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: username
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: username
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "immich.databaseCredentialName" . }}
+    key: username
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "immich.databaseClusterName" . }}-app
+    key: username
+{{- end }}
+{{- end }}
+
+{{/*
+Effective sslmode of the database connection (`DB_SSL_MODE`). Empty verifies
+the bundled cluster and requires TLS for an external database.
+*/}}
+{{- define "immich.databaseSslMode" -}}
+{{- if .Values.postgres.sslMode -}}
+{{- .Values.postgres.sslMode -}}
+{{- else if .Values.postgres.enabled -}}
+verify-full
+{{- else -}}
+require
+{{- end -}}
+{{- end }}
+
+{{/*
+Secret name and key of the database CA certificate.
+*/}}
+{{- define "immich.databaseCaSecretName" -}}
+{{- if .Values.postgres.caSecretKeyRef.name -}}
+{{- tpl .Values.postgres.caSecretKeyRef.name . -}}
+{{- else if .Values.postgres.enabled -}}
+{{- include "immich.databaseClusterName" . }}-ca
+{{- end -}}
+{{- end }}
+
+{{- define "immich.databaseCaSecretKey" -}}
+{{- .Values.postgres.caSecretKeyRef.key | default "ca.crt" -}}
+{{- end }}
+
+{{/*
+Returns "true" when the CA certificate is mounted and passed to Immich with
+NODE_EXTRA_CA_CERTS. Immich only verifies certificates with verify-full.
+*/}}
+{{- define "immich.databaseCaMounted" -}}
+{{- if and (eq (include "immich.databaseSslMode" .) "verify-full") (include "immich.databaseCaSecretName" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+PostgreSQL image of the CNPG cluster. It is always pinned so the PostgreSQL
+major version cannot change with an operator upgrade.
 */}}
 {{- define "immich.databaseImage" -}}
-{{- printf "%s:%s" (required "postgres.image.repository is required" .Values.postgres.image.repository) (required "postgres.image.tag is required" .Values.postgres.image.tag) -}}
+{{- printf "%s:%s" (required "postgres.image.repository is required" .Values.postgres.image.repository) (required "postgres.image.tag is required" (toString .Values.postgres.image.tag)) -}}
 {{- end }}
 
 {{/*
@@ -138,16 +349,23 @@ It is the single source for the `vchord` image tag and extension paths.
 {{- define "immich.databaseMajor" -}}
 {{- $major := regexFind "^[0-9]+" (toString .Values.postgres.image.tag) -}}
 {{- if not $major -}}
-{{- fail (printf "postgres.image.tag %q must start with the PostgreSQL major version (e.g. 18.6-standard-trixie)" (toString .Values.postgres.image.tag)) -}}
+{{- fail (printf "postgres.image.tag %q must start with the PostgreSQL major version (e.g. 18.7-standard-trixie)" (toString .Values.postgres.image.tag)) -}}
 {{- end -}}
 {{- $major -}}
 {{- end }}
 
 {{/*
-Name of the CNPG Cluster.
+CNPG ImageVolume extension entry for `vchord`, matching the PostgreSQL major.
 */}}
-{{- define "immich.databaseClusterName" -}}
-{{- include "immich.fullname" . }}-postgresql
+{{- define "immich.vchordExtension" -}}
+{{- $major := include "immich.databaseMajor" . -}}
+- name: vchord
+  image:
+    reference: {{ printf "%s:pg%s-v%s" .Values.postgres.vchord.repository $major (toString .Values.postgres.vchord.version) }}
+  dynamic_library_path:
+    - /usr/lib/postgresql/{{ $major }}/lib
+  extension_control_path:
+    - /usr/share/postgresql/{{ $major }}/
 {{- end }}
 
 {{/*
@@ -176,67 +394,50 @@ store is configured.
 */}}
 {{- define "immich.walArchivingEnabled" -}}
 {{- $bk := .Values.postgres.backup -}}
-{{- if $bk.enabled -}}
+{{- if and .Values.postgres.enabled $bk.enabled -}}
 {{- if or (eq $bk.method "plugin") (and $bk.objectStore.create $bk.objectStore.configuration) (and (not $bk.objectStore.create) $bk.objectStore.name) -}}true{{- end -}}
 {{- end -}}
 {{- end }}
 
 {{/*
-CNPG ImageVolume extension entry for `vchord`, matching the PostgreSQL major.
+Redis host: `redis.host`, else the Service of the bundled Valkey.
 */}}
-{{- define "immich.vchordExtension" -}}
-{{- $major := include "immich.databaseMajor" . -}}
-- name: vchord
-  image:
-    reference: {{ printf "%s:pg%s-v%s" .Values.postgres.vchord.repository $major (toString .Values.postgres.vchord.version) }}
-  dynamic_library_path:
-    - /usr/lib/postgresql/{{ $major }}/lib
-  extension_control_path:
-    - /usr/share/postgresql/{{ $major }}/
+{{- define "immich.redisHost" -}}
+{{- .Values.redis.host | default (printf "%s-valkey" .Release.Name) -}}
 {{- end }}
 
 {{/*
-Returns "true" when a secret entry is configured, i.e. an inline `value` is set
-or a fully populated `secretKeyRef` is provided.
+Returns "true" when the Redis password is generated. Never for an external
+server (`redis.host` set).
 */}}
-{{- define "immich.secretConfigured" -}}
-{{- if or .value (and .secretKeyRef .secretKeyRef.name .secretKeyRef.key) -}}true{{- end -}}
+{{- define "immich.redisPasswordGenerated" -}}
+{{- if and (not .Values.redis.host) (include "immich.secretGenerated" .Values.redis.password) -}}true{{- end -}}
 {{- end }}
 
 {{/*
-Render a valueFrom block referencing a secret entry. When `secretKeyRef` is fully
-populated it is used directly; otherwise the inline `value` is resolved from the
-chart-managed Secret named by `.secret` at key `.key`.
+Returns "true" when REDIS_PASSWORD is set.
 */}}
-{{- define "immich.secretEnvVar" -}}
-{{- if and .entry.secretKeyRef.name .entry.secretKeyRef.key -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ tpl .entry.secretKeyRef.name .root }}
-    key: {{ tpl .entry.secretKeyRef.key .root }}
-{{- else if .entry.value -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ .secret }}
-    key: {{ .key }}
-{{- end }}
+{{- define "immich.redisPasswordConfigured" -}}
+{{- $pw := .Values.redis.password -}}
+{{- if or $pw.value ($pw.secretKeyRef | default dict).name (include "immich.redisPasswordGenerated" .) -}}true{{- end -}}
 {{- end }}
 
 {{/*
-Name of the chart-managed Secret carrying the PostgreSQL credentials (`password`
-and, for the CNPG bootstrap, `username` keys). Created when `postgres.password.value`
-is set.
-*/}}
-{{- define "immich.databaseCredentialName" -}}
-{{- include "immich.fullname" . }}-postgresql-credentials
-{{- end }}
-
-{{/*
-Name of the chart-managed Secret carrying the Redis/Valkey password.
-Created when `redis.password.value` is set.
+Name of the chart-managed Secret with the Redis `password` and `username`.
 */}}
 {{- define "immich.redisPasswordName" -}}
 {{- include "immich.fullname" . }}-redis-password
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef of REDIS_PASSWORD and REDIS_USERNAME.
+*/}}
+{{- define "immich.redisPasswordRef" -}}
+{{- include "immich.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "immich.redisPasswordName" .) "generatedName" (include "immich.generatedSecretName" (dict "root" . "purpose" "redis-password"))) }}
+{{- end }}
+
+{{- define "immich.redisUsernameRef" -}}
+{{- include "immich.secretKeyRef" (dict "root" . "secret" .Values.redis.username "path" "redis.username" "key" "username" "managedName" (include "immich.redisPasswordName" .)) }}
 {{- end }}
 
 {{/*
@@ -255,6 +456,13 @@ script. Only rendered when the config file is enabled.
 {{- end }}
 
 {{/*
+Name of the chart-managed Secret with the `config.env` values.
+*/}}
+{{- define "immich.configEnvSecretName" -}}
+{{- include "immich.fullname" . }}-config-env
+{{- end }}
+
+{{/*
 Returns "true" when the Immich config file is enabled, i.e. `config.content`
 is not empty. Setting `IMMICH_CONFIG_FILE` makes the admin settings UI
 read-only, so the file is strictly opt-in.
@@ -264,170 +472,28 @@ read-only, so the file is strictly opt-in.
 {{- end }}
 
 {{/*
-Init container resolving the `${TOKEN}` placeholders of the config file
-template. Usage: include "immich.configFileInitContainer" (dict "root" $ "workload" $sub)
-*/}}
-{{- define "immich.configFileInitContainer" -}}
-{{- $root := .root -}}
-- name: config-init
-  {{- with .workload.securityContext }}
-  securityContext:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-  image: {{ include "immich.image" (dict "root" $root "workload" .workload) | quote }}
-  imagePullPolicy: {{ $root.Values.image.pullPolicy }}
-  command:
-    - node
-    - /config.template/substitute-config.js
-    - /config.template/{{ include "immich.configFilename" $root }}
-    - {{ include "immich.configFilePath" $root }}
-  {{- with $root.Values.config.env }}
-  env:
-    {{- range $token, $entry := . }}
-    - name: {{ $token | quote }}
-      {{- include "immich.configEnvVar" (dict "root" $root "entry" $entry) | nindent 6 }}
-    {{- end }}
-  {{- end }}
-  {{- with $root.Values.config.initResources }}
-  resources:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-  volumeMounts:
-    - name: config-template
-      mountPath: /config.template
-      readOnly: true
-    - name: config
-      mountPath: /config
-{{- end }}
-
-{{/*
-Volumes backing the config file: the template ConfigMap and an in-memory
-volume holding the resolved file (it may contain secrets).
-*/}}
-{{- define "immich.configFileVolumes" -}}
-- name: config-template
-  configMap:
-    name: {{ include "immich.configFileConfigMapName" . }}
-- name: config
-  emptyDir:
-    medium: Memory
-    sizeLimit: 2Mi
-{{- end }}
-
-{{/*
-Volume mount of the resolved config file for the Immich containers.
-*/}}
-{{- define "immich.configFileVolumeMount" -}}
-- name: config
-  mountPath: /config
-  readOnly: true
-{{- end }}
-
-{{/*
-Name of the CNPG bootstrap initdb Secret. Either the chart-managed Secret (when the
-db password is provided inline), the Secret referenced by `postgres.password.secretKeyRef`
-or a user-supplied existing Secret.
-*/}}
-{{- define "immich.bootstrapSecretName" -}}
-{{- if .Values.postgres.bootstrapSecretOverride -}}
-{{- .Values.postgres.bootstrapSecretOverride -}}
-{{- else if and .Values.postgres.password.secretKeyRef.name .Values.postgres.password.secretKeyRef.key -}}
-{{- .Values.postgres.password.secretKeyRef.name -}}
-{{- else -}}
-{{- include "immich.databaseCredentialName" . -}}
-{{- end -}}
-{{- end }}
-
-{{/*
-Returns "true" when an explicit database password source is configured: an
-inline `value`, a fully populated `secretKeyRef` or a `bootstrapSecretOverride`.
-*/}}
-{{- define "immich.databasePasswordProvided" -}}
-{{- if or .Values.postgres.password.value (and .Values.postgres.password.secretKeyRef.name .Values.postgres.password.secretKeyRef.key) .Values.postgres.bootstrapSecretOverride -}}
-true
-{{- end -}}
-{{- end }}
-
-{{/*
-Render the valueFrom block for DB_PASSWORD. It follows the same precedence as
-the CNPG bootstrap secret so the workloads always authenticate with the
-credentials the database was bootstrapped with. When no password source is
-configured and the chart-managed CNPG cluster is used, the operator generates
-the `<fullname>-postgresql-app` Secret itself (random password, stable across
-updates).
-*/}}
-{{- define "immich.databasePasswordEnv" -}}
-{{- if .Values.postgres.bootstrapSecretOverride -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ .Values.postgres.bootstrapSecretOverride }}
-    key: password
-{{- else if and .Values.postgres.password.secretKeyRef.name .Values.postgres.password.secretKeyRef.key -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
-    key: {{ tpl .Values.postgres.password.secretKeyRef.key . }}
-{{- else if .Values.postgres.password.value -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ include "immich.databaseCredentialName" . }}
-    key: password
-{{- else -}}
-valueFrom:
-  secretKeyRef:
-    name: {{ include "immich.fullname" . }}-postgresql-app
-    key: password
-{{- end }}
-{{- end }}
-
-{{/*
-Name of the media library volume / PVC referenced by the server and microservices workloads.
-*/}}
-{{- define "immich.mediaVolumeName" -}}
-{{- if .Values.persistence.media.existingClaim -}}
-{{- .Values.persistence.media.existingClaim -}}
-{{- else -}}
-{{- printf "%s-media" (include "immich.fullname" .) -}}
-{{- end -}}
-{{- end }}
-
-{{/*
-Returns "true" when a `config.env.*` entry is configured with a value source: an
-inline `value`, a fully populated `secretKeyRef` or a fully populated
-`configMapRef`. Used to fail fast when an entry carries no source.
-Usage: include "immich.configEnvConfigured" (dict "entry" $entry)
-*/}}
-{{- define "immich.configEnvConfigured" -}}
-{{- $secretRef := false -}}
-{{- if .entry.secretKeyRef }}{{- if and .entry.secretKeyRef.name .entry.secretKeyRef.key }}{{- $secretRef = true }}{{- end }}{{- end }}
-{{- $cmRef := false -}}
-{{- if .entry.configMapRef }}{{- if and .entry.configMapRef.name .entry.configMapRef.key }}{{- $cmRef = true }}{{- end }}{{- end }}
-{{- if or .entry.value $secretRef $cmRef -}}true{{- end -}}
-{{- end }}
-
-{{/*
-Render the value source for a single `config.env.*` entry. Supports a plain
-`value`, an existing `secretKeyRef` (rendered via `secretKeyRef`) or a
-`configMapRef` (rendered via `configMapKeyRef`).
-Usage: include "immich.configEnvVar" (dict "root" $ "entry" $entry)
+valueFrom of one `config.env` entry: its secretKeyRef, else its configMapRef,
+else the chart-managed Secret that stores its value.
+Usage: include "immich.configEnvVar" (dict "root" $ "token" $token "entry" $entry)
 */}}
 {{- define "immich.configEnvVar" -}}
-{{- $secretRef := false -}}
-{{- if .entry.secretKeyRef }}{{- if and .entry.secretKeyRef.name .entry.secretKeyRef.key }}{{- $secretRef = true }}{{- end }}{{- end }}
-{{- $cmRef := false -}}
-{{- if .entry.configMapRef }}{{- if and .entry.configMapRef.name .entry.configMapRef.key }}{{- $cmRef = true }}{{- end }}{{- end }}
-{{- if $secretRef -}}
+{{- $secret := .entry.secretKeyRef | default dict -}}
+{{- $cm := .entry.configMapRef | default dict -}}
+{{- if $secret.name -}}
 valueFrom:
   secretKeyRef:
-    name: {{ tpl .entry.secretKeyRef.name .root }}
-    key: {{ tpl .entry.secretKeyRef.key .root }}
-{{- else if $cmRef -}}
+    name: {{ tpl (toString $secret.name) .root | quote }}
+    key: {{ tpl (toString $secret.key) .root | quote }}
+{{- else if $cm.name -}}
 valueFrom:
   configMapKeyRef:
-    name: {{ tpl .entry.configMapRef.name .root }}
-    key: {{ tpl .entry.configMapRef.key .root }}
+    name: {{ tpl (toString $cm.name) .root | quote }}
+    key: {{ tpl (toString $cm.key) .root | quote }}
 {{- else -}}
-value: {{ tpl .entry.value .root | quote }}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "immich.configEnvSecretName" .root }}
+    key: {{ .token | quote }}
 {{- end -}}
 {{- end }}
 
@@ -447,12 +513,8 @@ via `IMMICH_CONFIG_FILE`.
 {{- end }}
 
 {{/*
-Name of the machine learning model cache volume / PVC.
+Mount path of the database CA certificate.
 */}}
-{{- define "immich.modelCacheVolumeName" -}}
-{{- if .Values.persistence.modelCache.existingClaim -}}
-{{- .Values.persistence.modelCache.existingClaim -}}
-{{- else -}}
-{{- printf "%s-machine-learning-cache" (include "immich.fullname" .) -}}
-{{- end -}}
+{{- define "immich.databaseCaPath" -}}
+/etc/immich/db-ca
 {{- end }}

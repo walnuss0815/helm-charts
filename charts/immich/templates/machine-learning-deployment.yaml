@@ -1,4 +1,6 @@
 {{- if .Values.machineLearning.enabled }}
+{{- $c := .Values.machineLearning }}
+{{- $env := $c.env | default dict }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,10 +9,10 @@ metadata:
     {{- include "immich.labels" . | nindent 4 }}
     app.kubernetes.io/component: machine-learning
 spec:
-  {{- if not .Values.machineLearning.autoscaling.enabled }}
-  replicas: {{ .Values.machineLearning.replicaCount }}
+  {{- if not $c.autoscaling.enabled }}
+  replicas: {{ $c.replicaCount }}
   {{- end }}
-  {{- with .Values.machineLearning.strategy }}
+  {{- with $c.strategy }}
   strategy:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -19,13 +21,13 @@ spec:
       {{- include "immich.componentSelectorLabels" (dict "root" $ "component" "machine-learning") | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.machineLearning.podAnnotations }}
+      {{- with $c.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "immich.componentSelectorLabels" (dict "root" $ "component" "machine-learning") | nindent 8 }}
-        {{- with .Values.machineLearning.podLabels }}
+        {{- with $c.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
@@ -34,87 +36,107 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "immich.serviceAccountName" . }}
-      {{- with .Values.machineLearning.podSecurityContext }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with $c.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ $c.terminationGracePeriodSeconds }}
+      {{- with $c.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with $c.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       enableServiceLinks: false
+      {{- with $c.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
       containers:
         - name: machine-learning
-          {{- with .Values.machineLearning.securityContext }}
+          {{- with $c.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          image: "{{ include "immich.image" (dict "root" $ "workload" .Values.machineLearning) }}"
-          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          image: {{ include "immich.image" (dict "root" $ "workload" $c) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.machineLearning.service.port }}
+              containerPort: {{ $c.service.port }}
               protocol: TCP
+          {{- with $c.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           env:
+            {{- if not (hasKey $env "MACHINE_LEARNING_CACHE_FOLDER") }}
             - name: MACHINE_LEARNING_CACHE_FOLDER
               value: /cache
-            - name: MACHINE_LEARNING_HOST
-              value: "0.0.0.0"
-            - name: MACHINE_LEARNING_PORT
-              value: {{ .Values.machineLearning.service.port | toString | quote }}
-            {{- range $key, $value := .Values.machineLearning.extraEnv }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
             {{- end }}
-            {{- range $key, $valueFrom := .Values.machineLearning.extraEnvFrom }}
-            - name: {{ $key | quote }}
-              valueFrom: {{ toYaml $valueFrom | nindent 16 }}
+            {{- if not (hasKey $env "IMMICH_PORT") }}
+            - name: IMMICH_PORT
+              value: {{ $c.service.port | toString | quote }}
             {{- end }}
-          {{- with .Values.machineLearning.livenessProbe }}
-          livenessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.machineLearning.readinessProbe }}
-          readinessProbe:
-            {{- toYaml . | nindent 12 }}
-          {{- end }}
-          {{- with .Values.machineLearning.startupProbe }}
+            {{- /* Python's os.cpu_count() ignores the cgroup CPU limit */}}
+            {{- if not (hasKey $env "MACHINE_LEARNING_REQUEST_THREADS") }}
+            - name: MACHINE_LEARNING_REQUEST_THREADS
+              valueFrom:
+                resourceFieldRef:
+                  containerName: machine-learning
+                  resource: limits.cpu
+                  divisor: "1"
+            {{- end }}
+            {{- with $env }}
+            {{- include "immich.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- with $c.startupProbe }}
           startupProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.machineLearning.resources }}
+          {{- with $c.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
             - name: model-cache
               mountPath: /cache
-            {{- with .Values.machineLearning.extraVolumeMounts }}
+            - name: tmp
+              mountPath: /tmp
+            {{- with $c.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - name: model-cache
-          {{- if eq .Values.persistence.modelCache.type "emptyDir" }}
+          {{- include "immich.volumeSource" (dict "root" $ "name" "modelCache" "shared" false) | nindent 10 }}
+        - name: tmp
+          # gunicorn keeps its worker heartbeat files here; nothing else grows
           emptyDir:
-            {{- with .Values.persistence.modelCache.sizeLimit }}
-            sizeLimit: {{ . }}
-            {{- end }}
-          {{- else }}
-          persistentVolumeClaim:
-            claimName: {{ include "immich.modelCacheVolumeName" . }}
-          {{- end }}
-        {{- with .Values.machineLearning.extraVolumes }}
+            sizeLimit: 64Mi
+        {{- with $c.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.machineLearning.nodeSelector }}
+      {{- with $c.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.machineLearning.affinity }}
+      {{- with $c.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.machineLearning.tolerations }}
+      {{- with $c.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.machineLearning.topologySpreadConstraints }}
+      {{- with $c.topologySpreadConstraints }}
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -1,0 +1,161 @@
+suite: validation
+release:
+  name: test
+templates:
+  - configmap-env.yaml
+  - secret.yaml
+  - configmap-config-file.yaml
+  - server-deployment.yaml
+  - postgres-cluster.yaml
+tests:
+  - it: postgres.password secretKeyRef.key is required with a name
+    set:
+      postgres.password.secretKeyRef.name: own
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key is required when postgres.password.secretKeyRef.name is set"
+
+  - it: secretKeyRef.name is required with a key
+    set:
+      redis.username.secretKeyRef.key: user
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.username.secretKeyRef.name is required when redis.username.secretKeyRef.key is set"
+
+  - it: postgres.username is required
+    set:
+      postgres.username.value: ""
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username is required: set value or secretKeyRef"
+
+  - it: the bundled cluster accepts only postgres.username.value
+    set:
+      postgres.username.secretKeyRef: {name: u, key: u}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)"
+
+  - it: postgres.password.secretKeyRef.key must be password with the bundled cluster
+    set:
+      postgres.password.secretKeyRef: {name: own, key: pw}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password"
+
+  - it: postgres.host is required for an external database
+    set:
+      postgres.enabled: false
+      postgres.password.value: x
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.host is required when postgres.enabled is false"
+
+  - it: postgres.password is required for an external database
+    set:
+      postgres.enabled: false
+      postgres.host: db
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false"
+
+  - it: postgres.nodeSelector and postgres.affinity.nodeSelector are both set
+    set:
+      postgres.nodeSelector: {a: b}
+      postgres.affinity.nodeSelector: {c: d}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.nodeSelector and postgres.affinity.nodeSelector are both set: set only one. postgres.nodeSelector is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.tolerations and postgres.affinity.tolerations are both set
+    set:
+      postgres.tolerations: [{key: a}]
+      postgres.affinity.tolerations: [{key: b}]
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.tolerations and postgres.affinity.tolerations are both set: set only one. postgres.tolerations is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.backup.method must be known
+    set:
+      postgres.backup.method: rsync
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.method must be plugin or volumeSnapshot, got \"rsync\""
+
+  - it: postgres.backup.objectStore.configuration is required for the plugin
+    set:
+      postgres.backup.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.configuration is required for postgres.backup.method plugin (or set objectStore.create to false and objectStore.name)"
+
+  - it: postgres.backup.objectStore.name is required without create
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.create: false
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.name is required when postgres.backup.objectStore.create is false"
+
+  - it: postgres.backup.volumeSnapshot.className is required
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.method: volumeSnapshot
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.volumeSnapshot.className is required for postgres.backup.method volumeSnapshot"
+
+  - it: postgres.recovery needs a source
+    set:
+      postgres.recovery.enabled: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery requires recovery.objectStoreName, recovery.volumeSnapshots or a backup object store"
+
+  - it: postgres.recovery must not archive into its own source
+    set:
+      postgres.recovery.enabled: true
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration: {destinationPath: "s3://backups/immich"}
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)"
+
+  - it: postgres.image.repository is required
+    set:
+      postgres.image.repository: ""
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.repository is required"
+
+  - it: postgres.image.tag must start with the major version
+    set:
+      postgres.image.tag: latest
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'postgres.image.tag "latest" must start with the PostgreSQL major version (e.g. 18.7-standard-trixie)'
+
+  - it: redis.host is required without Valkey
+    set:
+      valkey.enabled: false
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.host is required when valkey.enabled is false"

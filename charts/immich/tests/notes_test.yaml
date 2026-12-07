@@ -1,0 +1,29 @@
+suite: notes
+release:
+  name: test
+  namespace: photos
+templates:
+  - NOTES.txt
+tests:
+  - it: shows the address and how to read the generated Redis password
+    asserts:
+      - matchRegexRaw:
+          pattern: "http://test-immich.photos.svc:2283 \\(inside the cluster\\)"
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace photos test-immich-redis-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+      - matchRegexRaw:
+          pattern: "CloudNativePG generated the database password in the Secret test-immich-postgresql-app"
+
+  - it: no generated password with a value
+    set:
+      redis.password.value: s3cret
+      postgres.password.value: pw
+      server.httpRoute.enabled: true
+      server.httpRoute.hostnames: ["{{ .Release.Name }}.example.com"]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "redis-password-generated"
+      - notMatchRegexRaw:
+          pattern: "postgresql-app"
+      - matchRegexRaw:
+          pattern: "http://test.example.com"

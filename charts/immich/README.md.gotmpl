@@ -13,31 +13,59 @@
 
 {{ template "chart.requirementsSection" . }}
 
-### Required
+Immich runs as three workloads: `server` (web UI and API), `microservices` (background jobs such as thumbnails, metadata extraction and transcoding) and `machine-learning` (smart search, face recognition, OCR). The chart bundles a CloudNativePG database and Valkey.
 
-None
+## Prerequisites
+
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [CloudNativePG](https://cloudnative-pg.io/) 1.30 or newer | the bundled PostgreSQL `Cluster` (the `vchord` ImageVolume extension also needs Kubernetes 1.35 or newer with containerd 2.1 or newer) | `postgres.enabled: false` (external PostgreSQL 14 to 19 with `vchord`) |
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `redis.password` | `redis.password.value` or `redis.password.secretKeyRef` (or `generate: false` together with one of them), or an external Redis (`redis.host`) |
 
 ### Optional
 
-- [CloudNativePG](https://cloudnative-pg.io/) operator (1.30+) when using the bundled PostgreSQL cluster (`postgres.enabled: true`, the default). The chart relies on the operator to provision and manage the database. The bundled cluster injects the `vchord` extension through the CNPG ImageVolume extension mechanism, which additionally requires Kubernetes 1.35+ with containerd 2.1+
-- [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) when using `postgres.backup.method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
-- [Prometheus Operator](https://prometheus-operator.dev/) (CRDs) when enabling `monitoring.serviceMonitors`
-- [metrics-server](https://github.com/kubernetes-sigs/metrics-server) or similar when using Horizontal Pod Autoscaling (`autoscaling`)
-- An Ingress controller (e.g. [ingress-nginx](https://kubernetes.github.io/ingress-nginx/)) when exposing the server via `server.ingress`
-- [Gateway API](https://gateway-api.sigs.k8s.io/) when exposing the server via `server.httpRoute`
-- An external PostgreSQL instance when disabling the bundled cluster (`postgres.enabled: false`)
-- Storage supporting `ReadWriteMany` access modes for the media volume and, with `persistence.modelCache.type: pvc` (the default), the machine-learning model cache
-- GPU device plugins when running the machine-learning workload with hardware acceleration
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled`, `postgres.podMonitor.enabled` |
+| [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) | `postgres.backup` with `method: plugin` and recovery from an object store |
+| [VolumeSnapshot](https://kubernetes-csi.github.io/docs/snapshot-controller.html) CRDs | `postgres.backup` with `method: volumeSnapshot` and `postgres.recovery.volumeSnapshots` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `server.httpRoute.enabled` |
+
+Other requirements:
+
+- Storage with `ReadWriteMany` for the media volume and the model cache, unless all pods run on one node or you use `existingClaim` (see [Persistence](#persistence)).
+- An Ingress controller or a Gateway that allows large uploads (see [Reverse proxy](#reverse-proxy)).
+- [metrics-server](https://github.com/kubernetes-sigs/metrics-server) for the Horizontal Pod Autoscalers, and GPU device plugins for hardware acceleration.
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-redis-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and limits, with a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
 
 ## Quick start
 
-Prerequisites: The CloudNativePG operator, an Ingress controller and `ReadWriteMany` storage.
-
-The chart works out of the box with sensible defaults. The bundled CloudNativePG
-cluster generates a random database password itself, which the workloads resolve
-from the operator-managed `<fullname>-postgresql-app` Secret, so no credentials
-need to be supplied. The only values you typically need to set are for external
-access:
+The chart has no required values. CloudNativePG creates the database and its password, and the External Secrets Operator generates the Valkey password. Set what exposes Immich:
 
 ```yaml
 server:
@@ -50,23 +78,22 @@ server:
             pathType: Prefix
 ```
 
-Most ingress controllers limit the request body size by default, which breaks
-video uploads; see [Reverse proxy](#reverse-proxy) for the required settings.
+Most ingress controllers limit the request body size by default, which breaks video uploads; see [Reverse proxy](#reverse-proxy) for the required settings.
+
+## Running Immich
+
+- The root filesystem of every container is read-only. The server and microservices write to the media volume only (`/data`: uploads, thumbnails, encoded videos and the database dumps); machine learning writes to the model cache (`/cache`) and a `/tmp` `emptyDir` limited to `64Mi`. The CPU images were measured; if a hardware-accelerated machine-learning image needs another writable path, add an `emptyDir` with `machineLearning.volumes` and `machineLearning.volumeMounts`.
+- The microservices worker has no endpoint, so it has no probes by default. A crashed worker exits and Kubernetes restarts the pod.
+- `MACHINE_LEARNING_REQUEST_THREADS` follows the CPU limit of machine learning (Python counts the CPUs of the node, not the limit). The server and microservices size their thread pools from the CPU limit themselves. FFmpeg uses the admin setting *Video Transcoding Settings > Threads* (`0` uses every CPU of the node).
+- Machine learning listens on `machineLearning.service.port` (`IMMICH_PORT`).
 
 ## Reverse proxy
 
-Immich must be served on the root path of a (sub)domain; sub-paths such as
-`/immich` are not supported. The proxy in front of the server must allow large
-uploads, long requests and WebSockets, and forward the `Host`, `X-Real-IP`,
-`X-Forwarded-Proto` and `X-Forwarded-For` headers
-([Immich docs](https://docs.immich.app/administration/reverse-proxy)).
-Otherwise photos upload but videos fail, or the web UI shows *Server Offline*.
+Immich must be served on the root path of a (sub)domain; sub-paths such as `/immich` are not supported. The proxy in front of the server must allow large uploads, long requests and WebSockets, and forward the `Host`, `X-Real-IP`, `X-Forwarded-Proto` and `X-Forwarded-For` headers ([Immich docs](https://docs.immich.app/administration/reverse-proxy)). Otherwise photos upload but videos fail, or the web UI shows *Server Offline*.
 
-Set `server.trustedProxies` to the addresses of the proxy (e.g. the pod CIDR of
-the ingress controller), so Immich uses the forwarded client IP.
+Set `server.trustedProxies` to the addresses of the proxy (e.g. the pod CIDR of the ingress controller), so Immich uses the forwarded client IP.
 
-Ingress (example annotations for ingress-nginx; other controllers have
-equivalents):
+Ingress (example annotations for ingress-nginx; other controllers have equivalents):
 
 ```yaml
 server:
@@ -91,8 +118,7 @@ server:
           - immich.example.com
 ```
 
-Gateway API (request body limits are implementation-specific, e.g. a
-`ClientTrafficPolicy` in Envoy Gateway):
+Gateway API (request body limits are implementation-specific, e.g. a `ClientTrafficPolicy` in Envoy Gateway):
 
 ```yaml
 server:
@@ -112,16 +138,11 @@ server:
           request: 600s
 ```
 
-If the proxy uses the Let's Encrypt `http-01` challenge, make sure
-`/.well-known/immich` is still routed to Immich; the mobile app relies on it.
+If the proxy uses the Let's Encrypt `http-01` challenge, make sure `/.well-known/immich` is still routed to Immich; the mobile app relies on it.
 
 ## Hardware acceleration
 
-Both the machine-learning workload (smart search, face recognition) and the
-server/microservices workloads (video transcoding is executed by the
-microservices worker) can be hardware accelerated. Each manufacturer uses
-a dedicated image tag suffix for machine learning and a matching backend for
-transcoding, as summarized below:
+Both the machine-learning workload (smart search, face recognition) and the microservices workload (video transcoding) can be hardware accelerated. Each manufacturer uses a dedicated image tag suffix for machine learning and a matching backend for transcoding:
 
 | Manufacturer | ML image suffix | ML backend | Transcoding backend |
 |--------------|-----------------|------------|---------------------|
@@ -131,26 +152,21 @@ transcoding, as summarized below:
 | Rockchip     | `-rknn`         | RKNN       | `rkmpp`             |
 | ARM Mali     | `-armnn`        | ARM NN     | `vaapi`             |
 
+`machineLearning.runtimeClassName` and `microservices.runtimeClassName` select a RuntimeClass, e.g. `nvidia` for the NVIDIA Container Toolkit. The hardware-accelerated images were not tested with the read-only root filesystem (see [Running Immich](#running-immich)).
+
 ### Machine learning per manufacturer
 
-Single out the accelerator, request its device resource, pin the pods to GPU
-nodes and tolerate node taints.
+Single out the accelerator, request its device resource, pin the pods to GPU nodes and tolerate node taints.
 
-> The device resource names below are vendor-specific examples. `nvidia.com/gpu`
-> is the standard NVIDIA resource; `amd.com/gpu`, `gpu.intel.com/i915`,
-> `rockchip.com/rknpu` and `mali.com/gpu` are only available if the matching
-> device plugin/operator is installed in your cluster. If no plugin advertises a
-> resource, omit `resources` entirely — selecting a node via `nodeSelector` and
-> `tolerations` is then sufficient:
+> The device resource names below are vendor-specific examples. `nvidia.com/gpu` is the standard NVIDIA resource; `amd.com/gpu`, `gpu.intel.com/i915`, `rockchip.com/rknpu` and `mali.com/gpu` are only available if the matching device plugin/operator is installed in your cluster. If no plugin advertises a resource, leave it out of `resources`: selecting a node via `nodeSelector` and `tolerations` is then sufficient.
 
 ```yaml
 # NVIDIA
 machineLearning:
   image:
     tagSuffix: "-cuda" # requires compute capability >= 5.2
+  runtimeClassName: nvidia
   resources:
-    requests:
-      nvidia.com/gpu: "1"
     limits:
       nvidia.com/gpu: "1"
   nodeSelector:
@@ -166,8 +182,6 @@ machineLearning:
   image:
     tagSuffix: "-rocm" # requires an AMDGPU driver and ~35GiB free disk space
   resources:
-    requests:
-      amd.com/gpu: "1"
     limits:
       amd.com/gpu: "1"
   nodeSelector:
@@ -183,8 +197,6 @@ machineLearning:
   image:
     tagSuffix: "-openvino" # for Iris Xe, Arc and iGPUs
   resources:
-    requests:
-      gpu.intel.com/i915: "1"
     limits:
       gpu.intel.com/i915: "1"
   nodeSelector:
@@ -200,11 +212,9 @@ machineLearning:
   image:
     tagSuffix: "-rknn" # RK3566, RK3568, RK3576 or RK3588 (RKNPU driver >= 0.9.8)
   resources:
-    requests:
-      rockchip.com/rknpu: "1"
     limits:
       rockchip.com/rknpu: "1"
-  extraEnv:
+  env:
     MACHINE_LEARNING_RKNN_THREADS: "3"
 ```
 
@@ -214,39 +224,29 @@ machineLearning:
   image:
     tagSuffix: "-armnn" # /dev/mali0 required on the host
   resources:
-    requests:
-      mali.com/gpu: "1"
     limits:
       mali.com/gpu: "1"
-  extraEnv:
+  env:
     MACHINE_LEARNING_ANN_FP16_TURBO: "true"
 ```
 
-For multiple GPUs, pin device IDs and spawn a worker per device via
-`MACHINE_LEARNING_DEVICE_IDS` and `MACHINE_LEARNING_WORKERS`:
+For multiple GPUs, pin device IDs and spawn a worker per device via `MACHINE_LEARNING_DEVICE_IDS` and `MACHINE_LEARNING_WORKERS`. Each worker loads its own copy of the models, so raise the memory limit too:
 
 ```yaml
 machineLearning:
   image:
     tagSuffix: "-cuda"
-  extraEnv:
+  env:
     MACHINE_LEARNING_DEVICE_IDS: "0,1"
     MACHINE_LEARNING_WORKERS: "2"
 ```
 
 ### Transcoding per manufacturer
 
-Video transcoding is executed by the microservices worker. Hardware transcoding
-needs two things:
+Video transcoding is executed by the microservices worker. Hardware transcoding needs two things:
 
-1. Device access for the microservices pods, usually through a device plugin
-   resource (e.g. the NVIDIA GPU Operator or the Intel GPU plugin). The pod may
-   also need the GID of the host `render` group in
-   `microservices.podSecurityContext.supplementalGroups`.
-2. The acceleration API, selected in the admin UI (*Administration > Settings >
-   Video Transcoding Settings > Hardware Acceleration*) or, when the config file
-   is used, via `config.content.ffmpeg.accel` (`nvenc`, `qsv`, `vaapi` or
-   `rkmpp`).
+1. Device access for the microservices pods, usually through a device plugin resource (e.g. the NVIDIA GPU Operator or the Intel GPU plugin). The pod may also need the GID of the host `render` group in `microservices.podSecurityContext.supplementalGroups`.
+2. The acceleration API, selected in the admin UI (*Administration > Settings > Video Transcoding Settings > Hardware Acceleration*) or, when the config file is used, via `config.content.ffmpeg.accel` (`nvenc`, `qsv`, `vaapi` or `rkmpp`).
 
 ```yaml
 # Intel (Quick Sync) with the Intel GPU device plugin
@@ -259,6 +259,7 @@ microservices:
 ```yaml
 # NVIDIA (NVENC) with the NVIDIA GPU Operator, configured via the config file
 microservices:
+  runtimeClassName: nvidia
   resources:
     limits:
       nvidia.com/gpu: "1"
@@ -269,49 +270,38 @@ config:
       accelDecode: true
 ```
 
-> Setting `config.content` makes the whole admin settings UI read-only (see
-> [Configuration file](#configuration-file)). Prefer the admin UI if you do not
-> manage the remaining settings through the config file.
+> Setting `config.content` makes the whole admin settings UI read-only (see [Configuration file](#configuration-file)). Prefer the admin UI if you do not manage the remaining settings through the config file.
 
-For prerequisites, vendor-specific setup (e.g. `/dev/dri` access, NVIDIA
-Container Toolkit, libmali firmware) and supported codecs, see the
-[Immich hardware transcoding docs](https://docs.immich.app/features/hardware-transcoding).
+For prerequisites, vendor-specific setup (e.g. `/dev/dri` access, NVIDIA Container Toolkit, libmali firmware) and supported codecs, see the [Immich hardware transcoding docs](https://docs.immich.app/features/hardware-transcoding).
 
 ## External libraries
 
-[External libraries](https://docs.immich.app/features/libraries) import existing
-photo folders without copying them. Mount the folder into both the server and the
-microservices workloads at the same path with `extraVolumes`/`extraVolumeMounts`,
-then add that path as an import path in the admin UI:
+[External libraries](https://docs.immich.app/features/libraries) import existing photo folders without copying them. Mount the folder into both the server and the microservices workloads at the same path with `volumes`/`volumeMounts`, then add that path as an import path in the admin UI:
 
 ```yaml
 server:
-  extraVolumes: &photos
+  volumes: &photos
     - name: photos
       nfs:
         server: nas.example.com
         path: /volume1/photos
-  extraVolumeMounts: &photosMount
+  volumeMounts: &photosMount
     - name: photos
       mountPath: /mnt/photos
       readOnly: true
 microservices:
-  extraVolumes: *photos
-  extraVolumeMounts: *photosMount
+  volumes: *photos
+  volumeMounts: *photosMount
 ```
 
 ## Scaling machine learning
 
-The machine-learning workload is stateless: the server reaches all replicas
-through a single Service, which spreads the requests. It can therefore run
-several replicas on different nodes, scaled manually (`replicaCount`) or by
-the HorizontalPodAutoscaler (`autoscaling`). The model cache must not be bound
-to a node, so `persistence.modelCache.type` offers two options:
+The machine-learning workload is stateless: the server reaches all replicas through a single Service, which spreads the requests. It can therefore run several replicas on different nodes, scaled manually (`replicaCount`) or by the HorizontalPodAutoscaler (`autoscaling`). The model cache must not be bound to a node:
 
-| `type` | Volume | Trade-off |
-|--------|--------|-----------|
-| `pvc` (default) | `ReadWriteMany` PVC shared by all replicas | Models are downloaded once; requires RWX storage (e.g. NFS, CephFS) |
-| `emptyDir` | Per pod, up to `sizeLimit` | Works on any cluster; each new pod downloads the models again |
+| `persistence.modelCache` | Volume | Trade-off |
+|--------------------------|--------|-----------|
+| `enabled: true` (default) | `ReadWriteMany` PVC shared by all replicas | Models are downloaded once; requires RWX storage (e.g. NFS, CephFS) |
+| `enabled: false` | `emptyDir` per pod, up to `sizeLimit` | Works on any cluster; each new pod downloads the models again |
 
 ```yaml
 machineLearning:
@@ -330,74 +320,21 @@ machineLearning:
           app.kubernetes.io/component: machine-learning
 persistence:
   modelCache:
-    type: emptyDir
+    enabled: false
 ```
 
 Keep in mind:
 
-- **Job concurrency limits throughput.** Each microservices replica processes
-  only as many ML jobs in parallel as configured (defaults: `smartSearch: 2`,
-  `faceDetection: 2`, `ocr: 1`), so more ML replicas only help if the job
-  concurrency (*Administration > Settings > Job Settings* or
-  `config.content.job`) or the number of microservices replicas is raised too.
-- **Scale on CPU.** Loaded models stay in memory until
-  `MACHINE_LEARNING_MODEL_TTL` (default 300 s) expires, so memory-based scaling
-  rarely scales down. The default `behavior` delays scale-down by 10 minutes.
-- **Cold starts.** A new replica loads (and with `emptyDir` downloads) models on
-  its first request. Preload them via `machineLearning.extraEnv`, e.g.
-  `MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: ViT-B-32__openai`.
-- **GPUs.** CPU utilization does not reflect GPU load. Scale GPU replicas
-  manually or with external metrics (e.g. KEDA with DCGM metrics).
+- **Job concurrency limits throughput.** Each microservices replica processes only as many ML jobs in parallel as configured (defaults: `smartSearch: 2`, `faceDetection: 2`, `ocr: 1`), so more ML replicas only help if the job concurrency (*Administration > Settings > Job Settings* or `config.content.job`) or the number of microservices replicas is raised too.
+- **Scale on CPU.** Loaded models stay in memory until `MACHINE_LEARNING_MODEL_TTL` (default 300 s) expires, so memory-based scaling rarely scales down. The default `behavior` delays scale-down by 10 minutes.
+- **Cold starts.** A new replica loads (and with `emptyDir` downloads) models on its first request. Preload them via `machineLearning.env`, e.g. `MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: ViT-B-32__openai`.
+- **GPUs.** CPU utilization does not reflect GPU load. Scale GPU replicas manually or with external metrics (e.g. KEDA with DCGM metrics).
 
-See the [Immich environment variables](https://docs.immich.app/install/environment-variables#machine-learning)
-for all machine-learning tuning options.
-
-## Upload optimizer
-
-[Immich Upload Optimizer](https://github.com/miguelangel-nubla/immich-upload-optimizer)
-is a smart upload proxy that losslessly recompresses images and transcodes videos
-(optionally hardware accelerated) before they reach Immich. Enable the bundled
-sub-chart with:
-
-```yaml
-upload-optimizer:
-  enabled: true
-```
-
-`upstream` defaults to the bundled server Service, computed from `.Release.Name`
-(matching this chart's own default naming). If you set the top-level `nameOverride`
-or `fullnameOverride`, override `upload-optimizer.upstream` to match the server
-Service name.
-
-Enabling `upload-optimizer` does **not** change `server.ingress`/`server.httpRoute`.
-Point clients at the proxy instead of the server directly by configuring the
-sub-chart's own `upload-optimizer.ingress`/`upload-optimizer.httpRoute` (disabled by
-default, same as `server.ingress`/`server.httpRoute`):
-
-```yaml
-upload-optimizer:
-  enabled: true
-  ingress:
-    enabled: true
-    hosts:
-      - host: immich.example.com
-        paths:
-          - path: /
-            pathType: Prefix
-```
-
-See the [immich-upload-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer)
-for the full set of values (`config.tasks`, `resources`, hardware acceleration, ...).
+See the [Immich environment variables](https://docs.immich.app/install/environment-variables#machine-learning) for all machine-learning tuning options.
 
 ## Configuration file
 
-Immich features that are not exposed as dedicated values (e.g. `oauth`, `ffmpeg`,
-`job` concurrency, `notifications.smtp`, `machineLearning` tuning, `theme`,
-`trash`, ...) can be provided through the [Immich config file](https://docs.immich.app/install/config-file).
-Configure the base settings in `config.content` as a YAML map. The base config is
-stored in a plaintext ConfigMap, so any sensitive values must NOT be hardcoded
-there - write them as `${UPPER_SNAKE_CASE}` placeholders and provide the matching
-values under `config.env`:
+Immich features that are not exposed as dedicated values (e.g. `oauth`, `ffmpeg`, `job` concurrency, `notifications.smtp`, `machineLearning` tuning, `theme`, `trash`, ...) can be provided through the [Immich config file](https://docs.immich.app/install/config-file). Configure the base settings in `config.content` as a YAML map. The base config is stored in a plaintext ConfigMap, so sensitive values must not be written there: write them as `${UPPER_SNAKE_CASE}` placeholders and provide the matching values under `config.env`:
 
 ```yaml
 config:
@@ -416,7 +353,7 @@ config:
           password: ${SMTP_PASSWORD}            # placeholder, not the value
   env:
     OAUTH_CLIENT_SECRET:
-      value: "<client-secret>"                  # plain value
+      value: "<client-secret>"                  # stored in the Secret <fullname>-config-env
     SMTP_PASSWORD:
       secretKeyRef:                             # existing Kubernetes Secret
         name: smtp-secret
@@ -427,112 +364,133 @@ config:
         key: brand
 ```
 
-> Setting `config.content` sets `IMMICH_CONFIG_FILE`, which makes the admin
-> settings UI read-only: every setting is then managed through `config.content`
-> (unset keys use the Immich defaults). Leave `config.content` empty (the default)
-> to configure Immich through the web UI instead.
+> Setting `config.content` sets `IMMICH_CONFIG_FILE`, which makes the admin settings UI read-only: every setting is then managed through `config.content` (unset keys use the Immich defaults). Leave `config.content` empty (the default) to configure Immich through the web UI instead.
 
-At pod start an init container in both the server and the microservices pods
-replaces every `${TOKEN}` placeholder with the value of the matching environment
-variable set on the init container (`config.env` provides those variables) and
-writes the final file to an in-memory volume (`emptyDir` with `medium: Memory`)
-that Immich reads via `IMMICH_CONFIG_FILE` at the fixed path
-`/config/immich.yaml`. The ConfigMap therefore never contains secrets.
-Both workloads need the file: the microservices worker runs the jobs (e.g.
-`ffmpeg`, `machineLearning`, `notifications`) that read these settings.
-Placeholders must occupy an entire YAML scalar (e.g. `clientSecret: ${OAUTH_CLIENT_SECRET}`);
-the value is YAML-quoted on substitution. A `${TOKEN}` with no matching
-`config.env` entry (i.e. no matching environment variable) is left unresolved.
+At pod start the init container `config-init` in both the server and the microservices pods replaces every `${TOKEN}` placeholder with the value of the matching environment variable (`config.env` provides those variables) and writes the final file to an in-memory volume (`emptyDir` with `medium: Memory`) that Immich reads via `IMMICH_CONFIG_FILE` at the fixed path `/config/immich.yaml`. The ConfigMap therefore never contains secrets. A `value` is stored in the chart-managed Secret `<fullname>-config-env` and read through `secretKeyRef`, like every other secret value. Both workloads need the file: the microservices worker runs the jobs (e.g. `ffmpeg`, `machineLearning`, `notifications`) that read these settings. Placeholders must occupy an entire YAML scalar (e.g. `clientSecret: ${OAUTH_CLIENT_SECRET}`); the value is YAML-quoted on substitution. A `${TOKEN}` with no matching `config.env` entry is left unresolved.
 
-> Prefer `secretKeyRef`/`configMapRef` for real secrets. A plain `value` ends up
-> in your chart values / GitOps repository and is only recommended for testing.
+> Prefer `secretKeyRef`/`configMapRef` for real secrets. A `value` ends up in your chart values and the Helm release.
+
+## Metrics
+
+`metrics.enabled` sets `IMMICH_TELEMETRY_INCLUDE=all`, opens the port `metrics-api` (8081) on the server Service and creates the Service `<fullname>-microservices` with the port `metrics-ms` (8082). `serviceMonitor.enabled` creates a ServiceMonitor for each (Prometheus Operator CRDs required).
+
+Immich v3.4.2 answers every request on the metrics ports with `400 Bad Request` while it listens on `::`, its default (measured). Until this is fixed upstream, let it listen on IPv4 (not for IPv6-only clusters):
+
+```yaml
+metrics:
+  enabled: true
+server:
+  env:
+    IMMICH_HOST: "0.0.0.0"
+microservices:
+  env:
+    IMMICH_HOST: "0.0.0.0"
+```
 
 ## Persistence
 
-The media volume (`persistence.media`, mounted at `/data`) holds the original
-photos and videos. The media PVC and the PostgreSQL `Cluster` are both
-annotated with `helm.sh/resource-policy: keep` by default
-(`persistence.media.keep`, `postgres.keep`), so Helm skips deleting them on
-`helm uninstall` and Argo CD (>= 2.7) treats the annotation like
-`argocd.argoproj.io/sync-options: Delete=false` when the Application is
-deleted. The PVCs of the CloudNativePG cluster are owned by the `Cluster` and
-stay with it. A reinstall with the same release name and namespace adopts both
-again.
+The media volume (`persistence.media`, mounted at `/data`) holds the original photos and videos, the thumbnails, the encoded videos and the database dumps. The server and microservices pods share it, so `persistence.media.enabled: false` requires `existingClaim`. Pods on several nodes need `ReadWriteMany` storage.
 
-The annotation does not cover Argo CD auto-prune when a resource disappears
-from the rendered manifests (e.g. `postgres.enabled: false`). To protect
-against that, add `argocd.argoproj.io/sync-options: Prune=false` through
-`persistence.media.annotations` and `postgres.annotations`.
+The chart sets no retention policy: `helm uninstall` deletes the PVCs it created. To keep them, annotate them through `persistence.<name>.annotations`:
 
-A kept `Cluster` keeps running, but the `ScheduledBackup` is deleted with the
-release, and so is the `ObjectStore` if the chart created it
-(`postgres.backup.objectStore.create`). While WAL archiving is enabled
-(`postgres.backup.enabled` with `method: plugin`, or with an object store for
-`method: volumeSnapshot`), the kept `Cluster` still archives into that deleted
-`ObjectStore`. Every attempt fails, and PostgreSQL keeps the WAL files on the
-database volume until it is full. To avoid this, set
-`postgres.backup.enabled: false` and upgrade before uninstalling, or archive
-into an `ObjectStore` managed outside the release
-(`postgres.backup.objectStore.create: false` and
-`postgres.backup.objectStore.name`). Otherwise reinstall or delete the kept
-`Cluster` promptly.
-
-Delete both manually once they are no longer needed:
-
-```sh
-kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql   # its PVCs go with it
-kubectl delete pvc <fullname>-media
+```yaml
+persistence:
+  media:
+    annotations:
+      helm.sh/resource-policy: keep
 ```
 
-The annotation protects the PVC object, not the underlying volume. As a second
-layer, provision the media volume from a StorageClass with
-`reclaimPolicy: Retain`, so the PersistentVolume and its data survive even if the
-PVC is deleted (re-binding it then requires manual steps).
+GitOps tools have their own annotations for the same purpose, e.g. Argo CD's `argocd.argoproj.io/sync-options: Delete=false`, and for prune protection when a resource disappears from the rendered manifests (`argocd.argoproj.io/sync-options: Prune=false`). The annotation protects the PVC object, not the underlying volume: as a second layer, provision the media volume from a StorageClass with `reclaimPolicy: Retain`.
 
 ## Database
 
 By default the chart deploys a CloudNativePG `Cluster` (`postgres.enabled: true`).
 
+### Retention
+
+Deleting the release or the `Cluster` deletes the PVCs of the database. To keep the `Cluster` when the release is uninstalled, annotate it through `postgres.annotations`:
+
+```yaml
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+The PVCs belong to the Cluster and stay with it. Reinstalling under the same release name and namespace adopts the Cluster again.
+
+- A kept `Cluster` keeps running, but the `ScheduledBackup` is deleted with the release, and so is the `ObjectStore` if the chart created it (`postgres.backup.objectStore.create`). While WAL archiving is enabled (`postgres.backup.enabled` with `method: plugin`, or with an object store for `method: volumeSnapshot`), the kept `Cluster` still archives into that deleted `ObjectStore`. Every attempt fails, and PostgreSQL keeps the WAL files on the database volume until it is full. To avoid this, set `postgres.backup.enabled: false` and upgrade before uninstalling, or archive into an `ObjectStore` managed outside the release (`postgres.backup.objectStore.create: false` and `postgres.backup.objectStore.name`). Otherwise reinstall or delete the kept `Cluster` promptly.
+- Delete the Cluster manually when it is no longer needed: `kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`.
+
+### Bundled CloudNativePG cluster
+
+The chart creates the CloudNativePG `Cluster` `<fullname>-postgresql`, and Immich connects to its read-write Service `<fullname>-postgresql-rw`. The connection is encrypted and the server certificate is verified against the CNPG CA (Secret `<fullname>-postgresql-ca`, mounted at `/etc/immich/db-ca` and passed with `NODE_EXTRA_CA_CERTS`; `postgres.sslMode` empty, i.e. `verify-full`). The database user `postgres.username` owns the database, so only `value` is supported.
+
+`DB_USERNAME` and `DB_PASSWORD` come from, in this order:
+
+1. `postgres.bootstrapSecretOverride`: an existing Secret with `username` and `password`,
+2. `postgres.password.secretKeyRef`: an existing Secret with `username` and `password` (`key` must be `password`),
+3. `postgres.password.value`: stored in the Secret `<fullname>-postgresql-credentials`,
+4. otherwise the Secret `<fullname>-postgresql-app` generated by CloudNativePG.
+
+The Secret `<fullname>-postgresql-credentials` is of type `Opaque`, unlike the `kubernetes.io/basic-auth` Secret of other charts in this repository: Kubernetes does not allow changing the type of an existing Secret, so switching would break every upgrade of a release that sets `postgres.password.value`. CloudNativePG reads it all the same.
+
+### External database
+
+```yaml
+postgres:
+  enabled: false
+  host: postgres.example.com
+  database: immich
+  username:
+    value: immich
+  password:
+    secretKeyRef:
+      name: immich-db
+      key: password
+  sslMode: verify-full
+  caSecretKeyRef:
+    name: postgres-ca
+    key: ca.crt
+```
+
+Immich needs PostgreSQL 14 to 19 with the `vchord` extension; see the [Immich docs](https://docs.immich.app/administration/postgres-standalone/). `postgres.username` is a secret object too: with an external database, `secretKeyRef` reads the user name from a Secret, independently of the source of the password.
+
+### TLS
+
+`postgres.sslMode` sets `DB_SSL_MODE`. Immich (postgres.js) knows `disable`, `allow`, `prefer`, `require` and `verify-full`, and refuses to start with `verify-ca`, so the chart fails rendering for it:
+
+| `postgres.sslMode` | Bundled `Cluster` | External database |
+|--------------------|-------------------|-------------------|
+| empty (default) | `verify-full` against the CNPG CA | `require` |
+| `disable`, `allow`, `prefer` | as set | as set |
+| `require` | encrypted, not verified | encrypted, not verified |
+| `verify-ca` | fails rendering: use `verify-full` | fails rendering: use `verify-full` |
+| `verify-full` | verifies the CA and the host name | verifies against `caSecretKeyRef` (mounted and passed with `NODE_EXTRA_CA_CERTS`), or a publicly trusted certificate |
+
+An external database without TLS needs `postgres.sslMode: disable`. The database dumps of Immich (`pg_dumpall`) do not get these settings: they connect with the libpq default `prefer`, encrypted but not verified.
+
 ### PostgreSQL and VectorChord versions
 
-The PostgreSQL major version is declared exactly once, as the leading number of
-`postgres.image.tag`. The `vchord` ImageVolume extension image
-(`<postgres.vchord.repository>:pg<major>-v<postgres.vchord.version>`) and its
-library/control paths are derived from it, so the PostgreSQL image and the
-extension always match:
+The PostgreSQL major version is declared exactly once, as the leading number of `postgres.image.tag`. The `vchord` ImageVolume extension image (`<postgres.vchord.repository>:pg<major>-v<postgres.vchord.version>`) and its library/control paths are derived from it, so the PostgreSQL image and the extension always match:
 
 ```yaml
 postgres:
   image:
-    tag: "18.6-standard-trixie"   # PostgreSQL 18 -> vchord-scratch:pg18-v1.1.1
+    tag: "18.7-standard-trixie"   # PostgreSQL 18 -> vchord-scratch:pg18-v1.1.1
   vchord:
     version: "1.1.1"
 ```
 
-Both values are tracked by Renovate (`renovate-custom-managers.json`):
+Both values are tracked by Renovate:
 
-- PostgreSQL minor/patch updates are proposed; major updates are disabled,
-  because changing the major version makes CloudNativePG perform an offline
-  in-place major upgrade. Bump the major version deliberately; `vchord` follows
-  automatically.
+- PostgreSQL minor/patch updates are proposed; major updates are disabled, because changing the major version makes CloudNativePG perform an offline in-place major upgrade. Bump the major version deliberately; `vchord` follows automatically.
 - `vchord` updates are limited to `< 2.0`, the range Immich supports.
-
-Every update runs through the CI install test, which bootstraps the CNPG
-cluster and creates the `vchord` extension, so an incompatible combination
-fails before it reaches `main`.
 
 ### Superuser
 
-Immich expects superuser privileges in its database
-([Immich docs](https://docs.immich.app/administration/postgres-standalone/)):
-its built-in daily database dump uses `pg_dumpall`, and after a `vchord`
-upgrade it runs `ALTER EXTENSION vchord UPDATE` and reindexes automatically.
-The chart therefore grants the `postgres.user` role superuser privileges through
-CNPG declarative role management (`postgres.superuser: true`). The role is
-dedicated to this cluster.
+Immich expects superuser privileges in its database ([Immich docs](https://docs.immich.app/administration/postgres-standalone/)): its built-in daily database dump uses `pg_dumpall`, and after a `vchord` upgrade it runs `ALTER EXTENSION vchord UPDATE` and reindexes automatically. The chart therefore grants the `postgres.username` role superuser privileges through CNPG declarative role management (`postgres.superuser: true`). The role is dedicated to this cluster.
 
-With `postgres.superuser: false`, Immich's database backups fail and you must
-run the following after every `vchord` upgrade:
+With `postgres.superuser: false`, Immich's database backups fail and you must run the following after every `vchord` upgrade:
 
 ```sql
 ALTER EXTENSION vchord UPDATE;
@@ -542,17 +500,9 @@ REINDEX INDEX clip_index;
 
 ### Backups and recovery
 
-Immich creates a daily logical dump of its database in `/data/backups` on the
-media volume by default (*Administration > Settings > Database Dump Settings*). It
-requires `postgres.superuser: true`. Back up the media volume (at least
-`library`, `upload`, `profile` and `backups`) with your storage or backup tooling;
-see the [Immich backup docs](https://docs.immich.app/administration/backup-and-restore).
+Immich creates a daily logical dump of its database in `/data/backups` on the media volume by default (*Administration > Settings > Database Dump Settings*). It requires `postgres.superuser: true`. Back up the media volume (at least `library`, `upload`, `profile` and `backups`) with your storage or backup tooling; see the [Immich backup docs](https://docs.immich.app/administration/backup-and-restore).
 
-For point-in-time recovery, enable physical CNPG backups. With
-`method: plugin` the chart creates a Barman Cloud `ObjectStore`, enables WAL
-archiving and schedules base backups with a `ScheduledBackup`. This requires the
-[Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/docs/installation/)
-next to the CNPG operator:
+For point-in-time recovery, enable physical CNPG backups. With `method: plugin` the chart creates a Barman Cloud `ObjectStore`, enables WAL archiving and schedules base backups with a `ScheduledBackup`. This requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/docs/installation/) next to the CNPG operator:
 
 ```yaml
 postgres:
@@ -576,16 +526,9 @@ postgres:
           compression: gzip
 ```
 
-With `method: volumeSnapshot` the chart schedules CSI volume snapshots instead
-(set `postgres.backup.volumeSnapshot.className`). If
-`postgres.backup.objectStore.configuration` is set as well, WAL archiving to the
-object store is enabled for point-in-time recovery.
+With `method: volumeSnapshot` the chart schedules CSI volume snapshots instead (set `postgres.backup.volumeSnapshot.className`). If `postgres.backup.objectStore.configuration` is set as well, WAL archiving to the object store is enabled for point-in-time recovery.
 
-To restore, bootstrap a new cluster from the backup. Recovery only applies when
-the `Cluster` is created, so delete the existing `Cluster` first (its PVCs go
-with it; `helm uninstall` alone keeps it while `postgres.keep` is `true`)
-or install a new release. Archive the new cluster's WAL to a different
-`serverName`, because CloudNativePG refuses to write into a non-empty archive:
+To restore, bootstrap a new cluster from the backup. Recovery only applies when the `Cluster` is created, so delete the existing `Cluster` first (its PVCs go with it; an uninstall alone does not delete it if it is annotated with `helm.sh/resource-policy: keep`) or install a new release. Archive the new cluster's WAL to a different `serverName`, because CloudNativePG refuses to write into a non-empty archive:
 
 ```yaml
 postgres:
@@ -599,50 +542,100 @@ postgres:
     #   targetTime: "2026-01-01 00:00:00+00"
 ```
 
-Restore the media volume from the same point in time. If they differ, a
-database that is older than the media volume is the safer state (see
-[backup ordering](https://docs.immich.app/administration/backup-and-restore#backup-ordering)).
+Restore the media volume from the same point in time. If they differ, a database that is older than the media volume is the safer state (see [backup ordering](https://docs.immich.app/administration/backup-and-restore#backup-ordering)).
 
-### Credentials
+## Redis
 
-Without a password source, CloudNativePG generates a random password in the
-`<fullname>-postgresql-app` Secret. To provide your own credentials with the
-bundled cluster, reference a Secret with the keys `username` (equal to
-`postgres.user`) and `password`; CloudNativePG bootstraps the database from it:
+Immich keeps its job queues in Redis. By default the chart deploys the bundled [Valkey subchart](https://github.com/valkey-io/valkey-helm) with authentication: the External Secrets Operator generates the password into the Secret `<fullname>-redis-password-generated`, Immich reads it as `REDIS_PASSWORD`, and Valkey reads the same Secret through `valkey.auth.usersExistingSecret` and `valkey.auth.aclUsers.default.passwordKey`. The subchart cannot see `redis.password`, so these two values name the Secret themselves; rendering fails with the values to set if they do not match `redis.password`. The default of `usersExistingSecret` assumes the default `nameOverride`/`fullnameOverride`.
+
+With your own password, point Valkey at the same Secret:
 
 ```yaml
-postgres:
+redis:
   password:
     secretKeyRef:
-      name: immich-db-credentials
-      key: password   # must be "password"
+      name: immich-redis
+      key: password
+valkey:
+  auth:
+    usersExistingSecret: immich-redis
+    aclUsers:
+      default:
+        passwordKey: password
 ```
 
-## Upgrading
+With `redis.password.value`, the Secret is `<fullname>-redis-password` with the key `password`. The Valkey data lives on an `emptyDir`: a restarted Valkey loses the queued jobs, which Immich queues again with its nightly jobs or *Administration > Jobs*.
 
-### From 0.1.x
+For an external Redis, set `redis.host` and `valkey.enabled: false`. Nothing is generated then: set `redis.password` (and `redis.username` for an ACL user) only if the server requires them.
 
-Removed or renamed values fail rendering with a hint instead of being ignored.
+{{ template "chart.valuesSectionMd" . }}
 
-- `jwtSecret` and `server.transcodingDevice` were removed; Immich reads neither.
-  Configure hardware transcoding via `ffmpeg.accel` (admin UI or
-  `config.content`).
-- `IMMICH_CONFIG_FILE` is only set when `config.content` is not empty, so the
-  admin settings UI is editable again by default.
-- `postgres.image.tag` now pins the CNPG image (PostgreSQL 18 by default). If
-  your cluster runs another major version, set the tag to that version first;
-  otherwise CloudNativePG performs a major upgrade.
-- `postgres.extensions`/`postgres.sharedPreloadLibraries` were replaced by
-  `postgres.vchord`, `postgres.extraExtensions` and
-  `postgres.extraSharedPreloadLibraries`.
+## Upgrading to v2.0.0
+
+Before upgrading, keep the media volume and the database. `persistence.media.keep` and `postgres.keep` were `true` by default and set `helm.sh/resource-policy: keep` on the media PVC and on the CloudNativePG `Cluster`. Both keys are removed, so the next upgrade drops the annotations, and `helm uninstall` (or a GitOps prune) would delete the photos, the database and its PVCs. To keep the old behaviour, set both in your values before you upgrade (the model cache had no keep annotation; add it if you want to keep the downloaded models):
+
+```yaml
+persistence:
+  media:
+    annotations:
+      helm.sh/resource-policy: keep
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+The `Cluster` spec changes (resources, roles), so CloudNativePG restarts the database instance once: with `postgres.instances: 1` the database is unavailable for a short time. Take a backup first if the data matters.
+
+| Old key | New key |
+|---------|---------|
+| `server.extraEnv`, `microservices.extraEnv`, `machineLearning.extraEnv` | `<component>.env` |
+| `server.extraEnvFrom`, `microservices.extraEnvFrom`, `machineLearning.extraEnvFrom` (map of `valueFrom`) | `<component>.env` (a map value is a `valueFrom` object) |
+| `server.extraVolumes`, `microservices.extraVolumes`, `machineLearning.extraVolumes` | `<component>.volumes` |
+| `server.extraVolumeMounts`, `microservices.extraVolumeMounts`, `machineLearning.extraVolumeMounts` | `<component>.volumeMounts` |
+| `postgres.user: immich` | `postgres.username.value: immich` (a secret object; with the bundled `Cluster` only `value`) |
+| `postgres.keep: true` | `postgres.annotations: {helm.sh/resource-policy: keep}` |
+| `postgres.monitoring.enablePodMonitor` | `postgres.podMonitor.enabled` |
+| `persistence.media.keep: true` | `persistence.media.annotations: {helm.sh/resource-policy: keep}` |
+| `persistence.modelCache.type: pvc` / `emptyDir` | `persistence.modelCache.enabled: true` / `false` |
+| `monitoring.enabled` | `metrics.enabled` |
+| `monitoring.serviceMonitors.enabled`, `monitoring.interval`, `monitoring.scrapeTimeout`, `monitoring.annotations`, `monitoring.labels` | `serviceMonitor.enabled`, `.interval`, `.scrapeTimeout`, `.annotations`, `.labels` |
+| `monitoring.namespaceSelector`, `monitoring.honorLabels`, `monitoring.apiMetricsPort`, `monitoring.microservicesMetricsPort` | removed: the ServiceMonitors select their own namespace, `honorLabels` is always `true`, the ports are 8081 and 8082 |
+| `microservices.service.enabled` | removed: the microservices Service exists with `metrics.enabled` |
+| `redis.username: <user>` | `redis.username.value: <user>` (a secret object) |
+| `upload-optimizer.*` | removed, see below |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.media.keep`, for the keys removed in v1 (`jwtSecret`, `server.transcodingDevice`, `postgres.extensions`, `postgres.sharedPreloadLibraries`, `postgres.backup.barmanObjectStore`), for unknown keys and for wrong types, for example `postgres.username: immich` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. Values under `valkey` go to the subchart unchecked. The PVC names `<fullname>-media` and `<fullname>-machine-learning-cache` with their sizes and access modes, the Secret names `<fullname>-postgresql-credentials` (still of type `Opaque`) and `<fullname>-redis-password`, the Service names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-redis-password-generated` (`Password`, `ExternalSecret` and the generated Secret) and `<fullname>-config-env` (Secret with the `config.env` values).
+
+**The upload optimizer is removed.** The `immich-upload-optimizer` subchart (`upload-optimizer.enabled`) is no longer bundled; its upstream project is retired. If you used it, deploy the [immich-upload-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer) (or its successor immich-optimizer) as its own release in front of Immich, with the values your `upload-optimizer` block had, and `upstream` set to the server Service, e.g. `http://<fullname>:2283`. Point your Ingress or HTTPRoute at it as before.
+
+Behaviour changes:
+
+- **Valkey uses a password.** `valkey.auth.enabled` is `true` and `redis.password.generate` is `true`: the External Secrets Operator generates the password (see [Prerequisites](#prerequisites) and [Redis](#redis)). Valkey and all Immich pods restart; queued jobs in the non-persistent Valkey are lost and are queued again by the nightly jobs. If you set `redis.password` before, also set `valkey.auth.usersExistingSecret` and `passwordKey` as rendering asks. To keep Valkey without a password, set `valkey.auth.enabled: false` and `redis.password.generate: false`.
+- **Database TLS.** `postgres.sslMode` empty means `verify-full` with the bundled `Cluster` (the CNPG CA is mounted and passed with `NODE_EXTRA_CA_CERTS`) and `require` with an external database. Before, empty meant no TLS settings. An external database without TLS needs `postgres.sslMode: disable`. `verify-ca` fails rendering (see [TLS](#tls)).
+- `DB_USERNAME` comes from a Secret instead of the ConfigMap: with the bundled `Cluster` from the Secret the password comes from, with an external database from `postgres.username` (stored in `<fullname>-postgresql-credentials` for a `value`).
+- The root filesystem of every container is read-only; machine learning gets a `/tmp` `emptyDir` limited to `64Mi`.
+- Resources: CPU limits on every container (server, microservices and machine learning `2`, `config-init`, the test pod and Valkey `1`, the PostgreSQL instances `1`). Memory: microservices request `768Mi`, limit `3Gi` (was `512Mi`/`2Gi`); the PostgreSQL instances request and limit `2Gi` (was `256Mi`/`2Gi`); Valkey request `128Mi` (was `64Mi`), and its init container has resources. The Barman Cloud sidecar has default resources (`postgres.backup.objectStore.instanceSidecarConfiguration.resources`). The default limits need nodes that can fit them.
+- `MACHINE_LEARNING_REQUEST_THREADS` follows the CPU limit of machine learning (it used every CPU of the node).
+- Machine learning listens on `machineLearning.service.port` (`IMMICH_PORT`). Before, it always listened on `3003`, so another port broke the probes and the Service.
+- Probes: `null` (not `{}`) disables a probe; the microservices probes default to `null`; the `startupProbe` replaces `initialDelaySeconds`, which is gone from the liveness and readiness probes.
+- Pods set `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pods no longer mount the token of the `default` service account.
+- `config.env` values are stored in the Secret `<fullname>-config-env` instead of the pod spec; a `secretKeyRef` or `configMapRef` with `name` but no `key` fails rendering.
+- `persistence.*.existingClaim` and `server.httpRoute.hostnames` are rendered with `tpl`.
+- The PodMonitor of the database is named `<fullname>-postgresql` (was `<fullname>-postgresql-metrics`).
+- The pod annotation `checksum/immich-secrets` is renamed `checksum/secret` (one restart). `managed.roles` of the `Cluster` renders `connectionLimit` and `inherit` (no change in the database).
+- The test pod uses `busybox` `1.38.0` with resource limits and a read-only root filesystem.
+- New keys: per component `env`, `envFrom`, `volumes`, `volumeMounts`, `initContainers`, `priorityClassName`, `terminationGracePeriodSeconds`; `microservices.runtimeClassName`, `machineLearning.runtimeClassName`, `machineLearning.service.annotations`, `persistence.*.labels`, `persistence.modelCache.accessModes` and `sizeLimit` (was `persistence.modelCache.sizeLimit` with `type: emptyDir`), `postgres.inheritedMetadata`, `postgres.caSecretKeyRef`, `postgres.parameters`, `postgres.initdb`, `postgres.podMonitor.labels`, `serviceMonitor.relabelings` and `metricRelabelings`, `valkey.initResources`, `valkey.podSecurityContext`, `valkey.securityContext`.
+
+## Upgrading to v1.0.0
+
+Removed or renamed values fail rendering instead of being ignored.
+
+- `jwtSecret` and `server.transcodingDevice` were removed; Immich reads neither. Configure hardware transcoding via `ffmpeg.accel` (admin UI or `config.content`).
+- `IMMICH_CONFIG_FILE` is only set when `config.content` is not empty, so the admin settings UI is editable again by default.
+- `postgres.image.tag` now pins the CNPG image (PostgreSQL 18 by default). If your cluster runs another major version, set the tag to that version first; otherwise CloudNativePG performs a major upgrade.
+- `postgres.extensions`/`postgres.sharedPreloadLibraries` were replaced by `postgres.vchord`, `postgres.extraExtensions` and `postgres.extraSharedPreloadLibraries`.
 - The database role is a superuser by default (`postgres.superuser`).
-- `postgres.backup.barmanObjectStore`/`retentionPolicy` were replaced by
-  `postgres.backup.objectStore` (Barman Cloud Plugin).
-- `persistence.modelCache.enabled`/`accessModes` were replaced by
-  `persistence.modelCache.type` (`pvc` with `ReadWriteMany`, or `emptyDir`). The
-  model cache PVC is recreated as `<fullname>-machine-learning-cache`; models are
-  downloaded once again.
-
-{{ template "chart.valuesSection" . }}
+- `postgres.backup.barmanObjectStore`/`retentionPolicy` were replaced by `postgres.backup.objectStore` (Barman Cloud Plugin).
+- `persistence.modelCache.enabled`/`accessModes` were replaced by `persistence.modelCache.type` (`pvc` with `ReadWriteMany`, or `emptyDir`). The model cache PVC is recreated as `<fullname>-machine-learning-cache`; models are downloaded once again.
 
 {{ template "helm-docs.versionFooter" . }}

@@ -1,9 +1,8 @@
-# Install test rendering the Immich config file.
-#
-# The base config (with `${TOKEN}` placeholders) goes into a ConfigMap; the
-# substitution values are supplied via `config.env` and injected at pod start.
-# This exercises all three value sources: a plain `value`, an existing
-# `secretKeyRef` and a `configMapRef`.
+# The Immich config file: the base config (with ${TOKEN} placeholders) goes
+# into a ConfigMap, the values come from config.env and are substituted at
+# pod start. Exercises all three value sources: value (stored in the Secret
+# <fullname>-config-env), secretKeyRef and configMapRef. Also extra volumes
+# (an external library stand-in), trusted proxies and a numeric env value.
 
 config:
   content:
@@ -28,14 +27,32 @@ config:
         name: immich-ci-theme
         key: brand
 
+server:
+  trustedProxies:
+    - 10.244.0.0/16
+  volumes: &extLib
+    - name: external-library
+      emptyDir: {}
+  volumeMounts: &extLibMount
+    - name: external-library
+      mountPath: /mnt/external
+      readOnly: true
+microservices:
+  volumes: *extLib
+  volumeMounts: *extLibMount
+machineLearning:
+  env:
+    MACHINE_LEARNING_MODEL_TTL: 600
+
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
     accessModes:
       - ReadWriteOnce
   modelCache:
-    # Workaround: No ReadWriteMany storage in the CI, so use a per-pod cache
-    type: emptyDir
+    # No ReadWriteMany storage in kind: per-pod emptyDir model cache
+    enabled: false
 
 extraManifests:
   - |
@@ -52,21 +69,3 @@ extraManifests:
       name: immich-ci-theme
     data:
       brand: "immich-ci-brand"
-
-# Exercise extra volumes (external library stand-in) and non-string extraEnv values.
-server:
-  trustedProxies:
-    - 10.244.0.0/16
-  extraVolumes: &extLib
-    - name: external-library
-      emptyDir: {}
-  extraVolumeMounts: &extLibMount
-    - name: external-library
-      mountPath: /mnt/external
-      readOnly: true
-microservices:
-  extraVolumes: *extLib
-  extraVolumeMounts: *extLibMount
-machineLearning:
-  extraEnv:
-    MACHINE_LEARNING_MODEL_TTL: 600

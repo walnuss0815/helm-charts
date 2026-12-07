@@ -1,11 +1,14 @@
-{{- if and .Values.postgres.enabled .Values.postgres.monitoring.enablePodMonitor }}
+{{- if and .Values.postgres.enabled .Values.postgres.podMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: PodMonitor
 metadata:
-  name: {{ include "immich.databaseClusterName" . }}-metrics
+  name: {{ include "immich.databaseClusterName" . }}
   labels:
     {{- include "immich.labels" . | nindent 4 }}
     app.kubernetes.io/component: postgresql
+    {{- with .Values.postgres.podMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   selector:
     matchLabels:

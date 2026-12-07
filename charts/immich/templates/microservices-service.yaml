@@ -1,4 +1,4 @@
-{{- if or .Values.monitoring.enabled .Values.microservices.service.enabled }}
+{{- if .Values.metrics.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -14,7 +14,7 @@ spec:
   type: ClusterIP
   ports:
     - name: metrics-ms
-      port: {{ .Values.monitoring.microservicesMetricsPort }}
+      port: 8082
       targetPort: metrics-ms
       protocol: TCP
   selector:

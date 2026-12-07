@@ -1,16 +1,10 @@
-# Install test with the machine-learning workload disabled.
-# Uses the bundled CNPG Cluster (chart default) for the database.
-
+# Immich without the machine-learning workload.
 machineLearning:
   enabled: false
 
-# Bootstraps the bundled CNPG Cluster from the chart-managed Secret
-postgres:
-  password:
-    value: immich-ci-password
-
 persistence:
   media:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: the single node mounts the media
+    # volume ReadWriteOnce for the server and microservices pods
     accessModes:
       - ReadWriteOnce

@@ -1685,6 +1685,26 @@ entries:
   immich-upload-optimizer:
   - apiVersion: v2
     appVersion: v0.5.6
+    created: "2026-12-07T14:55:48.531442605Z"
+    description: A Helm chart for Immich Upload Optimizer, the smart upload proxy
+      that optimizes images losslessly and transcodes videos with hardware acceleration
+      before they reach Immich
+    digest: 2d75de13f6d297f50981a11de34e0be5711c8c0f1f990235fe82188113c39826
+    home: https://github.com/miguelangel-nubla/immich-upload-optimizer
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-upload-optimizer
+    sources:
+    - https://github.com/miguelangel-nubla/immich-upload-optimizer
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-upload-optimizer-2.0.0/immich-upload-optimizer-2.0.0.tgz
+    version: 2.0.0
+  - apiVersion: v2
+    appVersion: v0.5.6
     created: "2026-12-01T13:56:49.016054196Z"
     description: A Helm chart for Immich Upload Optimizer, the smart upload proxy
       that optimizes images losslessly and transcodes videos with hardware acceleration
@@ -6289,4 +6309,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-07T14:40:12.374701587Z"
+generated: "2026-12-07T14:55:48.531827354Z"

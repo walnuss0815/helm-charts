@@ -6,7 +6,7 @@ home: https://github.com/gotenberg/gotenberg
 sources:
   - https://github.com/gotenberg/gotenberg
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg
-version: 0.3.0
+version: 1.0.0
 # renovate: image=gotenberg/gotenberg
 appVersion: "8.40"
 maintainers:

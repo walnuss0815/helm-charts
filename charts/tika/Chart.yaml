@@ -7,7 +7,7 @@ sources:
   - https://github.com/apache/tika-docker
   - https://github.com/apache/tika
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/tika
-version: 0.3.0
+version: 1.0.0
 # renovate: image=apache/tika
 appVersion: "3.4.0.0-full"
 maintainers:

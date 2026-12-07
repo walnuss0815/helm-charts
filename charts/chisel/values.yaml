@@ -96,13 +96,13 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "1"
     memory: 128Mi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe. The client
+# -- Liveness probe configuration. `null` disables the probe. The client
 # opens no port and the image has no shell, so there is nothing to probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources
 livenessProbe: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe. The client
+# -- Readiness probe configuration. `null` disables the probe. The client
 # opens no port and the image has no shell, so there is nothing to probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources

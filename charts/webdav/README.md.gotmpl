@@ -22,7 +22,7 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 
 | Operator | Needed for | Avoid it with |
 |----------|------------|---------------|
-| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `user.password` | `user.password.value`, `user.password.secretKeyRef` or `user.password.generate: false` |
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `user.password` | `user.password.value` or `user.password.secretKeyRef` (or `generate: false` together with one of them) |
 
 ### Optional
 

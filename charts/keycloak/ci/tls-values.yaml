@@ -7,11 +7,6 @@ tls:
   enabled: true
   secretName: keycloak-ci-tls
 
-bootstrapAdmin:
-  user:
-    password:
-      value: ci-admin-password
-
 # No Ingress controller is needed: the Ingress is only created, which checks
 # its schema and the HTTPS backend port.
 ingress:

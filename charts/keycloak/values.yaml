@@ -1,11 +1,16 @@
 ## @section General
 
-# -- Override the chart name
+# -- Number of pod replicas. Replicas form a cluster through the database
+# (`jdbc-ping`). Ignored when `autoscaling.enabled` is `true`
 # @section -- General
-nameOverride: ""
-# -- Override the full resource name
+replicaCount: 1
+
+# -- Deployment update strategy. `Recreate` stops all pods before starting the
+# new version, which minor and major Keycloak upgrades require. `RollingUpdate`
+# is only safe for configuration changes and patch upgrades with 2+ replicas
 # @section -- General
-fullnameOverride: ""
+strategy:  # @schema additionalProperties: true; skipProperties
+  type: Recreate
 
 image:
   # -- Container image repository
@@ -24,6 +29,14 @@ image:
 # @section -- General
 imagePullSecrets: []
 
+# -- Override the chart name
+# @section -- General
+nameOverride: ""
+
+# -- Override the full resource name
+# @section -- General
+fullnameOverride: ""
+
 serviceAccount:
   # -- Specifies whether a service account should be created
   # @section -- General
@@ -34,41 +47,547 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template
   # @section -- General
   name: ""
 
-# -- Number of pod replicas. Replicas form a cluster through the database
-# (`jdbc-ping`). Ignored when `autoscaling.enabled` is `true`
-# @section -- General
-replicaCount: 1
-
-# -- Deployment update strategy. `Recreate` stops all pods before starting the
-# new version, which minor and major Keycloak upgrades require. `RollingUpdate`
-# is only safe for configuration changes and patch upgrades with 2+ replicas
-# @section -- General
-strategy:
-  type: Recreate
-
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
+
+## @section Security
+
+# -- Pod-level security context. Runs as UID and GID `1000`. See
+# [Value shapes](#value-shapes)
+# @section -- Security
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context of the Keycloak and build containers.
+# `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto`.
+# See [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:  # @schema additionalProperties: true; skipProperties
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  capabilities:
+    drop:
+      - ALL
+  seccompProfile:
+    type: RuntimeDefault
+
+## @section Networking
+
+service:
+  # -- Kubernetes Service type
+  # @section -- Networking
+  type: ClusterIP
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Service port. HTTP port, only exposed when HTTP is enabled
+  # @section -- Networking
+  port: 8080
+  # -- HTTPS port of the Service. Only exposed with `tls.enabled`
+  # @section -- Networking
+  httpsPort: 8443
+  # -- Management port (health and metrics). It is served by the separate
+  # `<fullname>-management` Service, which is always of type `ClusterIP`. Never
+  # route it through an Ingress or a Gateway
+  # @section -- Networking
+  managementPort: 9000
+
+# Expose only the paths Keycloak needs publicly. See the README section
+# "Exposing Keycloak".
+ingress:
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
+  enabled: false
+  # -- Ingress class name
+  # @section -- Networking
+  className: ""
+  # -- Annotations to add to the Ingress. With `tls.enabled`, configure the
+  # controller to use HTTPS to the backend (e.g. `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`)
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:  # @schema itemAdditionalProperties: true
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []  # @schema itemAdditionalProperties: true
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+httpRoute:
+  # -- Specifies whether a Gateway API HTTPRoute should be created. With
+  # `tls.enabled`, a `BackendTLSPolicy` is needed for HTTPS to the backend
+  # @section -- Networking
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:  # @schema itemAdditionalProperties: true
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
+  hostnames:
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters. Each rule supports
+  # `matches`, `filters` and `timeouts`; the backend is always the Keycloak Service
+  # @section -- Networking
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
+        - path:
+            type: PathPrefix
+            value: /
+
+networkPolicy:
+  # -- Create a NetworkPolicy for the Keycloak pods. It always allows the
+  # cluster traffic (ports 7800 and 57800) between Keycloak pods
+  # @section -- Networking
+  enabled: false
+  # -- Peers allowed to reach the HTTP(S) port, in the NetworkPolicy `from`
+  # format, e.g. the namespace of the Ingress controller. Empty allows all sources
+  # @section -- Networking
+  ingressFrom: []  # @schema itemAdditionalProperties: true
+  # -- Peers allowed to reach the management port (health, metrics), e.g.
+  # Prometheus. Empty allows no source besides the Keycloak pods
+  # @section -- Networking
+  managementFrom: []  # @schema itemAdditionalProperties: true
+  egress:
+    # -- Restrict egress traffic. Allows DNS, the bundled database, the
+    # Keycloak cluster traffic and `extraEgress`
+    # @section -- Networking
+    enabled: false
+    # -- Additional egress rules, e.g. for an external database, identity
+    # providers, LDAP or SMTP
+    # @section -- Networking
+    extraEgress: []  # @schema itemAdditionalProperties: true
+
+## @section Resources
+
+# -- CPU and memory requests and limits of the container. The JVM sizes its
+# heap relative to the memory limit and its thread pools from the CPU limit, so
+# keep both. Use at least `2Gi` of memory for production. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+resources:  # @schema additionalProperties: true; skipProperties
+  requests:
+    cpu: 250m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 1Gi
+
+# -- Startup probe configuration. Empty (`{}`) disables the probe. Paths of
+# probes on the `management` port are prefixed with `keycloak.httpRelativePath`
+# and the scheme follows `tls.enabled`. See [Value shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health/started
+    port: management
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 60
+
+# -- Liveness probe configuration. Empty (`{}`) disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+livenessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health/live
+    port: management
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+# -- Readiness probe configuration. Empty (`{}`) disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health/ready
+    port: management
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+autoscaling:
+  # -- Specifies whether a Horizontal Pod Autoscaler should be created.
+  # Requires at least one of the two utilization targets
+  # @section -- Resources
+  enabled: false
+  # -- Minimum number of replicas
+  # @section -- Resources
+  minReplicas: 2
+  # -- Maximum number of replicas
+  # @section -- Resources
+  maxReplicas: 4
+  # -- Target average CPU utilization in percent. Empty disables the CPU metric
+  # @section -- Resources
+  targetCPUUtilizationPercentage: 80  # @schema type:[integer,string]
+  # -- Target average memory utilization in percent. Empty disables the memory metric
+  # @section -- Resources
+  targetMemoryUtilizationPercentage: ""  # @schema type:[integer,string]
+  # -- Scaling behavior of the HorizontalPodAutoscaler
+  # @section -- Resources
+  behavior: {}  # @schema additionalProperties: true; skipProperties
+
+## @section Environment
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry named like one of the chart's own
+# variables replaces it. Also set in the build init container. Use
+# `KCRAW_*` names for secrets that may contain `$`
+# @section -- Environment
+env: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+## @section Storage
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit
+# @section -- Storage
+tmpSizeLimit: 256Mi
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+## @section Database
+
+# Keycloak supports PostgreSQL 14 to 18. By default the chart deploys a
+# CloudNativePG `Cluster`, which requires the CloudNativePG operator.
+postgres:
+  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
+  # @section -- Database
+  enabled: true
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
+  # @section -- Database
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
+  # @section -- Database
+  inheritedMetadata: {}  # @schema additionalProperties: true; skipProperties
+  # -- Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`
+  # @section -- Database
+  host: ""
+  # -- Port of the external database
+  # @section -- Database
+  port: 5432
+  # -- Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster,
+  # so only `value` is supported with the bundled `Cluster`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `keycloak`
+  # @section -- Database
+  username:
+    value: keycloak
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Name of the database
+  # @section -- Database
+  database: keycloak
+  # -- Database password (`KCRAW_DB_PASSWORD`). Required for an external
+  # database; optional for the bundled `Cluster`, which generates one if not
+  # set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret).
+  # With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the
+  # database: it must be of type `kubernetes.io/basic-auth` with the keys
+  # `username` (equal to `postgres.username.value`) and `password`, so `key`
+  # must be `password`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Database
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- TLS mode of the database connection, one of the libpq `sslmode` values
+  # `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`.
+  # Empty uses `verify-full` with the bundled cluster and `require` with an
+  # external database. Set `disable` for an external database without TLS
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
+  # `verify-ca` with an external database; `verify-full` without it needs a
+  # publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
+  # -- Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the
+  # leading `?`, e.g. `?ApplicationName=keycloak`. Must not contain `sslmode`:
+  # use `sslMode`
+  # @section -- Database
+  urlProperties: ""
+  # -- Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`).
+  # Keep `replicas * poolMaxSize` below the `max_connections` of the database
+  # @section -- Database
+  poolMaxSize: 50
+  # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
+  # `username` and `password` keys, used to bootstrap the CNPG cluster and as
+  # the Keycloak database password. Takes precedence over `password`
+  # @section -- Database
+  bootstrapSecretOverride: ""
+  image:
+    # -- PostgreSQL image repository of the CNPG cluster instances
+    # @section -- Database
+    repository: ghcr.io/cloudnative-pg/postgresql
+    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+    # -- PostgreSQL image tag. Keycloak supports PostgreSQL 14 to 18. Changing
+    # the major version triggers a CNPG major upgrade
+    # @section -- Database
+    tag: "18.7-standard-trixie"
+  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
+  # created if greater than 1. Use 2+ for high availability
+  # @section -- Database
+  instances: 1
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
+  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
+  # @section -- Database
+  initdb: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the PostgreSQL instances. See
+  # [Value shapes](#value-shapes)
+  # @section -- Database
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)
+  # @section -- Database
+  podSecurityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)
+  # @section -- Database
+  securityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  storage:
+    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
+    # @section -- Database
+    storageClass: ""
+    # -- Storage size of each instance of the bundled `Cluster`
+    # @section -- Database
+    size: 10Gi
+  backup:
+    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
+    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
+    # @section -- Database
+    enabled: false
+    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
+    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
+    # @section -- Database
+    method: plugin
+    # -- Backup schedule as a six-field cron expression including seconds
+    # (e.g. `0 0 3 * * *` = daily at 03:00)
+    # @section -- Database
+    schedule: "0 0 3 * * *"
+    # -- Take a backup immediately when the `ScheduledBackup` is created
+    # @section -- Database
+    immediate: false
+    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
+    # @section -- Database
+    target: ""
+    objectStore:
+      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
+      # `configuration`. Set to `false` to reference an existing one via `name`
+      # @section -- Database
+      create: true
+      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
+      # @section -- Database
+      name: ""
+      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
+      # `s3Credentials`, `wal`, `data`, ...). See the
+      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
+      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
+      # @section -- Database
+      configuration: {}  # @schema additionalProperties: true; skipProperties
+      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
+      # @section -- Database
+      retentionPolicy: 30d
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`
+      # @section -- Database
+      instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            cpu: "1"
+            memory: 256Mi
+      # -- Folder name of this cluster inside the object store. Defaults to the
+      # Cluster name. Must differ from `recovery.serverName` when restoring
+      # from the same object store
+      # @section -- Database
+      serverName: ""
+    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
+    # @section -- Database
+    volumeSnapshot: {}  # @schema additionalProperties: true; skipProperties
+  recovery:
+    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
+    # Only applies when the Cluster is created
+    # @section -- Database
+    enabled: false
+    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
+    # @section -- Database
+    objectStoreName: ""
+    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
+    # @section -- Database
+    serverName: ""
+    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
+    # `bootstrap.recovery.volumeSnapshots` format
+    # @section -- Database
+    volumeSnapshots: {}  # @schema additionalProperties: true; skipProperties
+    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
+    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
+    # @section -- Database
+    recoveryTarget: {}  # @schema additionalProperties: true; skipProperties
+  podMonitor:
+    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # (replaces the deprecated CNPG `enablePodMonitor`)
+    # @section -- Database
+    enabled: false
+    # -- Extra labels to add to the PodMonitor
+    # @section -- Database
+    labels: {}  # @schema additionalProperties: true; skipProperties
+
+## @section Monitoring
+
+serviceMonitor:
+  # -- Specifies whether a Prometheus Operator ServiceMonitor should be
+  # created for the management port. Requires `keycloak.metricsEnabled`
+  # @section -- Monitoring
+  enabled: false
+  # -- Annotations to add to the ServiceMonitor
+  # @section -- Monitoring
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Extra labels to add to the ServiceMonitor
+  # @section -- Monitoring
+  labels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Scrape interval
+  # @section -- Monitoring
+  interval: 30s
+  # -- Scrape timeout
+  # @section -- Monitoring
+  scrapeTimeout: 10s
+  # -- Relabeling rules applied to the targets before scraping, in the
+  # Prometheus Operator `relabelings` format
+  # @section -- Monitoring
+  relabelings: []  # @schema itemAdditionalProperties: true
+  # -- Relabeling rules applied to the samples before ingestion, in the
+  # Prometheus Operator `metricRelabelings` format
+  # @section -- Monitoring
+  metricRelabelings: []  # @schema itemAdditionalProperties: true
+
+## @section Scheduling
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []  # @schema itemAdditionalProperties: true
+
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints, e.g. to spread replicas across nodes. The
+# list is rendered with `tpl`
+# @section -- Scheduling
+topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+
+# -- Priority class name of the pods
+# @section -- Scheduling
+priorityClassName: ""
 
 # -- Grace period for the pod shutdown. Must be longer than Keycloak's
 # `shutdown-delay` plus `shutdown-timeout` (default `1s` + `10s`)
-# @section -- General
+# @section -- Scheduling
 terminationGracePeriodSeconds: 30
+
+podDisruptionBudget:
+  # -- Create a PodDisruptionBudget. Useful with 2+ replicas
+  # @section -- Scheduling
+  enabled: false
+  # -- Minimum number of available pods, e.g. `1`. Takes precedence over
+  # `maxUnavailable` if set. Empty is unset; `0` is a valid value
+  # @section -- Scheduling
+  minAvailable: ""  # @schema type:[integer,string]
+  # -- Maximum number of unavailable pods, used if `minAvailable` is not set.
+  # `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually
+  # @section -- Scheduling
+  maxUnavailable: 1  # @schema type:[integer,string]
+
+## @section Extras
 
 # -- Additional init containers, run before the theme and build init
 # containers. With `build.mode: initContainer`, mount the volume
 # `keycloak-home` to add providers (`providers/`) before the build. For themes,
-# prefer `themes.custom`
-# @section -- General
-initContainers: []
+# prefer `themes.custom`. The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []  # @schema itemAdditionalProperties: true
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []
 
 ## @section Application
 
@@ -86,18 +605,20 @@ build:
   # when build options differ, which needs a writable root filesystem
   # @section -- Application
   mode: initContainer
-  # -- CPU and memory requests and the memory limit of the build init
-  # container. The build runs a JVM, which sizes its heap relative to the
-  # memory limit
+  # -- CPU and memory requests and limits of the build init container. The
+  # build runs a JVM, which sizes its heap relative to the memory limit. See
+  # [Value shapes](#value-shapes)
   # @section -- Application
-  resources:
+  resources:  # @schema additionalProperties: true; skipProperties
     requests:
       cpu: 250m
-      memory: 512Mi
+      memory: 1Gi
     limits:
+      cpu: "2"
       memory: 1Gi
   # -- Size limit of the `emptyDir` holding the Keycloak distribution (about
-  # 200Mi) and the Keycloak data directory. Only used with `mode: initContainer`
+  # 200Mi) and the Keycloak data directory with `mode: initContainer`, or the
+  # data directory with `mode: prebuilt`. Not used with `mode: auto`
   # @section -- Application
   sizeLimit: 1Gi
 
@@ -164,59 +685,8 @@ keycloak:
   # put secrets here; use `env` with a `valueFrom` object. The default disables
   # the deprecated sticky session route
   # @section -- Application
-  config:
+  config:  # @schema additionalProperties: true; skipProperties
     spi-sticky-session-encoder--infinispan--should-attach-route: "false"
-
-## @section Themes
-
-# Login, account, admin and email themes are selected per realm (Admin Console
-# or e.g. the edp-keycloak-operator). See the README section "Themes".
-themes:
-  # -- Custom themes. Each entry needs a `name` and one source: `image` (copied
-  # by an init container, or mounted as an ImageVolume with `imageVolume: true`)
-  # or `configMap` (directory themes only). `type` is `directory` (default,
-  # mounted at `themes/<name>`) or `jar` (a theme archive such as Keycloakify
-  # output, added as `providers/<name>.jar`; not with `build.mode: prebuilt`).
-  # `path` is the theme location in the image, default `/theme` or `/theme.jar`.
-  # `image.repository` and `image.tag` are rendered with `tpl`
-  # @section -- Themes
-  custom: []
-  # - name: acme
-  #   type: directory
-  #   image:
-  #     repository: ghcr.io/acme/keycloak-theme
-  #     tag: 1.2.0
-  #     pullPolicy: IfNotPresent
-  #   path: /theme
-  #   imageVolume: false
-  # - name: branding
-  #   configMap:
-  #     name: keycloak-branding
-  #     items:
-  #       - key: login-theme.properties
-  #         path: login/theme.properties
-  # -- Theme of the welcome page (`spi-theme--welcome-theme`). Empty uses the default theme
-  # @section -- Themes
-  welcomeTheme: ""
-  # -- Cache themes, templates and static resources. Set to `false` only while
-  # developing a theme
-  # @section -- Themes
-  cache: true
-  # -- CPU and memory requests and the memory limit of the init containers
-  # copying themes from images
-  # @section -- Themes
-  initContainerResources:
-    requests:
-      cpu: 10m
-      memory: 16Mi
-    limits:
-      memory: 64Mi
-  # -- Size limit of the `emptyDir` the theme init containers copy into. Empty
-  # for no limit
-  # @section -- Themes
-  sizeLimit: 512Mi
-
-## @section Bootstrap admin
 
 # Keycloak creates these temporary admin accounts in the `master` realm only on
 # its first start, when the `master` realm does not exist yet. Changing them
@@ -224,11 +694,12 @@ themes:
 bootstrapAdmin:
   user:
     # -- Create a temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME` and `_PASSWORD`)
-    # @section -- Bootstrap admin
+    # @section -- Application
     enabled: true
-    # -- Username of the temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME`)
+    # -- Username of the temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME`).
+    # See [Value shapes](#value-shapes)
     # @default -- `admin`
-    # @section -- Bootstrap admin
+    # @section -- Application
     username:
       value: admin
       secretKeyRef:
@@ -236,9 +707,9 @@ bootstrapAdmin:
         key: ""
     # -- Password of the temporary admin user (`KCRAW_BOOTSTRAP_ADMIN_PASSWORD`).
     # A generated password is created once and kept; delete its Secret to
-    # rotate it
+    # rotate it. See [Value shapes](#value-shapes)
     # @default -- generated
-    # @section -- Bootstrap admin
+    # @section -- Application
     password:
       generate: true
       value: ""
@@ -248,12 +719,12 @@ bootstrapAdmin:
   client:
     # -- Create a temporary admin service account client
     # (`KC_BOOTSTRAP_ADMIN_CLIENT_ID` and `_SECRET`) for the client credentials grant
-    # @section -- Bootstrap admin
+    # @section -- Application
     enabled: false
     # -- Client ID of the temporary admin service account
-    # (`KC_BOOTSTRAP_ADMIN_CLIENT_ID`)
+    # (`KC_BOOTSTRAP_ADMIN_CLIENT_ID`). See [Value shapes](#value-shapes)
     # @default -- `temp-admin`
-    # @section -- Bootstrap admin
+    # @section -- Application
     clientId:
       value: temp-admin
       secretKeyRef:
@@ -261,9 +732,10 @@ bootstrapAdmin:
         key: ""
     # -- Client secret of the temporary admin service account
     # (`KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET`). A generated secret is created
-    # once and kept; delete its Secret to rotate it
+    # once and kept; delete its Secret to rotate it. See
+    # [Value shapes](#value-shapes)
     # @default -- generated
-    # @section -- Bootstrap admin
+    # @section -- Application
     clientSecret:
       generate: true
       value: ""
@@ -289,501 +761,52 @@ tls:
   # @section -- TLS
   httpEnabled: false
 
-## @section Security
+## @section Themes
 
-# -- Pod-level security context
-# @section -- Security
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  fsGroup: 1000
-  fsGroupChangePolicy: OnRootMismatch
-  seccompProfile:
-    type: RuntimeDefault
-
-# -- Container-level security context of the Keycloak and build containers.
-# `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto`
-# @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 1000
-  runAsGroup: 1000
-  capabilities:
-    drop:
-      - ALL
-  seccompProfile:
-    type: RuntimeDefault
-
-## @section Networking
-
-service:
-  # -- Kubernetes Service type
-  # @section -- Networking
-  type: ClusterIP
-  # -- Annotations to add to the Service
-  # @section -- Networking
-  annotations: {}
-  # -- Service port. HTTP port, only exposed when HTTP is enabled
-  # @section -- Networking
-  port: 8080
-  # -- HTTPS port of the Service. Only exposed with `tls.enabled`
-  # @section -- Networking
-  httpsPort: 8443
-  # -- Management port (health and metrics). It is served by the separate
-  # `<fullname>-management` Service, which is always of type `ClusterIP`. Never
-  # route it through an Ingress or a Gateway
-  # @section -- Networking
-  managementPort: 9000
-
-# Expose only the paths Keycloak needs publicly. See the README section
-# "Exposing Keycloak".
-ingress:
-  # -- Specifies whether an Ingress should be created
-  # @section -- Networking
-  enabled: false
-  # -- Ingress class name
-  # @section -- Networking
-  className: ""
-  # -- Annotations to add to the Ingress. With `tls.enabled`, configure the
-  # controller to use HTTPS to the backend (e.g. `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`)
-  # @section -- Networking
-  annotations: {}
-  # -- Ingress hosts and their paths
-  # @section -- Networking
-  hosts:
-    - host: chart-example.local
-      paths:
-        - path: /
-          pathType: Prefix
-  # -- Ingress TLS configuration
-  # @section -- Networking
-  tls: []
-
-httpRoute:
-  # -- Specifies whether a Gateway API HTTPRoute should be created. With
-  # `tls.enabled`, a `BackendTLSPolicy` is needed for HTTPS to the backend
-  # @section -- Networking
-  enabled: false
-  # -- Annotations to add to the HTTPRoute
-  # @section -- Networking
-  annotations: {}
-  # -- Gateways the HTTPRoute attaches to
-  # @section -- Networking
-  parentRefs:
-    - name: gateway
-      sectionName: http
-  # -- Hostnames the HTTPRoute matches
-  # @section -- Networking
-  hostnames:
-    - chart-example.local
-  # -- HTTPRoute rules, e.g. path matches and filters. Each rule supports
-  # `matches`, `filters` and `timeouts`; the backend is always the Keycloak Service
-  # @section -- Networking
-  rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /
-
-networkPolicy:
-  # -- Create a NetworkPolicy for the Keycloak pods. It always allows the
-  # cluster traffic (ports 7800 and 57800) between Keycloak pods
-  # @section -- Networking
-  enabled: false
-  # -- Peers allowed to reach the HTTP(S) port, in the NetworkPolicy `from`
-  # format, e.g. the namespace of the Ingress controller. Empty allows all sources
-  # @section -- Networking
-  ingressFrom: []
-  # -- Peers allowed to reach the management port (health, metrics), e.g.
-  # Prometheus. Empty allows no source besides the Keycloak pods
-  # @section -- Networking
-  managementFrom: []
-  egress:
-    # -- Restrict egress traffic. Allows DNS, the bundled database, the
-    # Keycloak cluster traffic and `extraEgress`
-    # @section -- Networking
-    enabled: false
-    # -- Additional egress rules, e.g. for an external database, identity
-    # providers, LDAP or SMTP
-    # @section -- Networking
-    extraEgress: []
-
-## @section Resources
-
-# -- CPU and memory requests and the memory limit of the container. Always set
-# a memory limit: the JVM sizes its heap relative to it. Use at least `2Gi`
-# for production
-# @section -- Resources
-resources:
-  requests:
-    cpu: 250m
-    memory: 1Gi
-  limits:
-    memory: 1Gi
-
-# -- Startup probe configuration. Empty (`{}`) disables the probe. Paths of
-# probes on the `management` port are prefixed with `keycloak.httpRelativePath`
-# and the scheme follows `tls.enabled`
-# @section -- Resources
-startupProbe:
-  httpGet:
-    path: /health/started
-    port: management
-  periodSeconds: 5
-  timeoutSeconds: 2
-  failureThreshold: 60
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
-# @section -- Resources
-livenessProbe:
-  httpGet:
-    path: /health/live
-    port: management
-  periodSeconds: 10
-  timeoutSeconds: 2
-  failureThreshold: 3
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
-# @section -- Resources
-readinessProbe:
-  httpGet:
-    path: /health/ready
-    port: management
-  periodSeconds: 10
-  timeoutSeconds: 2
-  failureThreshold: 3
-
-autoscaling:
-  # -- Specifies whether a Horizontal Pod Autoscaler should be created.
-  # Requires at least one of the two utilization targets
-  # @section -- Resources
-  enabled: false
-  # -- Minimum number of replicas
-  # @section -- Resources
-  minReplicas: 2
-  # -- Maximum number of replicas
-  # @section -- Resources
-  maxReplicas: 4
-  # -- Target average CPU utilization in percent. Empty disables the CPU metric
-  # @section -- Resources
-  targetCPUUtilizationPercentage: 80
-  # -- Target average memory utilization in percent. Empty disables the memory metric
-  # @section -- Resources
-  targetMemoryUtilizationPercentage: ""
-  # -- Scaling behavior of the HorizontalPodAutoscaler
-  # @section -- Resources
-  behavior: {}
-
-## @section Environment
-
-# -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
-# my-secret, key: my-key}}`. An entry named like one of the chart's own
-# variables replaces it. Also set in the build init container. Use
-# `KCRAW_*` names for secrets that may contain `$`
-# @section -- Environment
-env: {}
-
-# -- Additional environment variables from ConfigMaps or Secrets, using the
-# Kubernetes `envFrom` list syntax
-# @section -- Environment
-envFrom: []
-
-## @section Storage
-
-# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit
-# @section -- Storage
-tmpSizeLimit: 256Mi
-
-# -- Additional volumes, using the Kubernetes `volumes` syntax
-# @section -- Storage
-volumes: []
-
-# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
-# @section -- Storage
-volumeMounts: []
-
-## @section Database
-
-# Keycloak supports PostgreSQL 14 to 18. By default the chart deploys a
-# CloudNativePG `Cluster`, which requires the CloudNativePG operator.
-postgres:
-  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
-  # @section -- Database
-  enabled: true
-  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
-  # @section -- Database
-  annotations: {}
-  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
-  # @section -- Database
-  inheritedMetadata: {}
-  # -- Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`
-  # @section -- Database
-  host: ""
-  # -- Port of the external database
-  # @section -- Database
-  port: 5432
-  # -- Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster,
-  # so only `value` is supported with the bundled `Cluster`
-  # @default -- `keycloak`
-  # @section -- Database
-  username:
-    value: keycloak
-    secretKeyRef:
-      name: ""
-      key: ""
-  # -- Name of the database
-  # @section -- Database
-  database: keycloak
-  # -- Database password. Required for an external database; optional for the
-  # bundled `Cluster`, which generates one if not set (CloudNativePG stores it
-  # in the `<fullname>-postgresql-app` Secret)
-  # @section -- Database
-  password:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`
-    # @section -- Database
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret. With the bundled cluster, the Secret also
-      # bootstraps the database: it must be of type `kubernetes.io/basic-auth`
-      # with the keys `username` (equal to `postgres.username.value`) and `password`, so `key`
-      # must be `password`
-      # @section -- Database
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Database
-      key: ""
-  # -- TLS mode of the database connection, one of the libpq `sslmode` values
-  # `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`.
-  # Empty uses `verify-full` with the bundled cluster and `require` with an
-  # external database. Set `disable` for an external database without TLS
-  # @section -- Database
-  sslMode: ""
-  # -- Secret with the CA certificate (PEM) of the database server, as `name`
-  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
-  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
-  # `verify-ca` with an external database; `verify-full` without it needs a
-  # publicly trusted certificate
-  # @section -- Database
-  caSecretKeyRef:
-    name: ""
-    key: ""
-  # -- Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the
-  # leading `?`, e.g. `?ApplicationName=keycloak`. Must not contain `sslmode`:
-  # use `sslMode`
-  # @section -- Database
-  urlProperties: ""
-  # -- Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`).
-  # Keep `replicas * poolMaxSize` below the `max_connections` of the database
-  # @section -- Database
-  poolMaxSize: 50
-  # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
-  # `username` and `password` keys, used to bootstrap the CNPG cluster and as
-  # the Keycloak database password. Takes precedence over `password`
-  # @section -- Database
-  bootstrapSecretOverride: ""
-  image:
-    # -- PostgreSQL image repository of the CNPG cluster instances
-    # @section -- Database
-    repository: ghcr.io/cloudnative-pg/postgresql
-    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
-    # -- PostgreSQL image tag. Keycloak supports PostgreSQL 14 to 18. Changing
-    # the major version triggers a CNPG major upgrade
-    # @section -- Database
-    tag: "18.7-standard-trixie"
-  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
-  # created if greater than 1. Use 2+ for high availability
-  # @section -- Database
-  instances: 1
-  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
-  # @section -- Database
-  parameters: {}
-  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
-  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
-  # @section -- Database
-  initdb: {}
-  # -- CPU and memory requests and the memory limit of the PostgreSQL instances
-  # @section -- Database
-  resources:
+# Login, account, admin and email themes are selected per realm (Admin Console
+# or e.g. the edp-keycloak-operator). See the README section "Themes".
+themes:
+  # -- Custom themes. Each entry needs a `name` and one source: `image` (copied
+  # by an init container, or mounted as an ImageVolume with `imageVolume: true`)
+  # or `configMap` (directory themes only). `type` is `directory` (default,
+  # mounted at `themes/<name>`) or `jar` (a theme archive such as Keycloakify
+  # output, added as `providers/<name>.jar`; not with `build.mode: prebuilt`).
+  # `path` is the theme location in the image, default `/theme` or `/theme.jar`.
+  # `image.repository` and `image.tag` are rendered with `tpl`
+  # @section -- Themes
+  custom: []  # @schema itemAdditionalProperties: true
+  # - name: acme
+  #   type: directory
+  #   image:
+  #     repository: ghcr.io/acme/keycloak-theme
+  #     tag: 1.2.0
+  #     pullPolicy: IfNotPresent
+  #   path: /theme
+  #   imageVolume: false
+  # - name: branding
+  #   configMap:
+  #     name: keycloak-branding
+  #     items:
+  #       - key: login-theme.properties
+  #         path: login/theme.properties
+  # -- Theme of the welcome page (`spi-theme--welcome-theme`). Empty uses the default theme
+  # @section -- Themes
+  welcomeTheme: ""
+  # -- Cache themes, templates and static resources. Set to `false` only while
+  # developing a theme
+  # @section -- Themes
+  cache: true
+  # -- CPU and memory requests and limits of the init containers copying
+  # themes from images. See [Value shapes](#value-shapes)
+  # @section -- Themes
+  initContainerResources:  # @schema additionalProperties: true; skipProperties
     requests:
-      cpu: 100m
-      memory: 1Gi
+      cpu: 10m
+      memory: 16Mi
     limits:
       cpu: "1"
-      memory: 1Gi
-  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
-  # CloudNativePG defaults (UID/GID `26`)
-  # @section -- Database
-  podSecurityContext: {}
-  # -- Container-level security context of the PostgreSQL instance container.
-  # Merged with the CloudNativePG defaults
-  # @section -- Database
-  securityContext: {}
-  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.nodeSelector`
-  # @section -- Database
-  nodeSelector: {}
-  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
-  # `spec.affinity`; do not also set `affinity.tolerations`
-  # @section -- Database
-  tolerations: []
-  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
-  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
-  # `additionalPodAntiAffinity`, ...). See the
-  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
-  # @section -- Database
-  affinity: {}
-  storage:
-    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
-    # @section -- Database
-    storageClass: ""
-    # -- Storage size of each instance of the bundled `Cluster`
-    # @section -- Database
-    size: 10Gi
-  backup:
-    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
-    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
-    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
-    # @section -- Database
-    enabled: false
-    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
-    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
-    # @section -- Database
-    method: plugin
-    # -- Backup schedule as a six-field cron expression including seconds
-    # (e.g. `0 0 3 * * *` = daily at 03:00)
-    # @section -- Database
-    schedule: "0 0 3 * * *"
-    # -- Take a backup immediately when the `ScheduledBackup` is created
-    # @section -- Database
-    immediate: false
-    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
-    # @section -- Database
-    target: ""
-    objectStore:
-      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
-      # `configuration`. Set to `false` to reference an existing one via `name`
-      # @section -- Database
-      create: true
-      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
-      # @section -- Database
-      name: ""
-      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
-      # `s3Credentials`, `wal`, `data`, ...). See the
-      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
-      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
-      # @section -- Database
-      configuration: {}
-      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
-      # @section -- Database
-      retentionPolicy: 30d
-      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
-      # the other fields of the plugin's `instanceSidecarConfiguration`
-      # @section -- Database
-      instanceSidecarConfiguration:
-        resources:
-          requests:
-            cpu: 10m
-            memory: 64Mi
-          limits:
-            cpu: "1"
-            memory: 256Mi
-      # -- Folder name of this cluster inside the object store. Defaults to the
-      # Cluster name. Must differ from `recovery.serverName` when restoring
-      # from the same object store
-      # @section -- Database
-      serverName: ""
-    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
-    # @section -- Database
-    volumeSnapshot: {}
-  recovery:
-    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
-    # Only applies when the Cluster is created
-    # @section -- Database
-    enabled: false
-    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
-    # @section -- Database
-    objectStoreName: ""
-    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
-    # @section -- Database
-    serverName: ""
-    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
-    # `bootstrap.recovery.volumeSnapshots` format
-    # @section -- Database
-    volumeSnapshots: {}
-    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
-    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
-    # @section -- Database
-    recoveryTarget: {}
-  podMonitor:
-    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
-    # (replaces the deprecated CNPG `enablePodMonitor`)
-    # @section -- Database
-    enabled: false
-    # -- Extra labels to add to the PodMonitor
-    # @section -- Database
-    labels: {}
-
-## @section Monitoring
-
-serviceMonitor:
-  # -- Specifies whether a Prometheus Operator ServiceMonitor should be
-  # created for the management port. Requires `keycloak.metricsEnabled`
-  # @section -- Monitoring
-  enabled: false
-  # -- Scrape interval
-  # @section -- Monitoring
-  interval: 30s
-  # -- Scrape timeout
-  # @section -- Monitoring
-  scrapeTimeout: 10s
-  # -- Annotations to add to the ServiceMonitor
-  # @section -- Monitoring
-  annotations: {}
-  # -- Extra labels to add to the ServiceMonitor
-  # @section -- Monitoring
-  labels: {}
-  # -- Keep the labels of the scraped metrics over the server-side labels
-  # @section -- Monitoring
-  honorLabels: false
-
-## @section Scheduling
-
-# -- Node labels for pod assignment
-# @section -- Scheduling
-nodeSelector: {}
-# -- Tolerations for pod assignment
-# @section -- Scheduling
-tolerations: []
-# -- Affinity rules for pod assignment
-# @section -- Scheduling
-affinity: {}
-# -- Topology spread constraints, e.g. to spread replicas across nodes
-# @section -- Scheduling
-topologySpreadConstraints: []
-# -- Priority class name of the pods
-# @section -- Scheduling
-priorityClassName: ""
-
-podDisruptionBudget:
-  # -- Create a PodDisruptionBudget. Useful with 2+ replicas
-  # @section -- Scheduling
-  enabled: false
-  # -- Minimum number of available pods, e.g. `1`. Takes precedence over
-  # `maxUnavailable` if set. Empty is unset; `0` is a valid value
-  # @section -- Scheduling
-  minAvailable: ""
-  # -- Maximum number of unavailable pods, used if `minAvailable` is not set.
-  # `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually
-  # @section -- Scheduling
-  maxUnavailable: 1
-
-## @section Extras
-
-# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
-# string or a map and is rendered with `tpl`
-# @section -- Extras
-extraManifests: []
+      memory: 64Mi
+  # -- Size limit of the `emptyDir` the theme init containers copy into. Empty
+  # for no limit
+  # @section -- Themes
+  sizeLimit: 512Mi

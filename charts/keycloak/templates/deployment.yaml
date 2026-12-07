@@ -294,7 +294,7 @@ spec:
           {{- include "keycloak.emptyDir" .Values.build.sizeLimit | nindent 10 }}
         {{- else if eq $mode "prebuilt" }}
         - name: data
-          emptyDir: {}
+          {{- include "keycloak.emptyDir" .Values.build.sizeLimit | nindent 10 }}
         {{- end }}
         {{- if $themesCopy }}
         - name: themes

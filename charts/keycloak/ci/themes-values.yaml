@@ -6,11 +6,6 @@
 keycloak:
   hostname: http://keycloak.example.test
 
-bootstrapAdmin:
-  user:
-    password:
-      value: ci-admin-password
-
 themes:
   welcomeTheme: branding
   custom:

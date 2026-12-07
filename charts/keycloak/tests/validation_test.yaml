@@ -1,0 +1,485 @@
+suite: validation
+release:
+  name: test
+set:
+  keycloak.hostname: https://sso.example.test
+templates:
+  - configmap-env.yaml
+  - deployment.yaml
+  - postgres-cluster.yaml
+  - secret.yaml
+  - servicemonitor.yaml
+tests:
+  - it: removed keys are rejected
+    set:
+      postgres.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "not allowed"
+
+  - it: removed tls keys are rejected
+    set:
+      postgres.tls: {mode: verify-server}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "not allowed"
+
+  - it: removed serviceMonitor.honorLabels is rejected
+    set:
+      serviceMonitor.honorLabels: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "not allowed"
+
+  - it: retyped identities are rejected
+    set:
+      bootstrapAdmin.user.username: admin
+      postgres.username: keycloak
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: servicemonitor relabelings
+    set:
+      keycloak.metricsEnabled: true
+      serviceMonitor:
+        enabled: true
+        relabelings:
+          - action: drop
+        metricRelabelings:
+          - action: keep
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.endpoints[0].relabelings[0].action
+          value: drop
+      - equal:
+          path: spec.endpoints[0].metricRelabelings[0].action
+          value: keep
+      - notExists:
+          path: spec.endpoints[0].honorLabels
+
+  - it: cpu limits
+    set:
+      themes.custom:
+        - name: branding
+          configMap:
+            name: keycloak-branding
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: "2"
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "build")].resources.limits.cpu
+          value: "2"
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "build")].resources.limits.memory
+          value: 1Gi
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "build")].resources.requests.memory
+          value: 1Gi
+
+  - it: theme init container has a cpu limit
+    set:
+      themes.custom:
+        - name: acme
+          image: {repository: ghcr.io/acme/theme, tag: 1.0.0}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "theme-0")].resources.limits.cpu
+          value: "1"
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "theme-0")].resources.limits.memory
+          value: 64Mi
+
+  - it: prebuilt data volume is limited
+    set:
+      build.mode: prebuilt
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "data")].emptyDir.sizeLimit
+          value: 1Gi
+
+  - it: build.mode must be one of
+    set:
+      build.mode: bogus
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "build.mode must be one of initContainer, prebuilt or auto, got \"bogus\""
+
+  - it: keycloak.hostname is required
+    set:
+      keycloak.hostname: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "keycloak.hostname is required (e.g. https://sso.example.com), unless keycloak.hostnameStrict is false"
+
+  - it: keycloak.hostnameBackchannelDynamic requires a full URL
+    set:
+      keycloak.hostname: sso.example.test
+      keycloak.hostnameBackchannelDynamic: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "keycloak.hostnameBackchannelDynamic requires keycloak.hostname to be a full URL (e.g. https://sso.example.com)"
+
+  - it: keycloak.proxyHeaders must be known
+    set:
+      keycloak.proxyHeaders: bogus
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "keycloak.proxyHeaders must be xforwarded, forwarded or empty, got \"bogus\""
+
+  - it: keycloak.httpRelativePath must start with a slash
+    set:
+      keycloak.httpRelativePath: auth
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "keycloak.httpRelativePath must start with /"
+
+  - it: secretKeyRef.key is required with a name
+    set:
+      bootstrapAdmin.user.password.secretKeyRef.name: admin
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "bootstrapAdmin.user.password.secretKeyRef.key is required when bootstrapAdmin.user.password.secretKeyRef.name is set"
+
+  - it: secretKeyRef.name is required with a key
+    set:
+      bootstrapAdmin.user.password.secretKeyRef.key: password
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "bootstrapAdmin.user.password.secretKeyRef.name is required when bootstrapAdmin.user.password.secretKeyRef.key is set"
+
+  - it: postgres.nodeSelector and postgres.affinity.nodeSelector are both set
+    set:
+      postgres.nodeSelector: {a: b}
+      postgres.affinity.nodeSelector: {c: d}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.nodeSelector and postgres.affinity.nodeSelector are both set: set only one. postgres.nodeSelector is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.tolerations and postgres.affinity.tolerations are both set
+    set:
+      postgres.tolerations: [{key: a}]
+      postgres.affinity.tolerations: [{key: b}]
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.tolerations and postgres.affinity.tolerations are both set: set only one. postgres.tolerations is merged into the CloudNativePG spec.affinity"
+
+  - it: bootstrapAdmin.user.username is required
+    set:
+      bootstrapAdmin.user.username.value: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "bootstrapAdmin.user.username is required: set value or secretKeyRef, or disable bootstrapAdmin.user"
+
+  - it: bootstrapAdmin.client.clientSecret is required
+    set:
+      bootstrapAdmin.client.enabled: true
+      bootstrapAdmin.client.clientSecret.generate: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "bootstrapAdmin.client.clientSecret is required: set generate, value or secretKeyRef, or disable bootstrapAdmin.client"
+
+  - it: bootstrapAdmin.client.clientId is required
+    set:
+      bootstrapAdmin.client.enabled: true
+      bootstrapAdmin.client.clientId.value: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "bootstrapAdmin.client.clientId is required: set value or secretKeyRef, or disable bootstrapAdmin.client"
+
+  - it: postgres.username is required
+    set:
+      postgres.username.value: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username is required: set value or secretKeyRef"
+
+  - it: themes.custom name must be valid
+    set:
+      themes.custom:
+        - name: -bad
+          configMap: {name: cm}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0].name \"-bad\" must start with a letter or digit and contain only letters, digits, '.', '_' and '-'"
+
+  - it: themes.custom names must be unique
+    set:
+      themes.custom:
+        - name: a
+          configMap: {name: cm}
+        - name: a
+          configMap: {name: cm}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom: duplicate theme name \"a\""
+
+  - it: themes.custom type must be known
+    set:
+      themes.custom:
+        - name: a
+          type: zip
+          configMap: {name: cm}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0].type must be directory or jar, got \"zip\""
+
+  - it: themes.custom needs exactly one source
+    set:
+      themes.custom:
+        - name: a
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): set exactly one of image or configMap"
+
+  - it: themes.custom image needs a repository and a tag
+    set:
+      themes.custom:
+        - name: a
+          image: {repository: ghcr.io/acme/theme}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): image.repository and image.tag are required"
+
+  - it: themes.custom path must be absolute
+    set:
+      themes.custom:
+        - name: a
+          image: {repository: ghcr.io/acme/theme, tag: "1"}
+          path: theme
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): path must be an absolute path of letters, digits, '.', '_', '-' and '/'"
+
+  - it: themes.custom path must not contain parent segments
+    set:
+      themes.custom:
+        - name: a
+          image: {repository: ghcr.io/acme/theme, tag: "1"}
+          path: /theme/../etc
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): path must not contain '..' segments"
+
+  - it: themes.custom path must not copy the whole image
+    set:
+      themes.custom:
+        - name: a
+          image: {repository: ghcr.io/acme/theme, tag: "1"}
+          path: /
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): path / would copy the whole image; set the theme directory, or use imageVolume"
+
+  - it: themes.custom imageVolume requires an image
+    set:
+      themes.custom:
+        - name: a
+          imageVolume: true
+          configMap: {name: cm}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): imageVolume requires image"
+
+  - it: themes.custom configMap needs a name
+    set:
+      themes.custom:
+        - name: a
+          configMap: {items: []}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): configMap.name is required"
+
+  - it: themes.custom jar themes cannot come from a ConfigMap
+    set:
+      themes.custom:
+        - name: a
+          type: jar
+          configMap: {name: cm}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): jar themes cannot come from a ConfigMap, use image"
+
+  - it: themes.custom jar themes are not supported with prebuilt
+    set:
+      build.mode: prebuilt
+      themes.custom:
+        - name: a
+          type: jar
+          image: {repository: ghcr.io/acme/theme, tag: "1"}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "themes.custom[0] (a): jar themes need a build and are not supported with build.mode prebuilt; add the JAR to the image instead"
+
+  - it: tls.secretName is required
+    set:
+      tls.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "tls.secretName is required with tls.enabled"
+
+  - it: serviceMonitor.enabled requires keycloak.metricsEnabled
+    set:
+      serviceMonitor.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "serviceMonitor.enabled requires keycloak.metricsEnabled"
+
+  - it: podDisruptionBudget requires minAvailable or maxUnavailable
+    set:
+      podDisruptionBudget:
+        enabled: true
+        minAvailable: ""
+        maxUnavailable: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "podDisruptionBudget requires minAvailable or maxUnavailable"
+
+  - it: autoscaling requires a target
+    set:
+      autoscaling:
+        enabled: true
+        targetCPUUtilizationPercentage: ""
+        targetMemoryUtilizationPercentage: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "autoscaling requires targetCPUUtilizationPercentage or targetMemoryUtilizationPercentage"
+
+  - it: image.tag must be recent enough
+    set:
+      image.tag: 26.5.0
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "image.tag 26.5.0 is too old: the chart requires Keycloak 26.6.0 or newer (KCRAW_ environment variables)"
+
+  - it: postgres.host is required for an external database
+    set:
+      postgres.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.host is required when postgres.enabled is false"
+
+  - it: postgres.password is required for an external database
+    set:
+      postgres.enabled: false
+      postgres.host: db
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false"
+
+  - it: postgres.password.secretKeyRef.key must be password with the bundled cluster
+    set:
+      postgres.password.secretKeyRef: {name: pw, key: pass}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password"
+
+  - it: postgres.backup.method must be known
+    set:
+      postgres.backup.method: rsync
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.method must be plugin or volumeSnapshot, got \"rsync\""
+
+  - it: postgres.backup.objectStore.configuration is required for the plugin
+    set:
+      postgres.backup.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.configuration is required for postgres.backup.method plugin (or set objectStore.create to false and objectStore.name)"
+
+  - it: postgres.backup.objectStore.name is required without create
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.create: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.name is required when postgres.backup.objectStore.create is false"
+
+  - it: postgres.backup.volumeSnapshot.className is required
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.method: volumeSnapshot
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.volumeSnapshot.className is required for postgres.backup.method volumeSnapshot"
+
+  - it: postgres.recovery needs a source
+    set:
+      postgres.recovery.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery requires recovery.objectStoreName, recovery.volumeSnapshots or a backup object store"
+
+  - it: postgres.recovery must not archive into its own source
+    set:
+      postgres.recovery.enabled: true
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration: {destinationPath: "s3://backups/keycloak"}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)"
+
+  - it: postgres.image.repository is required
+    set:
+      postgres.image.repository: ""
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.repository is required"
+
+  - it: postgres.image.tag is required
+    set:
+      postgres.image.tag: ""
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.tag is required"

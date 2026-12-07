@@ -20,6 +20,7 @@ spec:
     # curl instead of busybox wget: the busybox TLS client cannot negotiate
     # with Keycloak's default TLS configuration
     - name: curl
+      # renovate: datasource=docker depName=curlimages/curl
       image: curlimages/curl:8.22.0
       args:
         - --fail
@@ -43,6 +44,13 @@ spec:
         - --insecure
         {{- end }}
         - '{{ $scheme }}://{{ include "keycloak.managementServiceName" . }}:{{ .Values.service.managementPort }}{{ include "keycloak.managementPathPrefix" . }}/health/ready'
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
       securityContext:
         allowPrivilegeEscalation: false
         readOnlyRootFilesystem: true

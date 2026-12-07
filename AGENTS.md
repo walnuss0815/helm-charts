@@ -28,7 +28,7 @@ This repository contains Helm charts for self-hosted applications. Every chart f
   - Memory limit = peak × 1.25 to 1.5 and at most 4 times the request. JVM containers and CloudNativePG instances set the memory request equal to the limit.
   - Values come from upstream documentation or measurement; the `resources` description says which, where they are not measured.
   - A runtime that sizes its threads from the node's CPUs instead of the cgroup limit gets its thread-count variable from `limits.cpu` via `resourceFieldRef`, skipped if `env` sets it. Go ≥ 1.25 and the JVM read the cgroup limit and need none.
-- **Probes:** Every long-running container has a liveness and a readiness probe, plus a `startupProbe` if its start time varies. Probe target, in order of preference: a health endpoint, an unauthenticated 2xx/3xx path, `tcpSocket`, `exec` (webdav uses `tcpSocket` because every path requires authentication). Liveness probes may check dependencies. An empty object (`{}`) disables a probe; a default of `{}` needs the reason in its `# --` text.
+- **Probes:** Every long-running container has a liveness and a readiness probe, plus a `startupProbe` if its start time varies. Probe target, in order of preference: a health endpoint, an unauthenticated 2xx/3xx path, `tcpSocket`, `exec` (webdav uses `tcpSocket` because every path requires authentication). Liveness probes may check dependencies. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. A default of `{}` (no probe) needs the reason in its `# --` text.
 - **Persistence:** User data, app state, derived data needed at start and caches go on PVCs with `enabled: true` (see 7.3); disabled, they fall back to an `emptyDir` with `sizeLimit`. Never `ReadWriteMany` for SQLite. Scratch space is always an `emptyDir` with `sizeLimit`; growing scratch directories (e.g. `/tmp`) get a `tmpSizeLimit` key. Existing PersistentVolumes are used only via `existingClaim`. No backup-tool defaults (labels or annotations).
 - **Single-writer apps:** `strategy: Recreate`, a Deployment with a PVC (no StatefulSet, no HPA), and rendering fails if `replicaCount > 1` (`charts/webdav/templates/_validate.tpl`).
 - **Secrets:** App-internal secrets (keys, tokens and passwords the app only shares with itself or bundled components) default to `generate: true`; external credentials and identities never have `generate` (see 7.4).
@@ -113,7 +113,7 @@ This repository contains Helm charts for self-hosted applications. Every chart f
   | `httpRoute.hostnames` | Hostnames the HTTPRoute matches. Each entry is rendered with `tpl` |
   | `httpRoute.rules` | HTTPRoute rules, e.g. path matches and filters |
   | `resources` | CPU and memory requests and limits of the container |
-  | `livenessProbe` / `readinessProbe` / `startupProbe` | Liveness / readiness / startup probe configuration. Empty (`{}`) disables the probe |
+  | `livenessProbe` / `readinessProbe` / `startupProbe` | Liveness / readiness / startup probe configuration. `null` disables the probe |
   | `autoscaling.enabled` | Specifies whether a Horizontal Pod Autoscaler should be created |
   | `autoscaling.minReplicas` / `.maxReplicas` | Minimum / Maximum number of replicas |
   | `autoscaling.targetCPUUtilizationPercentage` | Target average CPU utilization in percent |

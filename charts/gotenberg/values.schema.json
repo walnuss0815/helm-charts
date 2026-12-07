@@ -198,7 +198,7 @@
             }
         },
         "livenessProbe": {
-            "description": "Liveness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "description": "Liveness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -231,7 +231,7 @@
             "type": "string"
         },
         "readinessProbe": {
-            "description": "Readiness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "description": "Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -334,7 +334,7 @@
             "additionalProperties": false
         },
         "startupProbe": {
-            "description": "Startup probe configuration. Empty (`{}`) disables the probe. Chromium and LibreOffice start with the API if `CHROMIUM_AUTO_START` or `LIBREOFFICE_AUTO_START` is `true`, which takes up to 30 seconds. See [Value shapes](#value-shapes)",
+            "description": "Startup probe configuration. `null` disables the probe. Chromium and LibreOffice start with the API if `CHROMIUM_AUTO_START` or `LIBREOFFICE_AUTO_START` is `true`, which takes up to 30 seconds. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },

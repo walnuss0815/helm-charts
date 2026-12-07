@@ -81,6 +81,13 @@ Resolve the container image.
 {{- end }}
 
 {{/*
+Port of the listen address, used as the container port.
+*/}}
+{{- define "immich-upload-optimizer.containerPort" -}}
+{{- regexFind "[0-9]+$" .Values.listen -}}
+{{- end }}
+
+{{/*
 Container env entries from a map of name to value. A map value is a
 Kubernetes valueFrom object, anything else is rendered with tpl.
 Usage: include "immich-upload-optimizer.env" (dict "env" .Values.env "root" $)

@@ -9,8 +9,8 @@ metadata:
   labels:
     {{- include "openchamber.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.replicaCount }}
   # OpenChamber keeps its state on local disk and runs as a single process
+  replicas: {{ .Values.replicaCount }}
   strategy:
     type: Recreate
   selector:
@@ -195,11 +195,11 @@ spec:
         - name: tmp
           {{- include "openchamber.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
         - name: home-cache
-          {{- include "openchamber.emptyDir" "2Gi" | nindent 10 }}
+          {{- include "openchamber.emptyDir" .Values.cacheSizeLimit | nindent 10 }}
         - name: home-npm
-          {{- include "openchamber.emptyDir" "2Gi" | nindent 10 }}
+          {{- include "openchamber.emptyDir" .Values.npmCacheSizeLimit | nindent 10 }}
         - name: home-npm-global
-          {{- include "openchamber.emptyDir" "1Gi" | nindent 10 }}
+          {{- include "openchamber.emptyDir" .Values.npmGlobalSizeLimit | nindent 10 }}
         {{- if not .Values.persistence.cache.enabled }}
         - name: opencode-cache
           {{- include "openchamber.emptyDir" .Values.persistence.cache.sizeLimit | nindent 10 }}

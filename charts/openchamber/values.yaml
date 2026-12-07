@@ -305,9 +305,27 @@ persistence:
     sizeLimit: 1Gi
 
 # -- Size limit of the `emptyDir` mounted at `/tmp`, where tools and builds
-# write temporary files. A pod that exceeds it is evicted
+# write temporary files. Empty for no limit. A pod that exceeds the limit
+# is evicted
 # @section -- Storage
 tmpSizeLimit: 1Gi
+
+# -- Size limit of the `emptyDir` mounted at `~/.cache`, where tools such as Bun,
+# Go and Playwright keep their caches. Not the cache of OpenCode, which is
+# `persistence.cache` at `~/.cache/opencode`. Empty for no limit. A pod that
+# exceeds the limit is evicted
+# @section -- Storage
+cacheSizeLimit: 2Gi
+
+# -- Size limit of the `emptyDir` mounted at `~/.npm`, the npm cache. Empty for
+# no limit. A pod that exceeds the limit is evicted
+# @section -- Storage
+npmCacheSizeLimit: 2Gi
+
+# -- Size limit of the `emptyDir` mounted at `~/.npm-global`, the prefix of
+# `npm install -g`. Empty for no limit. A pod that exceeds the limit is evicted
+# @section -- Storage
+npmGlobalSizeLimit: 1Gi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage

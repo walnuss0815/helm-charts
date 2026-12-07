@@ -20,6 +20,12 @@ OpenChamber is served at:
   # to all code and credentials stored in it. Only use this behind an      #
   # authenticating proxy or on a fully trusted network.                    #
   ##########################################################################
+{{- if and (or .Values.httpRoute.enabled .Values.ingress.enabled) (not (include "openchamber.lanUrl" .)) }}
+
+WARNING: Without a UI password, OpenChamber answers 403 (also for /health) to
+every request whose host name is a public domain, until openchamber.lanUrl is
+set to the external URL.
+{{- end }}
 {{- else if and (not (hasKey (.Values.env | default dict) "OPENCHAMBER_UI_PASSWORD")) (include "openchamber.secretGenerated" .Values.auth.uiPassword) }}
 
 The UI password was generated. Read it with:

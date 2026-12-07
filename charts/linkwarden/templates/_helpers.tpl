@@ -78,14 +78,36 @@ Usage: include "linkwarden.env" (dict "env" .Values.env "root" $)
 {{- end }}
 {{- end }}
 
+{{/*
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "linkwarden.secretConfigured" .Values.x
+*/}}
 {{- define "linkwarden.secretConfigured" -}}
-{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
-"key" is the key of the value in the chart-managed Secret.
-Usage: include "linkwarden.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "linkwarden.secretGenerated" .Values.x
+*/}}
+{{- define "linkwarden.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "linkwarden.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin")
+*/}}
+{{- define "linkwarden.generatedSecretName" -}}
+{{ include "linkwarden.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret "managedName" (value is set),
+else the generated Secret "generatedName" (identities have none).
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "linkwarden.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "managedName" (include "linkwarden.bootstrapAdminSecretName" $) "generatedName" (include "linkwarden.generatedSecretName" (dict "root" $ "purpose" "x")))
 */}}
 {{- define "linkwarden.secretKeyRef" -}}
 {{- $ref := .secret.secretKeyRef | default dict -}}
@@ -93,8 +115,11 @@ secretKeyRef:
   {{- if $ref.name }}
   name: {{ tpl (toString $ref.name) .root | quote }}
   key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else if .secret.value }}
+  name: {{ .managedName }}
+  key: {{ .key | quote }}
   {{- else }}
-  name: {{ include "linkwarden.fullname" .root }}
+  name: {{ .generatedName }}
   key: {{ .key | quote }}
   {{- end }}
 {{- end }}
@@ -127,6 +152,19 @@ persistentVolumeClaim:
 {{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
 {{- else -}}
 emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}
+
+{{/*
+`emptyDir` volume source with an optional size limit.
+Usage: include "linkwarden.emptyDir" .Values.tmpSizeLimit
+*/}}
+{{- define "linkwarden.emptyDir" -}}
+{{- if . -}}
+emptyDir:
+  sizeLimit: {{ . }}
+{{- else -}}
+emptyDir: {}
 {{- end -}}
 {{- end }}
 
@@ -222,6 +260,89 @@ valueFrom:
     name: {{ include "linkwarden.databaseClusterName" . }}-app
     key: password
 {{- end }}
+{{- end }}
+
+{{/*
+valueFrom block of the database username. With the bundled cluster it comes
+from the Secret the password comes from. With an external database it comes
+from the username's own secret object.
+*/}}
+{{- define "linkwarden.databaseUsernameEnv" -}}
+{{- if not .Values.postgres.enabled -}}
+valueFrom:
+  {{- include "linkwarden.secretKeyRef" (dict "root" . "secret" .Values.postgres.username "path" "postgres.username" "key" "username" "managedName" (include "linkwarden.databaseCredentialName" .)) | nindent 2 }}
+{{- else if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: username
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: username
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "linkwarden.databaseCredentialName" . }}
+    key: username
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "linkwarden.databaseClusterName" . }}-app
+    key: username
+{{- end }}
+{{- end }}
+
+{{/*
+Effective libpq sslmode of the database connection. Empty verifies the
+bundled cluster and requires TLS for an external database.
+*/}}
+{{- define "linkwarden.databaseSslMode" -}}
+{{- if .Values.postgres.sslMode -}}
+{{- .Values.postgres.sslMode -}}
+{{- else if .Values.postgres.enabled -}}
+verify-full
+{{- else -}}
+require
+{{- end -}}
+{{- end }}
+
+{{/*
+Secret name and key of the database CA certificate.
+*/}}
+{{- define "linkwarden.databaseCaSecretName" -}}
+{{- if .Values.postgres.caSecretKeyRef.name -}}
+{{- tpl .Values.postgres.caSecretKeyRef.name . -}}
+{{- else if .Values.postgres.enabled -}}
+{{- include "linkwarden.databaseClusterName" . }}-ca
+{{- end -}}
+{{- end }}
+
+{{- define "linkwarden.databaseCaSecretKey" -}}
+{{- .Values.postgres.caSecretKeyRef.key | default "ca.crt" -}}
+{{- end }}
+
+{{/*
+Returns "true" when the CA certificate is mounted into the app container.
+*/}}
+{{- define "linkwarden.databaseCaMounted" -}}
+{{- if and (has (include "linkwarden.databaseSslMode" .) (list "verify-ca" "verify-full")) (include "linkwarden.databaseCaSecretName" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Query string of DATABASE_URL. Prisma only knows the sslmode values disable,
+prefer and require, and treats every other value as prefer. It checks the
+server certificate (and the host name) with sslaccept=strict, against the CA
+file of sslcert if one is mounted, else against the system certificates.
+*/}}
+{{- define "linkwarden.databaseUrlParams" -}}
+{{- $mode := include "linkwarden.databaseSslMode" . -}}
+{{- if has $mode (list "verify-ca" "verify-full") -}}
+?sslmode=require&sslaccept=strict{{ if include "linkwarden.databaseCaMounted" . }}&sslcert=/etc/linkwarden/db-ca/ca.crt{{ end }}
+{{- else -}}
+?sslmode={{ ternary "prefer" $mode (eq $mode "allow") }}
+{{- end -}}
 {{- end }}
 
 {{/*

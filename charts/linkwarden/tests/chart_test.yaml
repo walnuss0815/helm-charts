@@ -1,0 +1,389 @@
+suite: chart
+release:
+  name: test
+set:
+  nextauth.url: https://links.example.test/api/v1/auth
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - pvc.yaml
+  - service.yaml
+  - httproute.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: the worker has no lock on the links it archives, so a second pod would archive the same links"
+
+  - it: removed keys are rejected by the schema
+    set:
+      persistence.data.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: postgres.keep is rejected by the schema
+    set:
+      postgres.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: retyped postgres.username is rejected
+    set:
+      postgres.username: linkwarden
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: the keys of version 1 are rejected by the schema
+    set:
+      database.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'database' not allowed"
+
+  - it: postgres.secret of version 1 is rejected by the schema
+    set:
+      postgres.secret: {}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'secret' not allowed"
+
+  - it: postgres.persistence of version 1 is rejected by the schema
+    set:
+      postgres.persistence: {}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'persistence' not allowed"
+
+  - it: postgres.service of version 1 is rejected by the schema
+    set:
+      postgres.service: {}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'service' not allowed"
+
+  - it: nextauth.url is required
+    set:
+      nextauth.url: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "nextauth.url is required: set the public URL of the NextAuth endpoint, e.g. https://links.example.com/api/v1/auth"
+
+  - it: env.NEXTAUTH_URL replaces nextauth.url
+    set:
+      nextauth.url: ""
+      env.NEXTAUTH_URL: https://other.example.test/api/v1/auth
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'NEXTAUTH_URL')].value
+          value: https://other.example.test/api/v1/auth
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 9
+
+  - it: the chart variables
+    set:
+      auth.disableRegistration: true
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NEXTAUTH_URL
+            value: https://links.example.test/api/v1/auth
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NEXT_PUBLIC_DISABLE_REGISTRATION
+            value: "true"
+
+  - it: the dead UID and GID variables are gone
+    template: deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: UID
+            value: "1000"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'GID')]
+
+  - it: pvc keeps its name, size and access modes
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-linkwarden-data
+      - equal:
+          path: spec.resources.requests.storage
+          value: 2Gi
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+
+  - it: pvc labels and annotations
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: pvc has no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: disabled volume uses a limited emptyDir
+    set:
+      persistence.data.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 2Gi
+
+  - it: existingClaim is rendered with tpl and creates no pvc
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-my-data"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-my-data
+        template: deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 768Mi
+            limits:
+              cpu: "4"
+              memory: 3Gi
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet
+          value:
+            path: /
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.periodSeconds
+          value: 5
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 60
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+
+  - it: a probe set to null is removed, one set to an empty object keeps its default
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
+
+  - it: the container port is fixed and independent of service.port
+    set:
+      service.port: 8080
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 3000
+        template: deployment.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+        template: service.yaml
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+        template: service.yaml
+
+  - it: /tmp and the Next.js cache are limited emptyDirs
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: next-cache
+            mountPath: /data/apps/web/.next/cache
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /data/data
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 512Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: next-cache
+            emptyDir:
+              sizeLimit: 256Mi
+
+  - it: empty size limits give unlimited emptyDirs
+    set:
+      tmpSizeLimit: ""
+      cacheSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: next-cache
+            emptyDir: {}
+
+  - it: the wait-for-database init container is limited and restricted
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: wait-for-database
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.capabilities.drop
+          value: [ALL]
+      - equal:
+          path: spec.template.spec.initContainers[0].env[?(@.name == 'DATABASE_HOST')].value
+          value: test-linkwarden-postgresql-rw
+
+  - it: initContainers are rendered with tpl, after nothing of the chart's own list is lost
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: wait-for-database
+
+  - it: pod spec keys
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 90
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 90
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.test"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.test

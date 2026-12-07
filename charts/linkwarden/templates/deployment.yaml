@@ -1,9 +1,9 @@
 {{- include "linkwarden.validateValues" . }}
 {{- $env := .Values.env | default dict }}
 {{- $userEnv := $env }}
-{{- $chartEnv := dict "NEXTAUTH_URL" .Values.nextauth.url "NEXT_PUBLIC_DISABLE_REGISTRATION" .Values.auth.disableRegistration "UID" (.Values.securityContext.runAsUser | default 1000) "GID" (.Values.securityContext.runAsGroup | default 1000) }}
+{{- $chartEnv := dict "NEXTAUTH_URL" .Values.nextauth.url "NEXT_PUBLIC_DISABLE_REGISTRATION" .Values.auth.disableRegistration }}
 {{- if include "linkwarden.databaseManaged" . }}
-{{- $_ := merge $chartEnv (dict "DATABASE_HOST" (include "linkwarden.databaseHost" .) "DATABASE_PORT" (include "linkwarden.databasePort" .) "DATABASE_NAME" .Values.postgres.database "DATABASE_USER" .Values.postgres.username) }}
+{{- $_ := merge $chartEnv (dict "DATABASE_HOST" (include "linkwarden.databaseHost" .) "DATABASE_PORT" (include "linkwarden.databasePort" .) "DATABASE_NAME" .Values.postgres.database) }}
 {{- $userEnv = omit $env "DATABASE_HOST" "DATABASE_PORT" "DATABASE_NAME" "DATABASE_USER" "DATABASE_PASSWORD" }}
 {{- end }}
 apiVersion: apps/v1
@@ -38,12 +38,21 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "linkwarden.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- if include "linkwarden.databaseManaged" . }}
+      {{- if or .Values.initContainers (include "linkwarden.databaseManaged" .) }}
       initContainers:
+        {{- with .Values.initContainers }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+        {{- if include "linkwarden.databaseManaged" . }}
         # The app runs its database migrations on start and exits if the
         # database is not reachable yet. -U: without it pg_isready gives up
         # when the UID has no passwd entry in the image
@@ -59,7 +68,7 @@ spec:
             - name: DATABASE_PORT
               value: {{ include "linkwarden.databasePort" . | quote }}
             - name: DATABASE_USER
-              value: {{ .Values.postgres.username | quote }}
+              {{- include "linkwarden.databaseUsernameEnv" . | nindent 14 }}
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -69,7 +78,9 @@ spec:
               cpu: 10m
               memory: 16Mi
             limits:
-              memory: 64Mi
+              cpu: "1"
+              memory: 32Mi
+        {{- end }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
@@ -81,7 +92,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 3000
               protocol: TCP
           env:
             {{- range $name, $value := $chartEnv }}
@@ -93,9 +104,13 @@ spec:
             {{- if not (hasKey $env "NEXTAUTH_SECRET") }}
             - name: NEXTAUTH_SECRET
               valueFrom:
-                {{- include "linkwarden.secretKeyRef" (dict "root" $ "secret" .Values.nextauth.secret "path" "nextauth.secret" "key" "nextauth-secret") | nindent 16 }}
+                {{- include "linkwarden.secretKeyRef" (dict "root" $ "secret" .Values.nextauth.secret "path" "nextauth.secret" "key" "nextauth-secret" "managedName" (include "linkwarden.fullname" $) "generatedName" (include "linkwarden.generatedSecretName" (dict "root" $ "purpose" "nextauth-secret"))) | nindent 16 }}
             {{- end }}
             {{- if include "linkwarden.databaseManaged" . }}
+            {{- if not (hasKey $env "DATABASE_USER") }}
+            - name: DATABASE_USER
+              {{- include "linkwarden.databaseUsernameEnv" . | nindent 14 }}
+            {{- end }}
             {{- if not (hasKey $env "DATABASE_PASSWORD") }}
             - name: DATABASE_PASSWORD
               {{- include "linkwarden.databasePasswordEnv" . | nindent 14 }}
@@ -105,13 +120,17 @@ spec:
             {{- end }}
             # Kubernetes expands $(VAR) only for variables defined above
             - name: DATABASE_URL
-              value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)"
+              value: "postgresql://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME){{ include "linkwarden.databaseUrlParams" . }}"
             {{- end }}
             {{- with $userEnv }}
             {{- include "linkwarden.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
           {{- with .Values.envFrom }}
           envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.livenessProbe }}
@@ -129,18 +148,36 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            # Next.js image optimizer cache
+            - name: next-cache
+              mountPath: /data/apps/web/.next/cache
             # /data/data (not /data) is intentional - it matches linkwarden's
             # own expected data directory layout inside the container.
             - name: data
               mountPath: /data/data
+            {{- if and (include "linkwarden.databaseManaged" .) (include "linkwarden.databaseCaMounted" .) }}
+            - name: db-ca
+              mountPath: /etc/linkwarden/db-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - name: tmp
-          emptyDir: {}
+          {{- include "linkwarden.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
+        - name: next-cache
+          {{- include "linkwarden.emptyDir" .Values.cacheSizeLimit | nindent 10 }}
         - name: data
           {{- include "linkwarden.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
+        {{- if and (include "linkwarden.databaseManaged" .) (include "linkwarden.databaseCaMounted" .) }}
+        - name: db-ca
+          secret:
+            secretName: {{ include "linkwarden.databaseCaSecretName" . }}
+            items:
+              - key: {{ include "linkwarden.databaseCaSecretKey" . }}
+                path: ca.crt
+        {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -154,5 +191,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

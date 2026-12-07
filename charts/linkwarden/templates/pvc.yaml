@@ -3,17 +3,15 @@
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "linkwarden.fullname" $ }}-data
+  name: {{ include "linkwarden.claimName" (dict "root" $ "name" "data") }}
   labels:
     {{- include "linkwarden.labels" $ | nindent 4 }}
-  {{- if or .keep .annotations }}
-  annotations:
-    {{- if .keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with .annotations }}
+    {{- with .labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   accessModes:

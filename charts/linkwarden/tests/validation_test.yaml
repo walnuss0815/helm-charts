@@ -1,0 +1,203 @@
+suite: validation
+release:
+  name: test
+set:
+  nextauth.url: https://links.example.test/api/v1/auth
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - postgres-cluster.yaml
+tests:
+  - it: secretKeyRef.name is required with a key
+    set:
+      nextauth.secret.secretKeyRef.key: ns
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "nextauth.secret.secretKeyRef.name is required when nextauth.secret.secretKeyRef.key is set"
+
+  - it: postgres.password secretKeyRef.key is required with a name
+    set:
+      postgres.password.secretKeyRef.name: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key is required when postgres.password.secretKeyRef.name is set"
+
+  - it: postgres.username secretKeyRef.key is required with a name
+    set:
+      postgres.enabled: false
+      postgres.host: db
+      postgres.sslMode: disable
+      postgres.password.value: x
+      postgres.username.secretKeyRef.name: u
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username.secretKeyRef.key is required when postgres.username.secretKeyRef.name is set"
+
+  - it: postgres.username is required
+    set:
+      postgres.username.value: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username is required: set value or secretKeyRef"
+
+  - it: the bundled cluster accepts only postgres.username.value
+    set:
+      postgres.username:
+        value: ""
+        secretKeyRef: {name: u, key: username}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)"
+
+  - it: postgres.password.secretKeyRef.key must be password with the bundled cluster
+    set:
+      postgres.password.secretKeyRef: {name: pw, key: pass}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password"
+
+  - it: postgres.host is required for an external database
+    set:
+      postgres.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.host is required when postgres.enabled is false (or set env.DATABASE_URL)"
+
+  - it: postgres.password is required for an external database
+    set:
+      postgres.enabled: false
+      postgres.host: db
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false (or set env.DATABASE_URL)"
+
+  - it: an external database with env.DATABASE_URL needs neither host nor password
+    set:
+      postgres.enabled: false
+      env.DATABASE_URL: postgresql://own
+      nextauth.secret.generate: false
+      nextauth.secret.value: x
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: env.DATABASE_URL with the bundled cluster fails
+    set:
+      env.DATABASE_URL: postgresql://own
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "env.DATABASE_URL is set while postgres.enabled is true: set postgres.enabled: false to use your own database"
+
+  - it: postgres.nodeSelector and postgres.affinity.nodeSelector are both set
+    set:
+      postgres.nodeSelector: {a: b}
+      postgres.affinity.nodeSelector: {c: d}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.nodeSelector and postgres.affinity.nodeSelector are both set: set only one. postgres.nodeSelector is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.tolerations and postgres.affinity.tolerations are both set
+    set:
+      postgres.tolerations: [{key: a}]
+      postgres.affinity.tolerations: [{key: b}]
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.tolerations and postgres.affinity.tolerations are both set: set only one. postgres.tolerations is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.sslMode must be known
+    set:
+      postgres.sslMode: strict
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got \"strict\""
+
+  - it: verify-ca with an external database needs a CA
+    set:
+      postgres.enabled: false
+      postgres.host: db
+      postgres.password.value: x
+      postgres.sslMode: verify-ca
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database"
+
+  - it: postgres.backup.method must be known
+    set:
+      postgres.backup.method: rsync
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.method must be plugin or volumeSnapshot, got \"rsync\""
+
+  - it: postgres.backup.objectStore.configuration is required for the plugin
+    set:
+      postgres.backup.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.configuration is required for postgres.backup.method plugin (or set objectStore.create to false and objectStore.name)"
+
+  - it: postgres.backup.objectStore.name is required without create
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.create: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.name is required when postgres.backup.objectStore.create is false"
+
+  - it: postgres.backup.volumeSnapshot.className is required
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.method: volumeSnapshot
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.volumeSnapshot.className is required for postgres.backup.method volumeSnapshot"
+
+  - it: postgres.recovery needs a source
+    set:
+      postgres.recovery.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery requires recovery.objectStoreName, recovery.volumeSnapshots or a backup object store"
+
+  - it: postgres.recovery must not archive into its own source
+    set:
+      postgres.recovery.enabled: true
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration: {destinationPath: "s3://backups/linkwarden"}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)"
+
+  - it: postgres.image.repository is required
+    set:
+      postgres.image.repository: ""
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.repository is required"
+
+  - it: postgres.image.tag is required
+    set:
+      postgres.image.tag: ""
+    template: postgres-cluster.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.tag is required"

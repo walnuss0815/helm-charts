@@ -8,13 +8,26 @@ Database: CloudNativePG cluster "{{ include "keycloak.databaseClusterName" . }}"
 ready once the cluster is running. Check it with:
   kubectl get cluster {{ include "keycloak.databaseClusterName" . }} -n {{ .Release.Namespace }}
 {{- end }}
-{{- if include "keycloak.bootstrapAdminSecretEnabled" . }}
+{{- $user := .Values.bootstrapAdmin.user }}
+{{- $client := .Values.bootstrapAdmin.client }}
+{{- if or $user.enabled $client.enabled }}
 
 Temporary bootstrap admin credentials (only applied on the first start, when the
-master realm does not exist yet) are referenced from the Secret
-"{{ include "keycloak.bootstrapAdminSecretName" . }}".
-{{- if .Values.bootstrapAdmin.user.enabled }}
-  Username: kubectl get secret {{ include "keycloak.bootstrapAdminSecretName" . }} -n {{ .Release.Namespace }} -o jsonpath='{.data.username}' | base64 -d
+master realm does not exist yet). Read them with:
+{{- $admin := include "keycloak.bootstrapAdminSecretName" . }}
+{{- $adminGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-admin") }}
+{{- $clientName := include "keycloak.bootstrapClientSecretName" . }}
+{{- $clientGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-client") }}
+{{- $items := list }}
+{{- if $user.enabled }}
+{{- $items = concat $items (list (dict "label" "Username" "secret" $user.username "path" "bootstrapAdmin.user.username" "key" "username" "managed" $admin) (dict "label" "Password" "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password" "managed" $admin "generated" $adminGenerated)) }}
+{{- end }}
+{{- if $client.enabled }}
+{{- $items = concat $items (list (dict "label" "Client ID" "secret" $client.clientId "path" "bootstrapAdmin.client.clientId" "key" "client-id" "managed" $clientName) (dict "label" "Client secret" "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret" "managed" $clientName "generated" $clientGenerated)) }}
+{{- end }}
+{{- range $items }}
+{{- $ref := (include "keycloak.secretKeyRef" (dict "root" $ "secret" .secret "path" .path "key" .key "managedName" .managed "generatedName" .generated) | fromYaml).secretKeyRef }}
+  {{ .label }}: kubectl get secret {{ $ref.name }} -n {{ $.Release.Namespace }} -o jsonpath='{.data.{{ $ref.key }}}' | base64 -d
 {{- end }}
 Replace the temporary accounts with permanent ones and remove them afterwards.
 {{- end }}

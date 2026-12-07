@@ -23,7 +23,6 @@ data:
   KC_DB_URL_HOST: {{ include "keycloak.databaseHost" . | quote }}
   KC_DB_URL_PORT: {{ include "keycloak.databasePort" . | quote }}
   KC_DB_URL_DATABASE: {{ .Values.postgres.database | quote }}
-  KC_DB_USERNAME: {{ .Values.postgres.username | quote }}
   KC_DB_POOL_MAX_SIZE: {{ .Values.postgres.poolMaxSize | toString | quote }}
   {{- with .Values.postgres.urlProperties }}
   KC_DB_URL_PROPERTIES: {{ . | quote }}

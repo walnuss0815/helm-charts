@@ -226,22 +226,24 @@ bootstrapAdmin:
     # -- Create a temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME` and `_PASSWORD`)
     # @section -- Bootstrap admin
     enabled: true
-    # -- Username of the temporary admin user
+    # -- Username of the temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME`)
+    # @default -- `admin`
     # @section -- Bootstrap admin
-    username: admin
+    username:
+      value: admin
+      secretKeyRef:
+        name: ""
+        key: ""
+    # -- Password of the temporary admin user (`KCRAW_BOOTSTRAP_ADMIN_PASSWORD`).
+    # A generated password is created once and kept; delete its Secret to
+    # rotate it
+    # @default -- generated
+    # @section -- Bootstrap admin
     password:
-      # -- Plain-text value, stored in a chart-managed Secret and referenced
-      # through `secretKeyRef`, never written into the pod spec. Ignored if
-      # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Required if
-      # `bootstrapAdmin.user.enabled` is `true` and no `secretKeyRef` is set
-      # @section -- Bootstrap admin
+      generate: true
       value: ""
       secretKeyRef:
-        # -- Name of an existing Secret
-        # @section -- Bootstrap admin
         name: ""
-        # -- Key within the Secret. Required if `name` is set
-        # @section -- Bootstrap admin
         key: ""
   client:
     # -- Create a temporary admin service account client
@@ -249,21 +251,24 @@ bootstrapAdmin:
     # @section -- Bootstrap admin
     enabled: false
     # -- Client ID of the temporary admin service account
+    # (`KC_BOOTSTRAP_ADMIN_CLIENT_ID`)
+    # @default -- `temp-admin`
     # @section -- Bootstrap admin
-    clientId: temp-admin
+    clientId:
+      value: temp-admin
+      secretKeyRef:
+        name: ""
+        key: ""
+    # -- Client secret of the temporary admin service account
+    # (`KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET`). A generated secret is created
+    # once and kept; delete its Secret to rotate it
+    # @default -- generated
+    # @section -- Bootstrap admin
     clientSecret:
-      # -- Plain-text value, stored in a chart-managed Secret and referenced
-      # through `secretKeyRef`, never written into the pod spec. Ignored if
-      # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Required if
-      # `bootstrapAdmin.client.enabled` is `true` and no `secretKeyRef` is set
-      # @section -- Bootstrap admin
+      generate: true
       value: ""
       secretKeyRef:
-        # -- Name of an existing Secret
-        # @section -- Bootstrap admin
         name: ""
-        # -- Key within the Secret. Required if `name` is set
-        # @section -- Bootstrap admin
         key: ""
 
 ## @section TLS
@@ -521,9 +526,15 @@ postgres:
   # -- Port of the external database
   # @section -- Database
   port: 5432
-  # -- Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster
+  # -- Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster,
+  # so only `value` is supported with the bundled `Cluster`
+  # @default -- `keycloak`
   # @section -- Database
-  username: keycloak
+  username:
+    value: keycloak
+    secretKeyRef:
+      name: ""
+      key: ""
   # -- Name of the database
   # @section -- Database
   database: keycloak
@@ -540,7 +551,7 @@ postgres:
     secretKeyRef:
       # -- Name of an existing Secret. With the bundled cluster, the Secret also
       # bootstraps the database: it must be of type `kubernetes.io/basic-auth`
-      # with the keys `username` (equal to `username`) and `password`, so `key`
+      # with the keys `username` (equal to `postgres.username.value`) and `password`, so `key`
       # must be `password`
       # @section -- Database
       name: ""

@@ -200,7 +200,7 @@
             "type": "array"
         },
         "livenessProbe": {
-            "description": "Liveness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "description": "Liveness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -233,7 +233,7 @@
             "type": "string"
         },
         "readinessProbe": {
-            "description": "Readiness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "description": "Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -294,7 +294,7 @@
             "additionalProperties": false
         },
         "startupProbe": {
-            "description": "Startup probe configuration. The start takes 2 to 15 seconds, depending on the CPU. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "description": "Startup probe configuration. The start takes 2 to 15 seconds, depending on the CPU. `null` disables the probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },

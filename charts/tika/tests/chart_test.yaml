@@ -87,6 +87,18 @@ tests:
             emptyDir:
               sizeLimit: 1Gi
 
+  - it: null removes a probe, an empty object keeps the default
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
+
   - it: empty tmpSizeLimit renders an emptyDir without limit
     set:
       tmpSizeLimit: ""

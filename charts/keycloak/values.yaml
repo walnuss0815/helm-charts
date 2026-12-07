@@ -203,7 +203,7 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "2"
     memory: 1Gi
 
-# -- Startup probe configuration. Empty (`{}`) disables the probe. Paths of
+# -- Startup probe configuration. `null` disables the probe. Paths of
 # probes on the `management` port are prefixed with `keycloak.httpRelativePath`
 # and the scheme follows `tls.enabled`. See [Value shapes](#value-shapes)
 # @section -- Resources
@@ -215,7 +215,7 @@ startupProbe:  # @schema additionalProperties: true; skipProperties
   timeoutSeconds: 2
   failureThreshold: 60
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe. See
+# -- Liveness probe configuration. `null` disables the probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources
 livenessProbe:  # @schema additionalProperties: true; skipProperties
@@ -226,7 +226,7 @@ livenessProbe:  # @schema additionalProperties: true; skipProperties
   timeoutSeconds: 2
   failureThreshold: 3
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe. See
+# -- Readiness probe configuration. `null` disables the probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources
 readinessProbe:  # @schema additionalProperties: true; skipProperties

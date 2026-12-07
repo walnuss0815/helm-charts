@@ -1,0 +1,288 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - service.yaml
+  - httproute.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: paperless-ai keeps its SQLite database, job queue and rate limits in one process"
+
+  - it: keep is rejected by the schema
+    set:
+      persistence.data.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: unknown keys are rejected by the schema
+    set:
+      foo: bar
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'foo' not allowed"
+
+  - it: strategy is Recreate
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: pvc keeps name, access modes and size
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-paperless-ai-data
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 1Gi
+
+  - it: pvc labels and annotations
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: pvc has no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: existingClaim is mounted and creates no pvc
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-old"
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-old
+        template: deployment.yaml
+
+  - it: disabled volume uses a limited emptyDir
+    set:
+      persistence.data.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: security context runs as root without capabilities on a read-only root
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: only the data volume is mounted
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /app/data
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+
+  - it: pod does not mount the default service account token
+    set:
+      serviceAccount.create: false
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: default
+
+  - it: probes check /health
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+
+  - it: a probe set to null is removed
+    set:
+      startupProbe: null
+      livenessProbe: null
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - exists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: a probe set to an empty object keeps its default
+    set:
+      livenessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+
+  - it: the listen port follows service.port
+    set:
+      service.port: 8080
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PAPERLESS_AI_PORT
+              value: "8080"
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+
+  - it: env replaces the chart variable of the same name
+    set:
+      env:
+        PAPERLESS_AI_PORT: 4000
+        TRUST_PROXY: "1"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: PAPERLESS_AI_PORT
+              value: "4000"
+            - name: TRUST_PROXY
+              value: "1"
+
+  - it: env accepts valueFrom
+    set:
+      env:
+        OPENAI_API_KEY:
+          secretKeyRef:
+            name: ai
+            key: key
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OPENAI_API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: ai
+                key: key
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: priority class and topology spread constraints
+    set:
+      priorityClassName: high
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "ai.{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - ai.test.example.com

@@ -1,20 +1,18 @@
-{{- range $key, $value := .Values.persistence }}
+{{- range $name, $value := .Values.persistence }}
 {{- if and $value.enabled (not $value.existingClaim) }}
 ---
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "paperless-ai.fullname" $ }}-{{ $key }}
+  name: {{ include "paperless-ai.claimName" (dict "root" $ "name" $name) }}
   labels:
     {{- include "paperless-ai.labels" $ | nindent 4 }}
-  {{- if or $value.keep $value.annotations }}
-  annotations:
-    {{- if $value.keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with $value.annotations }}
+    {{- with $value.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- with $value.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   accessModes:

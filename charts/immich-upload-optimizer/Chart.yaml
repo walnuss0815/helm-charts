@@ -2,6 +2,10 @@ apiVersion: v2
 name: immich-upload-optimizer
 description: A Helm chart for Immich Upload Optimizer, the smart upload proxy that optimizes images losslessly and transcodes videos with hardware acceleration before they reach Immich
 type: application
+home: https://github.com/miguelangel-nubla/immich-upload-optimizer
+sources:
+  - https://github.com/miguelangel-nubla/immich-upload-optimizer
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer
 version: 1.0.0
 # renovate: image=ghcr.io/miguelangel-nubla/immich-upload-optimizer
 appVersion: "v0.5.6"

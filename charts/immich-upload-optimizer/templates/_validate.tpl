@@ -1,18 +1,15 @@
 {{/*
-Fail on removed or retyped values instead of silently ignoring them.
-Included once from the main workload template.
+Checks the values schema cannot express. Included once from the main
+workload template.
 */}}
 {{- define "immich-upload-optimizer.validateValues" -}}
-{{- if hasKey .Values "extraEnv" }}
-{{- fail "extraEnv was removed: use env (see Upgrading in the chart README)" }}
+{{- if not .Values.upstream }}
+{{- fail "upstream must be set to the Immich server URL (e.g. http://immich-server:2283)" }}
 {{- end }}
-{{- if hasKey .Values "extraEnvFrom" }}
-{{- fail "extraEnvFrom was removed: use env (see Upgrading in the chart README)" }}
+{{- if not .Values.config.tasks }}
+{{- fail "config.tasks must define at least one task (name/command/extensions)" }}
 {{- end }}
-{{- if hasKey .Values "extraVolumes" }}
-{{- fail "extraVolumes was removed: use volumes (see Upgrading in the chart README)" }}
-{{- end }}
-{{- if hasKey .Values "extraVolumeMounts" }}
-{{- fail "extraVolumeMounts was removed: use volumeMounts (see Upgrading in the chart README)" }}
+{{- if not (regexMatch ":[0-9]+$" .Values.listen) }}
+{{- fail "listen must end in a port, e.g. :2283" }}
 {{- end }}
 {{- end }}

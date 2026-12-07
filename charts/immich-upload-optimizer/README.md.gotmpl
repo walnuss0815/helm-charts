@@ -13,15 +13,22 @@
 
 {{ template "chart.requirementsSection" . }}
 
-### Required
+An upload proxy in front of an [Immich](https://immich.app) server. It optimizes images and transcodes videos before they reach Immich. The upstream project is retired: v0.5.6 is its last release. The immich chart uses this chart as a subchart.
 
-- A running [Immich](https://immich.app) server (the proxy forwards uploads to it).
+## Prerequisites
+
+### Required with the default values
+
+None.
 
 ### Optional
 
-- An Ingress controller (e.g. [ingress-nginx](https://kubernetes.github.io/ingress-nginx/)) when exposing the proxy via `ingress`
-- [Gateway API](https://gateway-api.sigs.k8s.io/) when exposing the proxy via `httpRoute`
-- GPU device plugins when requesting an accelerator device in `resources`
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) | `httpRoute.enabled` |
+| A GPU device plugin | requesting an accelerator device in `resources` (see [Hardware acceleration](#hardware-acceleration)) |
+
+A running Immich server is required: set `upstream` to its URL.
 
 ## Quick start
 
@@ -29,13 +36,12 @@
 
 ```yaml
 upstream: "http://immich-server:2283"
-
-service:
-  port: 2283
 ```
 
 This chart is a proxy: point the Immich client at this chart's Service and let it
 optimize images / transcode videos before they are stored on the Immich server.
+
+The container listens on the port of `listen`; `service.port` only changes the port of the Service.
 
 ## Tasks configuration
 
@@ -59,6 +65,18 @@ config:
 > available directly. The base tasks ConfigMap stays plaintext - never put real
 > secrets in `command` itself; reference them via `env` or `envFrom`.
 
+The root filesystem is read-only. Tasks must write to the working folder they are given (below `/tmp`, an `emptyDir` limited by `tmpSizeLimit`), nothing else.
+
+## Memory and scratch space
+
+The proxy buffers every upload in memory and writes it to `/tmp` about three times (upload, work copy, tool output). The default `resources` and `tmpSizeLimit` suit uploads of up to about 500 MB. For larger videos raise `resources.limits.memory` (about 3.2 times the largest upload) and `tmpSizeLimit`: the pod is evicted if `/tmp` exceeds the limit, and every upload in flight is lost when the pod is killed, because the proxy has no graceful shutdown. At most 10 tasks run at the same time.
+
+The Go runtime does not read the CPU limit, so the chart sets `GOMAXPROCS` from `resources.limits.cpu`. The tools that tasks run (`cjxl`, `caesiumclt`, `HandBrakeCLI`, `ffmpeg`) choose their own thread counts: pass thread flags in the task command if they should stay within the CPU limit. Set `env.GOMAXPROCS` to replace the chart's value.
+
+## Replicas
+
+The proxy keeps no state on disk, so `replicaCount` may be above `1`. It keeps the state of each upload job in memory. Mobile uploads (the Immich apps) get the response directly and work with any number of replicas. Browser uploads are redirected to a status URL of the same proxy pod: with several replicas, configure session affinity at the Ingress or Gateway, or the browser gets "job not found".
+
 ## Hardware acceleration
 
 The bundled image (amd64: jlesage/handbrake; arm64: plain Ubuntu) includes
@@ -71,10 +89,11 @@ the root `resources` block and schedule the pod on the right node:
 resources:
   requests:
     cpu: 100m
-    memory: 128Mi
+    memory: 512Mi
     nvidia.com/gpu: "1"
   limits:
-    memory: 512Mi
+    cpu: "2"
+    memory: 2Gi
     nvidia.com/gpu: "1"
 
 nodeSelector:
@@ -85,11 +104,47 @@ tolerations:
 ```
 
 The `nvidia.com/gpu` device resource lets the cluster device plugin inject the
-accelerator into the container. See the
+accelerator into the container. Other accelerators use their own resource
+names, e.g. `gpu.intel.com/i915: "1"` or `amd.com/gpu: "1"`. The pod runs as
+UID `1000`: if the device nodes belong to a group such as `render` or `video`,
+add its GID to `podSecurityContext.supplementalGroups`. See the
 [immich-upload-optimizer docs](https://github.com/miguelangel-nubla/immich-upload-optimizer)
 for encoder flags to use inside task commands.
 
-{{ template "chart.valuesSection" . }}
+## Value shapes
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v2.0.0
+
+No key was renamed or removed, and the names of the Deployment, Service, ServiceAccount and ConfigMap are unchanged. There is no data to keep: the chart has no PersistentVolumeClaim and no database.
+
+The values are now validated by `values.schema.json`: rendering fails for unknown keys and for wrong types, which includes the keys removed in v1.0.0 (`extraEnv`, `extraEnvFrom`, `extraVolumes` and `extraVolumeMounts`) and an `envFrom` map. Quote numbers in string fields.
+
+Behaviour changes:
+
+- `resources` defaults to requests of `100m` CPU and `512Mi` memory and limits of `2` CPUs and `2Gi` memory. It was `100m`/`128Mi` with a memory limit of `512Mi` and no CPU limit. Helm merges maps: a `resources` value of your own keeps the new `limits.cpu` unless you set it to `null`.
+- The `emptyDir` at `/tmp` has a size limit, `tmpSizeLimit` (default `8Gi`). The pod is evicted if the uploads in flight need more. Set it to an empty string for no limit.
+- The container sets `GOMAXPROCS` from `resources.limits.cpu`, unless `env` sets it.
+- The container port is the port of `listen`. It was `service.port`, so changing `service.port` alone broke the Service. `listen` must end in a port.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `httpRoute.hostnames` are rendered with `tpl`.
+- The pod annotation `checksum/immich-upload-optimizer-config` is now `checksum/config`, so the pods restart once.
+- The test pod has resources and a read-only root filesystem.
+- A parent chart's `condition` can set `enabled`, which the chart ignores. immich sets `upload-optimizer.enabled` this way.
+- New keys: `tmpSizeLimit`, `service.annotations`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds` and `initContainers`.
 
 ## Upgrading to v1.0.0
 

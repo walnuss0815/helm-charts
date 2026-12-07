@@ -79,40 +79,114 @@ Usage: include "immich-kiosk.env" (dict "env" .Values.env "root" $)
 {{- end }}
 
 {{/*
-Returns "true" when a secret entry is configured, i.e. an inline `value` is set
-or `secretKeyRef.name` is set.
-Usage: include "immich-kiosk.secretConfigured" .Values.password
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "immich-kiosk.secretConfigured" .Values.x
 */}}
 {{- define "immich-kiosk.secretConfigured" -}}
-{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-Resolve the name of the Kubernetes Secret backing a secret entry.
-`secretKeyRef.name` (rendered with tpl) wins; otherwise the chart-managed
-Secret named `<fullname>-<suffix>` is used.
-Usage: include "immich-kiosk.secretName" (dict "root" $ "config" .Values.password "suffix" "password")
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "immich-kiosk.secretGenerated" .Values.x
 */}}
-{{- define "immich-kiosk.secretName" -}}
-{{- $ref := .config.secretKeyRef | default dict -}}
-{{- if $ref.name -}}
-{{- tpl (toString $ref.name) .root -}}
-{{- else -}}
-{{- include "immich-kiosk.fullname" .root }}-{{ .suffix }}
-{{- end -}}
-{{- end -}}
+{{- define "immich-kiosk.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
 
 {{/*
-Resolve the key within a Secret backing a secret entry. `secretKeyRef.key` is
-required if `secretKeyRef.name` is set; otherwise the chart-managed key given
-via `default` is used.
-Usage: include "immich-kiosk.secretKey" (dict "root" $ "config" .Values.password "default" "password" "path" "password")
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "password")
 */}}
-{{- define "immich-kiosk.secretKey" -}}
-{{- $ref := .config.secretKeyRef | default dict -}}
-{{- if $ref.name -}}
-{{- tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root -}}
+{{- define "immich-kiosk.generatedSecretName" -}}
+{{ include "immich-kiosk.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret "managedName" (value is set),
+else the generated Secret "generatedName" (identities have none).
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "immich-kiosk.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "managedName" (printf "%s-x" (include "immich-kiosk.fullname" $)) "generatedName" (include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "x")))
+*/}}
+{{- define "immich-kiosk.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else if .secret.value }}
+  name: {{ .managedName }}
+  key: {{ .key | quote }}
+  {{- else }}
+  name: {{ .generatedName }}
+  key: {{ .key | quote }}
+  {{- end }}
+{{- end }}
+
+{{/*
+The secrets mounted as files, as a JSON list of {name, var, secretName, key}.
+The kiosk reads each one through its *_FILE variable. A secret is left out if
+it is not configured, if auth.enabled is false (password), or if env sets the
+variable.
+Usage: include "immich-kiosk.secretFiles" . | fromJsonArray
+*/}}
+{{- define "immich-kiosk.secretFiles" -}}
+{{- $env := .Values.env | default dict -}}
+{{- $fullname := include "immich-kiosk.fullname" . -}}
+{{- $files := list -}}
+{{- range $f := list
+  (dict "name" "immich-api-key" "var" "KIOSK_IMMICH_API_KEY_FILE" "path" "immich.apiKey" "secret" .Values.immich.apiKey "on" true)
+  (dict "name" "password" "var" "KIOSK_PASSWORD_FILE" "path" "auth.password" "secret" .Values.auth.password "on" .Values.auth.enabled)
+  (dict "name" "weather-api-key" "var" "KIOSK_WEATHER_API_KEY_FILE" "path" "weather.apiKey" "secret" .Values.weather.apiKey "on" true) -}}
+{{- if and $f.on (include "immich-kiosk.secretConfigured" $f.secret) (not (hasKey $env $f.var)) -}}
+{{- $ref := (include "immich-kiosk.secretKeyRef" (dict "root" $ "secret" $f.secret "path" $f.path "key" $f.name "managedName" (printf "%s-%s" $fullname $f.name) "generatedName" (include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" $f.name))) | fromYaml).secretKeyRef -}}
+{{- $files = append $files (dict "name" $f.name "var" $f.var "secretName" $ref.name "key" $ref.key) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $files -}}
+{{- end }}
+
+{{/*
+`emptyDir` volume source with an optional size limit.
+Usage: include "immich-kiosk.emptyDir" .Values.tmpSizeLimit
+*/}}
+{{- define "immich-kiosk.emptyDir" -}}
+{{- if . -}}
+emptyDir:
+  sizeLimit: {{ . }}
 {{- else -}}
-{{- .default -}}
+emptyDir: {}
 {{- end -}}
+{{- end }}
+
+{{/*
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+Usage: include "immich-kiosk.claimName" (dict "root" $ "name" "offline-assets")
+*/}}
+{{- define "immich-kiosk.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "immich-kiosk.fullname" .root }}-{{ .name }}
 {{- end -}}
+{{- end }}
+
+{{/*
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "immich-kiosk.volumeSource" (dict "root" $ "name" "offline-assets" "shared" false)
+*/}}
+{{- define "immich-kiosk.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "immich-kiosk.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}

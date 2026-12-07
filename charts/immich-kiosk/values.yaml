@@ -2,7 +2,9 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of pod replicas
+# -- Number of pod replicas. Must be `1` with `persistence.offline-assets`: the
+# volume is `ReadWriteOnce`. The kiosk keeps downloaded videos and Immich
+# responses per pod, so a video request that reaches another pod fails
 # @section -- General
 replicaCount: 1
 
@@ -39,7 +41,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -47,75 +49,268 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
-# The `immich.apiKey`, `password` and `weather.apiKey` secrets share the same
-# interface: configure either an inline `value` (written to a dedicated
-# chart-managed Secret) or a `secretKeyRef` referencing an existing Secret.
-# Secrets are mounted as files and passed to the app through its
-# `KIOSK_IMMICH_API_KEY_FILE`, `KIOSK_PASSWORD_FILE` and
-# `KIOSK_WEATHER_API_KEY_FILE` variables, so they never end up in the
-# ConfigMap. See the [Immich Kiosk secrets documentation](https://docs.immichkiosk.app/configuration/core/#secrets)
+# -- Pod-level security context. Runs as the image's distroless non-root user
+# `65532`; `fsGroup` makes the offline assets volume writable for that user.
+# Helm merges maps: set a key to `null` to remove it, or the whole value to
+# `null`. See [Value shapes](#value-shapes)
+# @section -- Security
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context. The root filesystem is read-only: the
+# kiosk only writes downloaded videos to `/tmp` and offline assets to
+# `/offline-assets`, both `emptyDir` volumes or PVCs. Without a writable
+# `/tmp`, videos and live photos are silently disabled. See
+# [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:  # @schema additionalProperties: true; skipProperties
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+service:
+  # -- Kubernetes Service type
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. The container listens on it (`KIOSK_PORT`)
+  # @section -- Networking
+  port: 3000
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+
+ingress:
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
+  enabled: false
+  # -- Ingress class name
+  # @section -- Networking
+  className: ""
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  #   cert-manager.io/cluster-issuer: letsencrypt
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:  # @schema itemAdditionalProperties: true
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []  # @schema itemAdditionalProperties: true
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+httpRoute:
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:  # @schema itemAdditionalProperties: true
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
+  hostnames:
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
+        - path:
+            type: PathPrefix
+            value: /
+
+# -- CPU and memory requests and limits of the container. Measured with Docker
+# (read-only root, 1 CPU): 13 MiB idle, a peak of 91 MiB at 24 and of 160 to
+# 240 MiB at 80 parallel requests for 1440 px preview images served without
+# delay (180 to 196 MiB under the 256Mi limit). The kiosk decodes images in
+# memory, so raise the memory limit for
+# `use_original_image` (full-size photos) and for many displays at once. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+resources:  # @schema additionalProperties: true; skipProperties
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    cpu: "1"
+    memory: 256Mi
+
+# -- Startup probe configuration. `null` disables the probe. The kiosk listens
+# only after it has asked Immich for its version, which takes up to
+# `http_timeout` (20 seconds by default) if Immich does not answer; the
+# default allows 60 seconds. See [Value shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 12
+
+# -- Liveness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+livenessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+# -- Readiness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /health
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry named like one of the chart's own
+# variables (e.g. `TZ`, `KIOSK_PORT` or `KIOSK_IMMICH_URL`) replaces it
+# @section -- Environment
+env: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+persistence:
+  offline-assets:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. The volume holds the
+    # assets of the offline mode, which is off unless `offline_mode.enabled`
+    # is set in `config`; enable both to keep them across pod restarts
+    # @section -- Storage
+    enabled: false
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "1Gi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 1Gi
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. The
+# kiosk keeps the videos it plays here for about 10 minutes, and a pod that
+# exceeds the limit is evicted
+# @section -- Storage
+tmpSizeLimit: 1Gi
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []
+
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []
 
 immich:
-  # -- URL of the Immich server (internal cluster URL)
+  # -- URL of the Immich server (internal cluster URL), exposed to the kiosk
+  # as `KIOSK_IMMICH_URL`. Required, e.g. `http://immich-server.immich.svc:2283`
   # @section -- Application
   url: ""
   # -- External URL of the Immich server, used for generating links
   # @section -- Application
   externalURL: ""
-  apiKey:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
-    # read through `KIOSK_IMMICH_API_KEY_FILE`
-    # @section -- Application
-    value: ""
-    secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
-      name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
-      key: ""
-
-password:
-  # -- Plain-text value, stored in a chart-managed Secret and referenced
-  # through `secretKeyRef`, never written into the pod spec. Ignored if
-  # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Mounted as a file and
-  # read through `KIOSK_PASSWORD_FILE`. Protects the kiosk UI, see the
-  # [password documentation](https://docs.immichkiosk.app/configuration/additional-options/#password)
+  # -- API key of the Immich server, mounted as a file and read through
+  # `KIOSK_IMMICH_API_KEY_FILE`. Required. See [Value shapes](#value-shapes)
+  # @default -- `not set`
   # @section -- Application
-  value: ""
-  secretKeyRef:
-    # -- Name of an existing Secret
-    # @section -- Application
-    name: ""
-    # -- Key within the Secret. Required if `name` is set
-    # @section -- Application
-    key: ""
-
-weather:
   apiKey:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. OpenWeatherMap API
-    # key, mounted as a file and read through `KIOSK_WEATHER_API_KEY_FILE`; it
-    # is injected into each weather location at startup, so leave the `api`
-    # field of the locations in `config` empty. See the
-    # [weather documentation](https://docs.immichkiosk.app/configuration/weather/)
-    # @section -- Application
     value: ""
     secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
       name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
       key: ""
 
 # -- Locale for display formatting, see the
@@ -129,10 +324,11 @@ lang: en_GB
 timeZone: "UTC"
 
 # -- Immich Kiosk application configuration, rendered as the app's
-# `config.yaml`. See the
+# `config.yaml` and stored in a ConfigMap: put secrets only into the secret
+# objects. See the
 # [configuration documentation](https://docs.immichkiosk.app/configuration/)
 # @section -- Application
-config: {}
+config: {}  # @schema additionalProperties: true; skipProperties
   # ## Clock
   # show_time: true
   # time_format: 24
@@ -140,6 +336,10 @@ config: {}
   # date_format: DDDD, DD. MMMM YYYY
   #
   # show_user: true
+  #
+  # ## Offline mode - also set `persistence.offline-assets.enabled: true`.
+  # offline_mode:
+  #   enabled: true
   #
   # ## Weather - leave `api` empty and supply the key via `weather.apiKey` instead.
   # weather:
@@ -155,145 +355,35 @@ config: {}
 # @section -- Application
 customCSS: ""
 
-# -- Pod-level security context. Runs as the image's distroless non-root user
-# `65532`. Helm merges maps: set a key to `null` to remove it, or the whole
-# value to `null`
-# @section -- Security
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 65532
-  runAsGroup: 65532
-  seccompProfile:
-    type: RuntimeDefault
-
-# -- Container-level security context. The root filesystem stays writable
-# @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
-  capabilities:
-    drop:
-      - ALL
-  runAsNonRoot: true
-  runAsUser: 65532
-  runAsGroup: 65532
-
-service:
-  # -- Kubernetes Service type
-  # @section -- Networking
-  type: ClusterIP
-  # -- Service port
-  # @section -- Networking
-  port: 3000
-
-ingress:
-  # -- Specifies whether an Ingress should be created
-  # @section -- Networking
+auth:
+  # -- Turn on authentication: every route except `/health` and `/assets`
+  # then needs the password (`KIOSK_PASSWORD_FILE`). See the
+  # [password documentation](https://docs.immichkiosk.app/configuration/additional-options/#password)
+  # @section -- Authentication
   enabled: false
-  # -- Ingress class name
-  # @section -- Networking
-  className: ""
-  # -- Annotations to add to the Ingress
-  # @section -- Networking
-  annotations: {}
-  #   cert-manager.io/cluster-issuer: letsencrypt
-  # -- Ingress hosts and their paths
-  # @section -- Networking
-  hosts:
-    - host: chart-example.local
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  # -- Ingress TLS configuration
-  # @section -- Networking
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
+  # -- Password of the kiosk, mounted as a file and read through
+  # `KIOSK_PASSWORD_FILE`. Used only with `auth.enabled`. A generated password
+  # is created once and kept; delete its Secret to rotate it. See
+  # [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Authentication
+  password:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
 
-httpRoute:
-  # -- Specifies whether a Gateway API HTTPRoute should be created
-  # @section -- Networking
-  enabled: false
-  # -- Annotations to add to the HTTPRoute
-  # @section -- Networking
-  annotations: {}
-  # -- Gateways the HTTPRoute attaches to
-  # @section -- Networking
-  parentRefs:
-    - name: gateway
-      sectionName: http
-      # namespace: default
-  # -- Hostnames the HTTPRoute matches
-  # @section -- Networking
-  hostnames:
-    - chart-example.local
-  # -- HTTPRoute rules, e.g. path matches and filters
-  # @section -- Networking
-  rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /
-
-# -- CPU and memory requests and the memory limit of the container. Kiosk
-# processes images in memory; raise the limit for high-resolution photos
-# @section -- Resources
-resources:
-  requests:
-    cpu: 25m
-    memory: 64Mi
-  limits:
-    memory: 512Mi
-
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
-# @section -- Resources
-livenessProbe:
-  exec:
-    command:
-      - /kiosk
-      - --healthcheck
-
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
-# @section -- Resources
-readinessProbe:
-  exec:
-    command:
-      - /kiosk
-      - --healthcheck
-
-# -- Additional environment variables as a map of variable name to a value, or
-# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
-# my-secret, key: my-key}}`. An entry named like one of the chart's own
-# variables (e.g. `TZ` or `KIOSK_IMMICH_URL`) replaces it
-# @section -- Environment
-env: {}
-
-# -- Additional environment variables from ConfigMaps or Secrets, using the
-# Kubernetes `envFrom` list syntax
-# @section -- Environment
-envFrom: []
-
-# -- Additional volumes, using the Kubernetes `volumes` syntax
-# @section -- Storage
-volumes: []
-
-# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
-# @section -- Storage
-volumeMounts: []
-
-# -- Node labels for pod assignment
-# @section -- Scheduling
-nodeSelector: {}
-
-# -- Tolerations for pod assignment
-# @section -- Scheduling
-tolerations: []
-
-# -- Affinity rules for pod assignment
-# @section -- Scheduling
-affinity: {}
-
-# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
-# string or a map and is rendered with `tpl`
-# @section -- Extras
-extraManifests: []
+weather:
+  # -- OpenWeatherMap API key, mounted as a file and read through
+  # `KIOSK_WEATHER_API_KEY_FILE`. It is injected into each weather location
+  # at startup, so leave the `api` field of the locations in `config` empty.
+  # See the [weather documentation](https://docs.immichkiosk.app/configuration/weather/)
+  # and [Value shapes](#value-shapes)
+  # @default -- `not set`
+  # @section -- Weather
+  apiKey:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""

@@ -2,6 +2,10 @@ apiVersion: v2
 name: immich-kiosk
 description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
 type: application
+home: https://docs.immichkiosk.app/
+sources:
+  - https://github.com/damongolding/immich-kiosk
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-kiosk
 version: 1.0.1
 # renovate: image=ghcr.io/damongolding/immich-kiosk
 appVersion: "0.48.1"

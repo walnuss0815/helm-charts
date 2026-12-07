@@ -1,4 +1,5 @@
 {{- include "immich-kiosk.validateValues" . }}
+{{- $secretFiles := include "immich-kiosk.secretFiles" . | fromJsonArray }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,6 +8,11 @@ metadata:
     {{- include "immich-kiosk.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  {{- if include "immich-kiosk.claimName" (dict "root" $ "name" "offline-assets") }}
+  # A new pod would wait for the ReadWriteOnce volume held by the old one
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "immich-kiosk.selectorLabels" . | nindent 6 }}
@@ -15,7 +21,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/config-cm.yaml") . | sha256sum }}
         checksum/custom-css: {{ include (print $.Template.BasePath "/custom-css-cm.yaml") . | sha256sum }}
-        checksum/secrets: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -30,9 +36,18 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "immich-kiosk.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
@@ -47,18 +62,12 @@ spec:
               containerPort: {{ .Values.service.port }}
               protocol: TCP
           env:
-            {{- $fixed := dict "KIOSK_IMMICH_URL" .Values.immich.url "KIOSK_BEHIND_PROXY" "true" "LANG" .Values.lang "TZ" .Values.timeZone }}
+            {{- $fixed := dict "KIOSK_IMMICH_URL" .Values.immich.url "KIOSK_BEHIND_PROXY" "true" "KIOSK_PORT" (toString .Values.service.port) "LANG" .Values.lang "TZ" .Values.timeZone }}
             {{- with .Values.immich.externalURL }}
             {{- $_ := set $fixed "KIOSK_IMMICH_EXTERNAL_URL" . }}
             {{- end }}
-            {{- if include "immich-kiosk.secretConfigured" .Values.password }}
-            {{- $_ := set $fixed "KIOSK_PASSWORD_FILE" "/etc/immich-kiosk/secrets/password" }}
-            {{- end }}
-            {{- if include "immich-kiosk.secretConfigured" .Values.immich.apiKey }}
-            {{- $_ := set $fixed "KIOSK_IMMICH_API_KEY_FILE" "/etc/immich-kiosk/secrets/immich-api-key" }}
-            {{- end }}
-            {{- if include "immich-kiosk.secretConfigured" .Values.weather.apiKey }}
-            {{- $_ := set $fixed "KIOSK_WEATHER_API_KEY_FILE" "/etc/immich-kiosk/secrets/weather-api-key" }}
+            {{- range $secretFiles }}
+            {{- $_ := set $fixed .var (printf "/etc/immich-kiosk/secrets/%s" .name) }}
             {{- end }}
             {{- range $name, $value := $fixed }}
             {{- if not (hasKey ($.Values.env | default dict) $name) }}
@@ -69,6 +78,10 @@ spec:
             {{- include "immich-kiosk.env" (dict "env" .Values.env "root" $) | nindent 12 }}
           {{- with .Values.envFrom }}
           envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           {{- with .Values.livenessProbe }}
@@ -91,22 +104,12 @@ spec:
               subPath: custom.css
             - name: offline-assets
               mountPath: /offline-assets
-            {{- if include "immich-kiosk.secretConfigured" .Values.immich.apiKey }}
-            - name: secret-immich-api-key
-              mountPath: /etc/immich-kiosk/secrets/immich-api-key
-              subPath: {{ include "immich-kiosk.secretKey" (dict "root" $ "config" .Values.immich.apiKey "default" "immich-api-key" "path" "immich.apiKey") }}
-              readOnly: true
-            {{- end }}
-            {{- if include "immich-kiosk.secretConfigured" .Values.password }}
-            - name: secret-password
-              mountPath: /etc/immich-kiosk/secrets/password
-              subPath: {{ include "immich-kiosk.secretKey" (dict "root" $ "config" .Values.password "default" "password" "path" "password") }}
-              readOnly: true
-            {{- end }}
-            {{- if include "immich-kiosk.secretConfigured" .Values.weather.apiKey }}
-            - name: secret-weather-api-key
-              mountPath: /etc/immich-kiosk/secrets/weather-api-key
-              subPath: {{ include "immich-kiosk.secretKey" (dict "root" $ "config" .Values.weather.apiKey "default" "weather-api-key" "path" "weather.apiKey") }}
+            - name: tmp
+              mountPath: /tmp
+            {{- range $secretFiles }}
+            - name: secret-{{ .name }}
+              mountPath: /etc/immich-kiosk/secrets/{{ .name }}
+              subPath: {{ .key | quote }}
               readOnly: true
             {{- end }}
             {{- with .Values.volumeMounts }}
@@ -120,22 +123,13 @@ spec:
           configMap:
             name: {{ include "immich-kiosk.fullname" $ }}-custom-css
         - name: offline-assets
-          emptyDir:
-            sizeLimit: 500Mi
-        {{- if include "immich-kiosk.secretConfigured" .Values.immich.apiKey }}
-        - name: secret-immich-api-key
+          {{- include "immich-kiosk.volumeSource" (dict "root" $ "name" "offline-assets" "shared" false) | nindent 10 }}
+        - name: tmp
+          {{- include "immich-kiosk.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
+        {{- range $secretFiles }}
+        - name: secret-{{ .name }}
           secret:
-            secretName: {{ include "immich-kiosk.secretName" (dict "root" $ "config" .Values.immich.apiKey "suffix" "immich-api-key") }}
-        {{- end }}
-        {{- if include "immich-kiosk.secretConfigured" .Values.password }}
-        - name: secret-password
-          secret:
-            secretName: {{ include "immich-kiosk.secretName" (dict "root" $ "config" .Values.password "suffix" "password") }}
-        {{- end }}
-        {{- if include "immich-kiosk.secretConfigured" .Values.weather.apiKey }}
-        - name: secret-weather-api-key
-          secret:
-            secretName: {{ include "immich-kiosk.secretName" (dict "root" $ "config" .Values.weather.apiKey "suffix" "weather-api-key") }}
+            secretName: {{ .secretName | quote }}
         {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
@@ -150,5 +144,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

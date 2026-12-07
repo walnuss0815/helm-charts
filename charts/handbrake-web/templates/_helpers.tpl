@@ -103,21 +103,81 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+
 {{/*
-Validate that webdav.persistence.data.existingClaim accounts for
-fullnameOverride. That value is rendered via `tpl` inside the webdav
-subchart's own template context, which cannot see this (parent) chart's
-.Values.fullnameOverride, so it cannot auto-adjust. If fullnameOverride is set
-and this value still equals its untouched default expression, fail loudly
-rather than let webdav silently mount a PVC that doesn't exist. The key was
-called claimName before webdav 2.0.0.
+Container env entries from a map of name to value. A map value is a
+Kubernetes valueFrom object, anything else is rendered with tpl.
+Usage: include "handbrake-web.env" (dict "env" .Values.server.env "root" $)
 */}}
-{{- define "handbrake-web.validateWebdavClaimName" -}}
-{{- if hasKey .Values.webdav.persistence.data "claimName" }}
-{{- fail "webdav.persistence.data.claimName was removed: use webdav.persistence.data.existingClaim (see Upgrading in the chart README)" }}
+{{- define "handbrake-web.env" -}}
+{{- range $name, $value := .env }}
+- name: {{ $name | quote }}
+  {{- if kindIs "map" $value }}
+  valueFrom:
+    {{- toYaml $value | nindent 4 }}
+  {{- else }}
+  value: {{ tpl (toString $value) $.root | quote }}
+  {{- end }}
 {{- end }}
-{{- $defaultClaimName := `{{ if contains "handbrake-web" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-handbrake-web{{ end }}-video` -}}
-{{- if and .Values.fullnameOverride .Values.webdav.enabled (eq .Values.webdav.persistence.data.existingClaim $defaultClaimName) }}
-{{- fail (printf "fullnameOverride is set to %q, but webdav.persistence.data.existingClaim still uses its default expression, which does not account for fullnameOverride. Update webdav.persistence.data.existingClaim in your values to reference '%s-video' instead." .Values.fullnameOverride .Values.fullnameOverride) }}
+{{- end }}
+
+{{/*
+Claim name of a persistence entry; empty when it falls back to an emptyDir.
+Usage: include "handbrake-web.claimName" (dict "root" $ "name" "data")
+*/}}
+{{- define "handbrake-web.claimName" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- if $p.existingClaim -}}
+{{ tpl (toString $p.existingClaim) .root }}
+{{- else if $p.enabled -}}
+{{ include "handbrake-web.fullname" .root }}-{{ .name }}
+{{- end -}}
+{{- end }}
+
+{{/*
+Pod volume source of a persistence entry. A shared volume fails instead of
+falling back to an emptyDir.
+Usage: include "handbrake-web.volumeSource" (dict "root" $ "name" "data" "shared" false)
+*/}}
+{{- define "handbrake-web.volumeSource" -}}
+{{- $p := index .root.Values.persistence .name -}}
+{{- $claim := include "handbrake-web.claimName" . -}}
+{{- if $claim -}}
+persistentVolumeClaim:
+  claimName: {{ $claim | quote }}
+{{- else if .shared -}}
+{{- fail (printf "persistence.%s needs enabled: true or existingClaim: the volume is shared by several pods" .name) -}}
+{{- else -}}
+emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeLimit)) | toJson }}
+{{- end -}}
+{{- end }}
+
+{{/*
+`emptyDir` volume source with an optional size limit.
+Usage: include "handbrake-web.emptyDir" .Values.server.tmpSizeLimit
+*/}}
+{{- define "handbrake-web.emptyDir" -}}
+{{- if . -}}
+emptyDir:
+  sizeLimit: {{ . }}
+{{- else -}}
+emptyDir: {}
+{{- end -}}
+{{- end }}
+
+{{/*
+Name of the webdav subchart's Service and Secrets, as the subchart computes it.
+*/}}
+{{- define "handbrake-web.webdavFullname" -}}
+{{- $webdav := .Values.webdav -}}
+{{- if $webdav.fullnameOverride }}
+{{- $webdav.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default "webdav" $webdav.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
 {{- end }}
 {{- end }}

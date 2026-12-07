@@ -2,70 +2,89 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Image pull secrets for private registries
+## @section General
+
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
-  # -- Specifies whether a service account should be created
+  # -- Specifies whether a service account should be created. The server and
+  # the worker pods share it
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials
-  automount: true
+  # -- Automatically mount the service account's API credentials. HandBrake
+  # Web does not need access to the Kubernetes API
+  # @section -- General
+  automount: false
   # -- Annotations to add to the service account
-  annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # @section -- General
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
   name: ""
 
-# -- Ingress configuration for the server component
+## @section Networking
+
+# The Ingress and the HTTPRoute route to the `server` Service. The worker has
+# no endpoint.
 ingress:
-  # -- Enable ingress
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
   # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations
-  annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hosts configuration
-  hosts:
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
-  # -- TLS configuration
-  tls: []
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Expose the server component via gateway-api HTTPRoute
-# Requires Gateway API resources and suitable controller installed within the cluster
-# (see: https://gateway-api.sigs.k8s.io/guides/)
 httpRoute:
-  # -- HTTPRoute enabled
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations
-  annotations: {}
-  # -- Which Gateways this Route is attached to
-  parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
-  # -- Hostnames matching HTTP header
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:  # @schema itemAdditionalProperties: true
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
   hostnames:
-  - chart-example.local
-  # -- List of rules and filters applied
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
+        - path:
+            type: PathPrefix
+            value: /
   #   filters:
   #   - type: RequestHeaderModifier
   #     requestHeaderModifier:
@@ -82,224 +101,387 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
-# string or a map and is rendered with `tpl`
-extraManifests: []
+## @section Storage
 
-# -- Persistence configuration. The server mounts every volume; the worker and the optional webdav subchart mount only `video`
 persistence:
-  # -- Config/data directory persistence configuration
   data:
-    # -- Keep the data PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # application configuration and state. Delete it manually with
-    # `kubectl delete pvc <fullname>-data`
-    keep: true
-    # -- Annotations for the data PVC
-    annotations: {}
-    # -- Storage class for the data PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
+    # -- Create a PersistentVolumeClaim `<fullname>-data` for the volume with
+    # the SQLite database, the configuration, the presets and the logs of the
+    # server. If `false` and `existingClaim` is not set, an `emptyDir` is used
+    # and the data is lost when the pod restarts
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
     storageClass: ""
-    # -- Size of the data PVC
-    size: "1Gi"
-    # -- Mount path for this volume within the server container
-    mountPath: /data
-    # -- Access modes for the data PVC
+    # -- Access modes of the PersistentVolumeClaim. Only the server mounts the
+    # volume, and SQLite needs a single writer
+    # @section -- Storage
     accessModes:
       - ReadWriteOnce
-  # -- Video library persistence configuration
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "1Gi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 1Gi
+    # -- Path of the volume in the server container. The chart sets
+    # `DATA_PATH` (server) to it, unless `env` sets it
+    # @section -- Storage
+    mountPath: /data
   video:
-    # -- Keep the video PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # video library; the optional webdav subchart mounts the same PVC. Delete
-    # it manually with `kubectl delete pvc <fullname>-video`
-    keep: true
-    # -- Annotations for the video PVC
-    annotations: {}
-    # -- Storage class for the video PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
+    # -- Create a PersistentVolumeClaim `<fullname>-video` for the video
+    # library, mounted by the server, the workers and the bundled webdav
+    # subchart. It is shared by several pods, so `enabled: false` requires
+    # `existingClaim`
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`. With the bundled webdav subchart, also set
+    # `webdav.persistence.data.existingClaim` to the same claim
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
     storageClass: ""
-    # -- Size of the video PVC
-    size: "16Gi"
-    # -- Mount path for this volume within the server/worker containers
-    mountPath: /video
-    # -- Access modes for the video PVC.
-    # Defaults to `ReadWriteMany` because the server, worker, and the
-    # optional webdav subchart all mount this PVC concurrently. Most
-    # default/local-path StorageClasses (including `kind`'s) only support
-    # `ReadWriteOnce` - make sure your StorageClass actually supports RWX
-    # before relying on this default, or override it if server/worker/webdav
-    # never run on different nodes at once.
+    # -- Access modes of the PersistentVolumeClaim. `ReadWriteMany` lets the
+    # server, the workers and webdav run on different nodes. Use
+    # `ReadWriteOnce` only if all of them run on one node
+    # @section -- Storage
     accessModes:
       - ReadWriteMany
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "16Gi"
+    # -- Path of the volume in the server and worker containers. The chart
+    # sets `VIDEO_PATH` (server and worker) to it, unless `env` sets it
+    # @section -- Storage
+    mountPath: /video
 
-# -- Server workload configuration
-server:
-  # -- Number of replicas for the server deployment
-  replicaCount: 1
+## @section Extras
 
-  # -- Container image configuration
-  image:
-    # -- Container image repository
-    repository: ghcr.io/thenickoftime/handbrake-web-server
-    # -- Image pull policy
-    pullPolicy: IfNotPresent
-    # -- Image tag. Defaults to the chart's `appVersion` if not set
-    tag: ""
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []
 
-  # -- Annotations to add to the server pod
-  podAnnotations: {}
-  # -- Labels to add to the server pod
-  podLabels: {}
+## @section Application
 
-  # -- Pod security context configuration
-  podSecurityContext:
-    fsGroup: 1000
-    fsGroupChangePolicy: OnRootMismatch
-
-  # -- Container security context configuration
-  securityContext:
-    capabilities:
-      drop:
-      - ALL
-    readOnlyRootFilesystem: true
-    runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
-    seccompProfile:
-      type: RuntimeDefault
-    allowPrivilegeEscalation: false
-
-  # -- Service configuration
-  service:
-    # -- Service type (ClusterIP, NodePort, LoadBalancer)
-    type: ClusterIP
-    # -- Service port
-    port: 9999
-
-  # -- Resource limits and requests for the server container
-  resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
-
-  # -- Liveness probe configuration
-  livenessProbe:
-    httpGet:
-      path: /
-      port: http
-    initialDelaySeconds: 10
-  # -- Readiness probe configuration
-  readinessProbe:
-    httpGet:
-      path: /
-      port: http
-    initialDelaySeconds: 10
-
-  # -- Node selector for server pod assignment
-  nodeSelector: {}
-
-  # -- Tolerations for server pod assignment
-  tolerations: []
-
-  # -- Affinity rules for server pod assignment
-  affinity: {}
-
-# -- Worker workload configuration
-worker:
-  # -- Number of replicas for the worker deployment
-  replicaCount: 1
-
-  # -- Grace period (in seconds) given to the worker to finish an
-  # in-progress transcode before it is forcibly killed on termination
-  # (rolling updates, node drains, etc.). The Kubernetes default of 30s is
-  # very likely too short for a video transcode to finish or checkpoint.
-  terminationGracePeriodSeconds: 300
-
-  # -- Container image configuration
-  image:
-    # -- Container image repository
-    repository: ghcr.io/thenickoftime/handbrake-web-worker
-    # -- Image pull policy
-    pullPolicy: IfNotPresent
-    # -- Image tag. Defaults to the chart's `appVersion` if not set
-    tag: ""
-
-  # -- Annotations to add to the worker pod
-  podAnnotations: {}
-  # -- Labels to add to the worker pod
-  podLabels: {}
-
-  # -- Pod security context configuration
-  podSecurityContext:
-    fsGroup: 1000
-    fsGroupChangePolicy: OnRootMismatch
-
-  # -- Container security context configuration
-  securityContext:
-    capabilities:
-      drop:
-      - ALL
-    readOnlyRootFilesystem: true
-    runAsNonRoot: true
-    runAsUser: 1000
-    runAsGroup: 1000
-    seccompProfile:
-      type: RuntimeDefault
-    allowPrivilegeEscalation: false
-
-  # -- Resource limits and requests for the worker container
-  resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
-
-  # -- Liveness probe configuration (disabled by default)
-  livenessProbe: {}
-    # httpGet:
-    #   path: /
-    #   port: http
-  # -- Readiness probe configuration (disabled by default)
-  readinessProbe: {}
-    # httpGet:
-    #   path: /
-    #   port: http
-
-  # -- Node selector for worker pod assignment
-  nodeSelector: {}
-
-  # -- Tolerations for worker pod assignment
-  tolerations: []
-
-  # -- Affinity rules for worker pod assignment
-  affinity: {}
-
-# -- webdav subchart configuration, exposing the shared video library over WebDAV. See [webdav chart](../webdav) for all available options
-webdav:
-  # -- Enable the bundled webdav subchart
+# -- Configuration of the bundled [webdav chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav),
+# which exposes the video library over WebDAV. Every key of that chart is
+# accepted here and validated by its schema, e.g. `webdav.user.username` and
+# `webdav.user.password` (see the webdav chart's Value shapes)
+# @default -- see the rows below
+# @section -- Application
+webdav:  # @schema additionalProperties: true; skipProperties
+  # -- Deploy the bundled webdav subchart
+  # @section -- Application
   enabled: true
-
-  # -- Persistence configuration passed to the webdav subchart
   persistence:
     data:
-      # Note: this string is rendered by the webdav subchart's own `tpl` call,
-      # in the webdav subchart's own template context - it cannot see this
-      # (parent) chart's `.Chart.Name`/`.Values.nameOverride`/`.Values.fullnameOverride`.
-      # Only `.Release.Name` is guaranteed to be identical in both contexts, so
-      # the handbrake-web.fullname logic is replicated here using the release
-      # name and this chart's literal name instead of calling that helper
-      # directly. If `fullnameOverride` is set above, update this to match.
-      # -- Name of the existing `video` PVC (created by this chart) to mount into webdav
+      # -- Name of the existing PersistentVolumeClaim webdav mounts: the
+      # `video` volume of this chart. The expression is rendered by the
+      # subchart and cannot see `nameOverride`, `fullnameOverride` or
+      # `persistence.video.existingClaim`: if one of them is set, set this key
+      # to the claim name (rendering fails otherwise)
+      # @section -- Application
       existingClaim: '{{ if contains "handbrake-web" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-handbrake-web{{ end }}-video'
+
+## @section Server
+
+# The `server` workload serves the web UI and the API, queues the jobs and
+# keeps the state in a SQLite database. Workers connect to it.
+server:
+  # -- Number of pod replicas. Must be `1`: the server keeps its SQLite
+  # database, job queue and worker connections in one process
+  # @section -- Server
+  replicaCount: 1
+  image:
+    # -- Container image repository
+    # @section -- Server
+    repository: ghcr.io/thenickoftime/handbrake-web-server
+    # -- Image pull policy
+    # @section -- Server
+    pullPolicy: IfNotPresent
+    # -- Image tag. Defaults to the chart's `appVersion` if not set
+    # @section -- Server
+    tag: ""
+  # -- Annotations to add to the pod
+  # @section -- Server
+  podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels to add to the pod
+  # @section -- Server
+  podLabels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup`
+  # makes the volumes writable for that user. Helm merges maps: set a key to
+  # `null` to remove it, or the whole value to `null`. See
+  # [Value shapes](#value-shapes)
+  # @section -- Server
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  # -- Container-level security context. The root filesystem is read-only:
+  # the server writes only to the data and video volumes and to `/tmp`. See
+  # [Value shapes](#value-shapes)
+  # @section -- Server
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+    allowPrivilegeEscalation: false
+  service:
+    # -- Kubernetes Service type
+    # @section -- Server
+    type: ClusterIP
+    # -- Service port. The server always listens on `9999`; the workers connect
+    # through this port
+    # @section -- Server
+    port: 9999
+    # -- Annotations to add to the Service
+    # @section -- Server
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the container. Measured with
+  # Docker (1 CPU, 512 MiB, read-only root): 54 MiB idle and 58 MiB while it
+  # queued and supervised a transcode. The peak with a large library or queue
+  # is not measured: raise the memory limit if the pod is OOM-killed. See
+  # [Value shapes](#value-shapes)
+  # @section -- Server
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+  # -- Startup probe configuration. `null` disables the probe. The start time
+  # grows with database migrations and the number of watched files (up to 5
+  # minutes here). See [Value shapes](#value-shapes)
+  # @section -- Server
+  startupProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 60
+  # -- Liveness probe configuration. `null` disables the probe. The server has
+  # no health endpoint: every path serves the unauthenticated web UI, so the
+  # probe only shows that the server answers. See [Value shapes](#value-shapes)
+  # @section -- Server
+  livenessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Readiness probe configuration. `null` disables the probe. The server has
+  # no health endpoint: every path serves the unauthenticated web UI, so the
+  # probe only shows that the server answers. See [Value shapes](#value-shapes)
+  # @section -- Server
+  readinessProbe:  # @schema additionalProperties: true; skipProperties
+    httpGet:
+      path: /
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # -- Additional environment variables as a map of variable name to a value, or
+  # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+  # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+  # same name
+  # @section -- Server
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables from ConfigMaps or Secrets, using the
+  # Kubernetes `envFrom` list syntax
+  # @section -- Server
+  envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. The
+  # server uses it only for SQLite temporary files, and the pod is evicted if
+  # it grows beyond the limit
+  # @section -- Server
+  tmpSizeLimit: 128Mi
+  # -- Additional volumes, using the Kubernetes `volumes` syntax
+  # @section -- Server
+  volumes: []  # @schema itemAdditionalProperties: true
+  # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+  # @section -- Server
+  volumeMounts: []  # @schema itemAdditionalProperties: true
+  # -- Node labels for pod assignment
+  # @section -- Server
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for pod assignment
+  # @section -- Server
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Affinity rules for pod assignment
+  # @section -- Server
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  # -- Topology spread constraints for pod assignment
+  # @section -- Server
+  topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+  # -- Priority class name of the pod
+  # @section -- Server
+  priorityClassName: ""
+  # -- Seconds the pod gets to shut down before it is killed
+  # @section -- Server
+  terminationGracePeriodSeconds: 30
+  # -- Additional init containers, using the Kubernetes `initContainers`
+  # syntax. The list is rendered with `tpl`
+  # @section -- Server
+  initContainers: []  # @schema itemAdditionalProperties: true
+
+## @section Worker
+
+# The `worker` workload runs HandBrakeCLI. Workers connect to the server, take
+# jobs from its queue and read and write the video volume. Scale them with
+# `worker.replicaCount`.
+worker:
+  # -- Number of pod replicas. Every worker transcodes one job at a time and
+  # needs the video volume (`ReadWriteMany` across nodes)
+  # @section -- Worker
+  replicaCount: 1
+  image:
+    # -- Container image repository
+    # @section -- Worker
+    repository: ghcr.io/thenickoftime/handbrake-web-worker
+    # -- Image pull policy
+    # @section -- Worker
+    pullPolicy: IfNotPresent
+    # -- Image tag. Defaults to the chart's `appVersion` if not set
+    # @section -- Worker
+    tag: ""
+  # -- Annotations to add to the pod
+  # @section -- Worker
+  podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels to add to the pod
+  # @section -- Worker
+  podLabels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup`
+  # makes the video volume writable for that user. Helm merges maps: set a
+  # key to `null` to remove it, or the whole value to `null`. For an Intel GPU
+  # add `supplementalGroups` (see the README). See
+  # [Value shapes](#value-shapes)
+  # @section -- Worker
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    fsGroup: 1000
+    fsGroupChangePolicy: OnRootMismatch
+  # -- Container-level security context. The root filesystem is read-only: the
+  # worker writes only to the video volume and to `/tmp`. See
+  # [Value shapes](#value-shapes)
+  # @section -- Worker
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+    allowPrivilegeEscalation: false
+  # -- CPU and memory requests and limits of the container. Measured with
+  # Docker (4 CPUs, 2 GiB, read-only root): 26 MiB idle and a peak of 1.2 GiB
+  # while transcoding a 10 s 1080p H.264 clip (about 380 Mbit/s) with the
+  # `Fast 1080p30` preset, using all 4 CPUs. HandBrakeCLI cannot be told how
+  # many threads to use and runs as fast as the CPU limit allows. Raise both
+  # limits for 4K, HEVC or slower presets. For a GPU add e.g.
+  # `nvidia.com/gpu: "1"` to the limits. See [Value shapes](#value-shapes)
+  # @section -- Worker
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: "1"
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 2Gi
+  # -- (object) Liveness probe configuration. `null` disables the probe. The
+  # worker has no port to probe (it connects out to the server) and its image
+  # has no shell for an `exec` probe, so the default is `null`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `null`
+  # @section -- Worker
+  livenessProbe: null  # @schema type:[object, null]; additionalProperties: true; skipProperties
+  # -- (object) Readiness probe configuration. `null` disables the probe. The
+  # worker receives no traffic, so the default is `null`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `null`
+  # @section -- Worker
+  readinessProbe: null  # @schema type:[object, null]; additionalProperties: true; skipProperties
+  # -- Additional environment variables as a map of variable name to a value, or
+  # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+  # my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+  # same name
+  # @section -- Worker
+  env: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional environment variables from ConfigMaps or Secrets, using the
+  # Kubernetes `envFrom` list syntax
+  # @section -- Worker
+  envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. The
+  # worker keeps the log of every job there until the pod restarts, and the
+  # pod is evicted if it grows beyond the limit
+  # @section -- Worker
+  tmpSizeLimit: 1Gi
+  # -- Additional volumes, using the Kubernetes `volumes` syntax
+  # @section -- Worker
+  volumes: []  # @schema itemAdditionalProperties: true
+  # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+  # @section -- Worker
+  volumeMounts: []  # @schema itemAdditionalProperties: true
+  # -- Node labels for pod assignment
+  # @section -- Worker
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for pod assignment
+  # @section -- Worker
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Affinity rules for pod assignment
+  # @section -- Worker
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  # -- Topology spread constraints for pod assignment, e.g. one worker per
+  # node with `ScheduleAnyway` (see the README)
+  # @section -- Worker
+  topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+  # -- Priority class name of the pod
+  # @section -- Worker
+  priorityClassName: ""
+  # -- Seconds the pod gets to shut down before it is killed. A worker stops
+  # its running transcode and removes the partial output on `SIGTERM`
+  # @section -- Worker
+  terminationGracePeriodSeconds: 300
+  # -- Runtime class of the pod, e.g. `nvidia` for NVENC (see the README)
+  # @section -- Worker
+  runtimeClassName: ""
+  # -- Additional init containers, using the Kubernetes `initContainers`
+  # syntax. The list is rendered with `tpl`
+  # @section -- Worker
+  initContainers: []  # @schema itemAdditionalProperties: true

@@ -1,0 +1,128 @@
+suite: persistence
+release:
+  name: test
+templates:
+  - pvc.yaml
+  - server-deployment.yaml
+tests:
+  - it: renders both PVCs with the historic names, sizes and access modes
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-handbrake-web-data
+        documentIndex: 0
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+        documentIndex: 0
+      - equal:
+          path: spec.resources.requests.storage
+          value: 1Gi
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: test-handbrake-web-video
+        documentIndex: 1
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteMany]
+        documentIndex: 1
+      - equal:
+          path: spec.resources.requests.storage
+          value: 16Gi
+        documentIndex: 1
+
+  - it: pvc has no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 0
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 1
+
+  - it: pvc labels, annotations and storage class
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+      persistence.data.storageClass: "-"
+      persistence.video.storageClass: fast
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentIndex: 0
+      - equal:
+          path: spec.storageClassName
+          value: ""
+        documentIndex: 0
+      - equal:
+          path: spec.storageClassName
+          value: fast
+        documentIndex: 1
+
+  - it: an existing claim creates no PVC and is rendered with tpl
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-my-data"
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-handbrake-web-video
+
+  - it: the server mounts the existing claim
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-my-data"
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-my-data
+
+  - it: a disabled data volume uses a limited emptyDir
+    set:
+      persistence.data.enabled: false
+    templates:
+      - pvc.yaml
+      - server-deployment.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 1Gi
+        template: server-deployment.yaml
+
+  - it: a disabled video volume without existingClaim fails
+    set:
+      persistence.video.enabled: false
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "persistence.video needs enabled: true or existingClaim: the volume is shared by several pods"
+
+  - it: sizeLimit of the video volume is rejected, it is never an emptyDir
+    set:
+      persistence.video.sizeLimit: 1Gi
+    template: pvc.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'sizeLimit' not allowed"

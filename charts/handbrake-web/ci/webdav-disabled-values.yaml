@@ -1,6 +1,7 @@
 persistence:
   video:
-    # Workaround: The PVC cannot be created in ReadWriteMany mode in the CI
+    # kind has no ReadWriteMany storage: server and worker run on one node
+    # and mount the video volume ReadWriteOnce
     accessModes:
       - ReadWriteOnce
 

@@ -1,0 +1,589 @@
+suite: chart
+release:
+  name: test
+templates:
+  - server-deployment.yaml
+  - worker-deployment.yaml
+  - service.yaml
+  - serviceaccount.yaml
+  - httproute.yaml
+  - ingress.yaml
+  - tests/test-connection.yaml
+tests:
+  # Removed, renamed and retyped keys are rejected by the schema
+  - it: persistence.data.keep is rejected
+    set:
+      persistence.data.keep: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: persistence.video.keep is rejected
+    set:
+      persistence.video.keep: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: webdav.persistence.data.keep is rejected by the webdav schema
+    set:
+      webdav.persistence.data.keep: true
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: webdav.persistence.data.claimName is rejected by the webdav schema
+    set:
+      webdav.persistence.data.claimName: x
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'claimName' not allowed"
+
+  - it: retyped webdav.user.username is rejected by the webdav schema
+    set:
+      webdav.user.username: admin
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: unknown top-level keys are rejected
+    set:
+      foo: bar
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'foo' not allowed"
+
+  - it: server.replicaCount above 1 fails
+    set:
+      server.replicaCount: 2
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "server.replicaCount must be 1: the server keeps its SQLite database, job queue and worker connections in one process"
+
+  - it: webdav with nameOverride and the default claim fails
+    set:
+      nameOverride: hb
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "webdav.persistence.data.existingClaim still uses its default expression.*nameOverride"
+
+  - it: webdav with fullnameOverride and the default claim fails
+    set:
+      fullnameOverride: hb
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "webdav.persistence.data.existingClaim still uses its default expression.*fullnameOverride"
+
+  - it: webdav with persistence.video.existingClaim and the default claim fails
+    set:
+      persistence.video.existingClaim: my-video
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "webdav.persistence.data.existingClaim still uses its default expression.*persistence.video.existingClaim"
+
+  - it: webdav with nameOverride renders if the claim is set
+    set:
+      nameOverride: hb
+      webdav.persistence.data.existingClaim: test-hb-video
+    template: server-deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: nameOverride renders without webdav
+    set:
+      nameOverride: hb
+      webdav.enabled: false
+    template: server-deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  # Server pod
+  - it: server pod spec defaults
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: handbrake-web
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 128Mi
+
+  - it: server probes
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: http
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+
+  - it: null disables a server probe, an empty object does not
+    set:
+      server.startupProbe: null
+      server.livenessProbe: null
+      server.readinessProbe: {}
+    template: server-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
+
+  - it: container port is fixed, the service port is configurable
+    set:
+      server.service.port: 8080
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 9999
+
+  - it: service maps the port to the container port by name
+    set:
+      server.service.port: 8080
+      server.service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-handbrake-web-server
+      - equal:
+          path: spec.ports[0].port
+          value: 8080
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: server sets the data and video paths
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: DATA_PATH
+              value: /data
+            - name: VIDEO_PATH
+              value: /video
+
+  - it: mountPath sets the paths and the mounts
+    set:
+      persistence.data.mountPath: /config
+      persistence.video.mountPath: /media
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: DATA_PATH
+              value: /config
+            - name: VIDEO_PATH
+              value: /media
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /config
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: video
+            mountPath: /media
+
+  - it: server env replaces the chart variables of the same name
+    set:
+      server.env:
+        VIDEO_PATH: /other
+        EXTRA: "{{ .Release.Name }}"
+        SECRET: {secretKeyRef: {name: s, key: k}}
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: DATA_PATH
+              value: /data
+            - name: EXTRA
+              value: test
+            - name: SECRET
+              valueFrom:
+                secretKeyRef: {name: s, key: k}
+            - name: VIDEO_PATH
+              value: /other
+
+  - it: server envFrom, volumes and volumeMounts
+    set:
+      server.envFrom:
+        - configMapRef: {name: cm}
+      server.volumes:
+        - name: extra
+          emptyDir: {}
+      server.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef: {name: cm}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: server scheduling keys and initContainers
+    set:
+      server.priorityClassName: high
+      server.terminationGracePeriodSeconds: 60
+      server.topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: zone
+          whenUnsatisfiable: ScheduleAnyway
+      server.initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: server-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].topologyKey
+          value: zone
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: server tmpSizeLimit empty means no limit
+    set:
+      server.tmpSizeLimit: ""
+    template: server-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  # Worker pod
+  - it: worker pod spec defaults
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 300
+      - notExists:
+          path: spec.template.spec.topologySpreadConstraints
+      - notExists:
+          path: spec.template.spec.runtimeClassName
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: "1"
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 2Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: video
+            persistentVolumeClaim:
+              claimName: test-handbrake-web-video
+
+  - it: worker has no probes by default
+    template: worker-deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: worker probes can be set
+    set:
+      worker.livenessProbe:
+        exec:
+          command: [true]
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.exec.command[0]
+          value: true
+
+  - it: worker env order
+    set:
+      server.service.port: 8080
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: WORKER_ID
+              value: $(POD_NAME)@$(NODE_NAME)
+            - name: SERVER_URL
+              value: test-handbrake-web-server
+            - name: SERVER_PORT
+              value: "8080"
+            - name: VIDEO_PATH
+              value: /video
+
+  - it: worker env replaces the chart variables of the same name
+    set:
+      worker.env:
+        SERVER_PORT: "1234"
+        WORKER_ID: fixed
+        VIDEO_PATH: /other
+        EXTRA: x
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: SERVER_URL
+              value: test-handbrake-web-server
+            - name: EXTRA
+              value: x
+            - name: SERVER_PORT
+              value: "1234"
+            - name: VIDEO_PATH
+              value: /other
+            - name: WORKER_ID
+              value: fixed
+
+  - it: worker mounts the video volume at its mountPath
+    set:
+      persistence.video.mountPath: /media
+    template: worker-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: video
+            mountPath: /media
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: VIDEO_PATH
+            value: /media
+
+  - it: worker topologySpreadConstraints, runtimeClassName and initContainers
+    set:
+      worker.runtimeClassName: nvidia
+      worker.priorityClassName: low
+      worker.topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+      worker.initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: low
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
+          value: ScheduleAnyway
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: worker envFrom, volumes and volumeMounts
+    set:
+      worker.envFrom:
+        - secretRef: {name: s}
+      worker.volumes:
+        - name: extra
+          emptyDir: {}
+      worker.volumeMounts:
+        - name: extra
+          mountPath: /extra
+    template: worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - secretRef: {name: s}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: worker uses the existing video claim
+    set:
+      persistence.video.existingClaim: "{{ .Release.Name }}-library"
+      webdav.enabled: false
+    template: worker-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: video
+            persistentVolumeClaim:
+              claimName: test-library
+
+  - it: worker fails without a video volume
+    set:
+      persistence.video.enabled: false
+      webdav.enabled: false
+    template: worker-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "persistence.video needs enabled: true or existingClaim: the volume is shared by several pods"
+
+  # Service account
+  - it: the service account follows serviceAccount.automount
+    template: serviceaccount.yaml
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+
+  - it: both pods follow serviceAccount.automount
+    set:
+      serviceAccount.automount: true
+      serviceAccount.create: false
+    templates:
+      - server-deployment.yaml
+      - worker-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: true
+
+  # Networking
+  - it: httproute backend and tpl hostnames
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames: ["{{ .Release.Name }}.example.com"]
+      server.service.port: 8080
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-handbrake-web-server
+            port: 8080
+            weight: 1
+
+  - it: ingress backend
+    set:
+      ingress.enabled: true
+      server.service.port: 8080
+    template: ingress.yaml
+    asserts:
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-handbrake-web-server
+            port:
+              number: 8080
+
+  - it: test pod
+    set:
+      server.service.port: 8080
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].command[0]
+          value: wget
+      - equal:
+          path: spec.containers[0].args[5]
+          value: http://test-handbrake-web-server:8080/
+      - equal:
+          path: spec.automountServiceAccountToken
+          value: false

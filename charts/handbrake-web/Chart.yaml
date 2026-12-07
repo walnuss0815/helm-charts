@@ -1,7 +1,11 @@
 apiVersion: v2
 name: handbrake-web
-description: A Helm chart for HandBrake Web
+description: HandBrake Web with a server, transcoding workers and an optional WebDAV share of the video library
 type: application
+home: https://github.com/TheNickOfTime/handbrake-web
+sources:
+  - https://github.com/TheNickOfTime/handbrake-web
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/handbrake-web
 version: 2.0.1
 # renovate: image=ghcr.io/thenickoftime/handbrake-web-server
 appVersion: "0.8.1"
@@ -12,6 +16,6 @@ maintainers:
 
 dependencies:
   - name: webdav
-    version: "2.0.1"
+    version: "3.0.2"
     repository: https://walnuss0815.github.io/helm-charts
     condition: webdav.enabled

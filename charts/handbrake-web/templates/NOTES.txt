@@ -1,0 +1,22 @@
+HandBrake Web is served at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  http://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else }}
+  http://{{ include "handbrake-web.fullname" . }}-server.{{ .Release.Namespace }}.svc:{{ .Values.server.service.port }} (inside the cluster)
+{{- end }}
+
+The web UI has no login: restrict access to it.
+{{- $password := dig "user" "password" dict .Values.webdav }}
+{{- if and .Values.webdav.enabled (dig "generate" true $password) (not $password.value) (not (dig "secretKeyRef" "name" "" $password)) }}
+
+The password of the WebDAV user was generated. Read it with:
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "handbrake-web.webdavFullname" . }}-password-generated -o jsonpath='{.data.password}' | base64 -d
+{{- end }}

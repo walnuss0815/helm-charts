@@ -377,15 +377,16 @@ valueFrom:
 {{- end }}
 
 {{/*
-Effective TLS mode of the database connection.
+Effective libpq sslmode of the database connection. Empty verifies the
+bundled cluster and requires TLS for an external database.
 */}}
-{{- define "keycloak.databaseTlsMode" -}}
-{{- if .Values.postgres.tls.mode -}}
-{{- .Values.postgres.tls.mode -}}
+{{- define "keycloak.databaseSslMode" -}}
+{{- if .Values.postgres.sslMode -}}
+{{- .Values.postgres.sslMode -}}
 {{- else if .Values.postgres.enabled -}}
-verify-server
+verify-full
 {{- else -}}
-disabled
+require
 {{- end -}}
 {{- end }}
 
@@ -393,15 +394,41 @@ disabled
 Secret name and key of the database CA certificate.
 */}}
 {{- define "keycloak.databaseCaSecretName" -}}
-{{- if .Values.postgres.tls.caSecretKeyRef.name -}}
-{{- tpl .Values.postgres.tls.caSecretKeyRef.name . -}}
+{{- if .Values.postgres.caSecretKeyRef.name -}}
+{{- tpl .Values.postgres.caSecretKeyRef.name . -}}
 {{- else if .Values.postgres.enabled -}}
 {{- include "keycloak.databaseClusterName" . }}-ca
 {{- end -}}
 {{- end }}
 
 {{- define "keycloak.databaseCaSecretKey" -}}
-{{- .Values.postgres.tls.caSecretKeyRef.key | default "ca.crt" -}}
+{{- .Values.postgres.caSecretKeyRef.key | default "ca.crt" -}}
+{{- end }}
+
+{{/*
+Returns "true" when the CA certificate is mounted into the Keycloak container.
+*/}}
+{{- define "keycloak.databaseCaMounted" -}}
+{{- if and (has (include "keycloak.databaseSslMode" .) (list "verify-ca" "verify-full")) (include "keycloak.databaseCaSecretName" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+KC_DB_URL_PROPERTIES: postgres.urlProperties plus the sslmode parameters.
+Keycloak sets sslmode itself only for KC_DB_TLS_MODE verify-server (verify-full).
+*/}}
+{{- define "keycloak.databaseUrlProperties" -}}
+{{- $mode := include "keycloak.databaseSslMode" . -}}
+{{- $parts := list -}}
+{{- with trimAll "?&" (toString .Values.postgres.urlProperties) -}}
+{{- $parts = append $parts . -}}
+{{- end -}}
+{{- if ne $mode "verify-full" -}}
+{{- $parts = append $parts (printf "sslmode=%s" $mode) -}}
+{{- end -}}
+{{- if eq $mode "verify-ca" -}}
+{{- $parts = append $parts "sslrootcert=/etc/keycloak/db-ca/ca.crt" -}}
+{{- end -}}
+{{- if $parts -}}?{{ join "&" $parts }}{{- end -}}
 {{- end }}
 
 {{/*

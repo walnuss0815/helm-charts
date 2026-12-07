@@ -4,7 +4,7 @@
 {{- $client := .Values.bootstrapAdmin.client -}}
 {{- $adminSecret := include "keycloak.bootstrapAdminSecretName" . -}}
 {{- $clientSecret := include "keycloak.bootstrapClientSecretName" . -}}
-{{- $dbTls := eq (include "keycloak.databaseTlsMode" .) "verify-server" -}}
+{{- $dbTls := include "keycloak.databaseCaMounted" . -}}
 {{- $themes := fromYamlArray (include "keycloak.themes" .) -}}
 {{- $themesCopy := include "keycloak.themesCopy" . -}}
 {{- $env := .Values.env | default dict -}}

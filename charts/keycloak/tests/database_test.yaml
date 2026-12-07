@@ -1,0 +1,300 @@
+suite: database
+release:
+  name: test
+set:
+  keycloak.hostname: https://sso.example.test
+templates:
+  - configmap-env.yaml
+  - deployment.yaml
+  - postgres-cluster.yaml
+  - secret.yaml
+tests:
+  - it: bundled default verifies the server
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: verify-server
+        template: configmap-env.yaml
+      - equal:
+          path: data.KC_DB_TLS_TRUST_STORE_FILE
+          value: /etc/keycloak/db-ca/ca.crt
+        template: configmap-env.yaml
+      - notExists:
+          path: data.KC_DB_URL_PROPERTIES
+        template: configmap-env.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-keycloak-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+        template: deployment.yaml
+
+  - it: external default requires TLS
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: disabled
+        template: configmap-env.yaml
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?sslmode=require"
+        template: configmap-env.yaml
+      - notExists:
+          path: data.KC_DB_TLS_TRUST_STORE_FILE
+        template: configmap-env.yaml
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+        template: deployment.yaml
+
+  - it: disable
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: disable
+    asserts:
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?sslmode=disable"
+        template: configmap-env.yaml
+
+  - it: bundled disable has no CA
+    set:
+      postgres:
+        sslMode: disable
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: disabled
+        template: configmap-env.yaml
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?sslmode=disable"
+        template: configmap-env.yaml
+      - notExists:
+          path: data.KC_DB_TLS_TRUST_STORE_FILE
+        template: configmap-env.yaml
+
+  - it: verify-ca needs a CA
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-ca
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database"
+        template: deployment.yaml
+
+  - it: verify-ca with a CA
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-ca
+        caSecretKeyRef:
+          name: ca
+          key: ca.crt
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: disabled
+        template: configmap-env.yaml
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?sslmode=verify-ca&sslrootcert=/etc/keycloak/db-ca/ca.crt"
+        template: configmap-env.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+        template: deployment.yaml
+
+  - it: verify-ca with the bundled cluster mounts its CA
+    set:
+      postgres:
+        sslMode: verify-ca
+    asserts:
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?sslmode=verify-ca&sslrootcert=/etc/keycloak/db-ca/ca.crt"
+        template: configmap-env.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-keycloak-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+        template: deployment.yaml
+
+  - it: verify-full external
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+        caSecretKeyRef:
+          name: ca
+          key: root.pem
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: verify-server
+        template: configmap-env.yaml
+      - equal:
+          path: data.KC_DB_TLS_TRUST_STORE_FILE
+          value: /etc/keycloak/db-ca/ca.crt
+        template: configmap-env.yaml
+      - notExists:
+          path: data.KC_DB_URL_PROPERTIES
+        template: configmap-env.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: root.pem
+                  path: ca.crt
+        template: deployment.yaml
+
+  - it: verify-full external without a CA uses the default trust store
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+    asserts:
+      - equal:
+          path: data.KC_DB_TLS_MODE
+          value: verify-server
+        template: configmap-env.yaml
+      - notExists:
+          path: data.KC_DB_TLS_TRUST_STORE_FILE
+        template: configmap-env.yaml
+
+  - it: invalid mode fails
+    set:
+      postgres:
+        sslMode: strict
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got \"strict\""
+        template: deployment.yaml
+
+  - it: urlProperties merge
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        urlProperties: "?connectTimeout=10"
+        sslMode: require
+    asserts:
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?connectTimeout=10&sslmode=require"
+        template: configmap-env.yaml
+
+  - it: urlProperties are kept without a sslmode parameter
+    set:
+      postgres:
+        urlProperties: "?connectTimeout=10"
+    asserts:
+      - equal:
+          path: data.KC_DB_URL_PROPERTIES
+          value: "?connectTimeout=10"
+        template: configmap-env.yaml
+
+  - it: urlProperties must not contain sslmode
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        urlProperties: "?sslmode=disable"
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.urlProperties must not contain sslmode: use postgres.sslMode"
+        template: deployment.yaml
+
+  - it: cluster has no annotations or inheritedMetadata by default
+    asserts:
+      - notExists:
+          path: metadata.annotations
+        template: postgres-cluster.yaml
+      - notExists:
+          path: spec.inheritedMetadata
+        template: postgres-cluster.yaml
+
+  - it: cluster annotations
+    set:
+      postgres:
+        annotations:
+          helm.sh/resource-policy: keep
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        template: postgres-cluster.yaml
+
+  - it: cluster inheritedMetadata
+    set:
+      postgres:
+        inheritedMetadata:
+          labels:
+            a: b
+    asserts:
+      - equal:
+          path: spec.inheritedMetadata.labels.a
+          value: b
+        template: postgres-cluster.yaml
+
+  - it: cluster resources
+    asserts:
+      - equal:
+          path: spec.resources.requests.memory
+          value: 1Gi
+        template: postgres-cluster.yaml
+      - equal:
+          path: spec.resources.limits.memory
+          value: 1Gi
+        template: postgres-cluster.yaml
+      - equal:
+          path: spec.resources.limits.cpu
+          value: "1"
+        template: postgres-cluster.yaml

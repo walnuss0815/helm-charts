@@ -512,14 +512,12 @@ postgres:
   # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
   # @section -- Database
   enabled: true
-  # -- Keep the CNPG Cluster and the database PVCs it owns when the release is
-  # uninstalled (`helm.sh/resource-policy: keep`). The cluster keeps running
-  # until it is deleted manually, see Database in the README
-  # @section -- Database
-  keep: true
-  # -- Annotations to add to the CNPG Cluster
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
   # @section -- Database
   annotations: {}
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
+  # @section -- Database
+  inheritedMetadata: {}
   # -- Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`
   # @section -- Database
   host: ""
@@ -558,25 +556,24 @@ postgres:
       # -- Key within the Secret. Required if `name` is set
       # @section -- Database
       key: ""
-  tls:
-    # -- TLS mode of the database connection (`KC_DB_TLS_MODE`): `disabled`
-    # (driver default, encrypts if the server offers TLS without verifying it) or
-    # `verify-server` (requires TLS and verifies the server certificate). Empty
-    # uses `verify-server` with the bundled cluster and `disabled` with an
-    # external database
-    # @section -- Database
-    mode: ""
-    caSecretKeyRef:
-      # -- Name of the Secret with the CA certificate (PEM) of the database
-      # server. Defaults to the CNPG CA Secret `<fullname>-postgresql-ca` with
-      # the bundled cluster. Required for `verify-server` with an external database
-      # @section -- Database
-      name: ""
-      # -- Key within the Secret. Defaults to `ca.crt`
-      # @section -- Database
-      key: ""
+  # -- TLS mode of the database connection, one of the libpq `sslmode` values
+  # `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`.
+  # Empty uses `verify-full` with the bundled cluster and `require` with an
+  # external database. Set `disable` for an external database without TLS
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
+  # `verify-ca` with an external database; `verify-full` without it needs a
+  # publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
   # -- Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the
-  # leading `?`, e.g. `?ApplicationName=keycloak`
+  # leading `?`, e.g. `?ApplicationName=keycloak`. Must not contain `sslmode`:
+  # use `sslMode`
   # @section -- Database
   urlProperties: ""
   # -- Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`).
@@ -613,8 +610,9 @@ postgres:
   resources:
     requests:
       cpu: 100m
-      memory: 256Mi
+      memory: 1Gi
     limits:
+      cpu: "1"
       memory: 1Gi
   # -- Pod-level security context of the PostgreSQL instances. Empty applies the
   # CloudNativePG defaults (UID/GID `26`)
@@ -682,9 +680,17 @@ postgres:
       # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
       # @section -- Database
       retentionPolicy: 30d
-      # -- Barman Cloud sidecar settings of the `ObjectStore` (e.g. `resources`)
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`
       # @section -- Database
-      instanceSidecarConfiguration: {}
+      instanceSidecarConfiguration:
+        resources:
+          requests:
+            cpu: 10m
+            memory: 64Mi
+          limits:
+            cpu: "1"
+            memory: 256Mi
       # -- Folder name of this cluster inside the object store. Defaults to the
       # Cluster name. Must differ from `recovery.serverName` when restoring
       # from the same object store

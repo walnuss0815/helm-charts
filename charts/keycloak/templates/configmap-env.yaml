@@ -24,11 +24,11 @@ data:
   KC_DB_URL_PORT: {{ include "keycloak.databasePort" . | quote }}
   KC_DB_URL_DATABASE: {{ .Values.postgres.database | quote }}
   KC_DB_POOL_MAX_SIZE: {{ .Values.postgres.poolMaxSize | toString | quote }}
-  {{- with .Values.postgres.urlProperties }}
+  {{- with include "keycloak.databaseUrlProperties" . }}
   KC_DB_URL_PROPERTIES: {{ . | quote }}
   {{- end }}
-  KC_DB_TLS_MODE: {{ include "keycloak.databaseTlsMode" . | quote }}
-  {{- if eq (include "keycloak.databaseTlsMode" .) "verify-server" }}
+  KC_DB_TLS_MODE: {{ ternary "verify-server" "disabled" (eq (include "keycloak.databaseSslMode" .) "verify-full") | quote }}
+  {{- if and (eq (include "keycloak.databaseSslMode" .) "verify-full") (include "keycloak.databaseCaMounted" .) }}
   KC_DB_TLS_TRUST_STORE_FILE: /etc/keycloak/db-ca/ca.crt
   {{- end }}
   # HTTP and hostname

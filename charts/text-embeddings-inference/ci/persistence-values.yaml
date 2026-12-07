@@ -1,9 +1,0 @@
-# Chart-managed PVC for the model cache and an inline API key.
-persistence:
-  data:
-    enabled: true
-    size: 1Gi
-    accessModes:
-      - ReadWriteOnce
-apiKey:
-  value: "ci-api-key"

@@ -1,14 +1,12 @@
 {{/*
-Fail on removed or retyped values instead of silently ignoring them.
-Included once from the main workload template.
+Checks the values schema cannot express. Included once from the main
+workload template.
 */}}
 {{- define "text-embeddings-inference.validateValues" -}}
-{{- range $key := list "enabled" "existingClaim" "annotations" "storageClass" "accessModes" "size" "sizeLimit" }}
-{{- if hasKey $.Values.persistence $key }}
-{{- fail (printf "persistence.%s was removed: use persistence.data.%s (see Upgrading in the chart README)" $key $key) }}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail "replicaCount must be 1: the model cache volume is ReadWriteOnce and replicas cannot share it (run one release per replica)" }}
 {{- end }}
-{{- end }}
-{{- if kindIs "map" .Values.envFrom }}
-{{- fail "envFrom is now a Kubernetes envFrom list: move NAME: valueFrom entries to env (see Upgrading in the chart README)" }}
+{{- if and (not .Values.auth.enabled) (or .Values.auth.apiKey.value (.Values.auth.apiKey.secretKeyRef | default dict).name) }}
+{{- fail "auth.apiKey is set but auth.enabled is false: set auth.enabled: true to protect the server" }}
 {{- end }}
 {{- end }}

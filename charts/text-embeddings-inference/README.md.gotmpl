@@ -16,7 +16,44 @@
 [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference)
 (TEI) serves text embedding models behind an OpenAI-compatible API
 (`/v1/embeddings`). Any client that supports an OpenAI-style embeddings
-endpoint can use it, e.g. the `openai-like` embedding backend of paperless-ngx.
+endpoint can use it, e.g. the `openai-like` embedding backend of paperless-ngx,
+which uses this chart as a subchart.
+
+## Prerequisites
+
+None are required with the default values. The first start downloads the model from Hugging Face, so the pod needs access to `huggingface.co`.
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | a generated `auth.apiKey` with `auth.enabled: true` (avoid it with `auth.apiKey.value` or `auth.apiKey.secretKeyRef`) |
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled` |
+| [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) | `httpRoute.enabled` |
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
 
 ## Quick start
 
@@ -27,10 +64,6 @@ model:
 # On CPU, long-context models need a lower batch limit, see "Long-context models on CPU"
 extraArgs:
   - --max-batch-tokens=2048
-
-persistence:
-  data:
-    enabled: true
 
 resources:
   limits:
@@ -51,41 +84,71 @@ curl http://127.0.0.1:8080/v1/embeddings \
 ## Model cache
 
 Models are downloaded from Hugging Face into `/data` on first start. The cache
-only holds downloadable models and needs no backup. Without
-`persistence.data.enabled` or `persistence.data.existingClaim`, an `emptyDir` is
-used and the model is downloaded again on every pod start.
+only holds downloadable models and needs no backup. It is a PersistentVolumeClaim
+(`persistence.data`, 5Gi by default; size it for your model) so restarts skip the
+download. With `persistence.data.enabled: false` and no
+`persistence.data.existingClaim`, an `emptyDir` limited by
+`persistence.data.sizeLimit` is used and the model is downloaded again on every
+pod start; a model larger than the limit evicts the pod.
 
-Pods are replaced with the `Recreate` strategy, so a new pod never waits for a
-`ReadWriteOnce` cache volume that the old pod still holds. All replicas stop
-together during an update, so expect a short outage while the model loads.
+The volume is `ReadWriteOnce` and the strategy is `Recreate`, so a new pod
+never waits for a volume that the old pod still holds. The pod is replaced
+rather than rolled, so expect a short outage while the model loads.
+`replicaCount` above `1` fails rendering. To scale out, install one release per
+replica, each with its own cache, and put your own load balancer in front.
 
 ## Image tags
 
 The default tag (`cpu-<version>`) runs on amd64 CPUs. For arm64, set
 `image.tag` to `cpu-arm64-<version>`. For NVIDIA GPUs, use a tag without the
-`cpu-` prefix that matches your GPU architecture (e.g. `89-<version>`) and
-request the GPU:
+`cpu-` prefix that matches your GPU architecture (e.g. `89-<version>`), request
+the GPU and use the runtime class of the NVIDIA container runtime:
 
 ```yaml
 image:
   tag: 89-1.9.4
+
+runtimeClassName: nvidia
 
 resources:
   limits:
     nvidia.com/gpu: "1"
 ```
 
-## API key
-
-Without an API key, anyone who can reach the service can use it. To require
-one, set `apiKey.value` (stored in a chart-managed Secret) or, preferably,
-reference an existing Secret:
+The GPU images have not been tested with the chart. Their entrypoint runs
+`nvidia-smi` and, if `/usr/local/nvidia/lib64` exists, writes
+`/etc/ld.so.conf.d/nvidia-host.conf` and runs `ldconfig`. That fails with the
+default read-only root filesystem and a non-root user. If the pod fails at
+start with such an error, run as root with a writable root filesystem:
 
 ```yaml
-apiKey:
-  secretKeyRef:
-    name: tei-api-key
-    key: api-key
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+securityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  readOnlyRootFilesystem: false
+```
+
+## API key
+
+Without authentication, anyone who can reach the Service can use the server.
+To require an API key, set `auth.enabled: true`. By default the External
+Secrets Operator generates the key (see [Prerequisites](#prerequisites)); read
+it as described in [Value shapes](#value-shapes) (the Secret is
+`<fullname>-api-key-generated`, the key `api-key`). To bring your own key,
+preferably reference an existing Secret:
+
+```yaml
+auth:
+  enabled: true
+  apiKey:
+    secretKeyRef:
+      name: tei-api-key
+      key: api-key
 ```
 
 Clients then send `Authorization: Bearer <key>`. `/health` and `/metrics` stay
@@ -109,12 +172,52 @@ batch size > 8" is harmless.
 
 ## Resources
 
-TEI runs inference on all CPU cores it can see. Set `env.RAYON_NUM_THREADS` to
-match the CPU request. On nodes with many cores, also limit the tokenizer threads,
-e.g. `extraArgs: ["--tokenization-workers=2"]`; the default is the node's core
-count.
+The default memory limit (`512Mi`) is sized for the default model; larger
+models need more, see "Long-context models on CPU" for `BAAI/bge-m3`.
 
-{{ template "chart.valuesSection" . }}
+TEI runs inference on all CPU cores it can see. The chart sets
+`RAYON_NUM_THREADS` and `OMP_NUM_THREADS` to `resources.limits.cpu`, which keeps
+the thread pools of the Candle backend in line with the CPU limit (the ONNX
+Runtime backend reads the limit itself). Set either variable in `env` to
+replace it. On nodes with many cores, also limit the tokenizer threads, e.g.
+`extraArgs: ["--tokenization-workers=2"]`; the default is the node's core count
+minus one.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v2.0.0
+
+Before upgrading, keep the model cache volume. `persistence.data.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaim. The key is removed, so the next upgrade drops the annotation and `helm uninstall` would delete the volume. The cache only holds downloadable models, so the loss would cost a new download. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
+| `apiKey` | `auth.apiKey`, together with `auth.enabled: true` |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep` and `apiKey`, for unknown keys and for wrong types. It also fails if `auth.apiKey.value` or `auth.apiKey.secretKeyRef` is set while `auth.enabled` is `false`. Quote numbers in string fields, e.g. an API key `value: "12345"`. The PVC name (`<fullname>-data`), access modes and size are unchanged, and so are the Service (`<fullname>`, port `8080`), the chart-managed Secret (`<fullname>`, key `api-key`) and the container name.
+
+Behaviour changes:
+
+- `persistence.data.enabled` is `true` (it was `false`). A release that used the `emptyDir` gets a new PersistentVolumeClaim `<fullname>-data` of `5Gi` and needs a default StorageClass or `persistence.data.storageClass`. Set `enabled: false` to keep the `emptyDir`. Its `sizeLimit` is now `5Gi` (it was empty), so a model larger than that evicts the pod: raise it.
+- `replicaCount` above `1` fails rendering, because the cache volume is `ReadWriteOnce`. Install one release per replica to scale out.
+- Authentication is optional and off, as before, but needs `auth.enabled: true`. With it and no `value` or `secretKeyRef`, the External Secrets Operator generates the key (`generate` is `true`, see [Prerequisites](#prerequisites)). Existing releases that set a key keep working with `auth.enabled: true`.
+- `resources.limits.cpu` is `"2"` (there was no CPU limit) and `resources.limits.memory` is `512Mi` (it was `1Gi`). `512Mi` fits the default model (peak 380 MiB while it downloads). Larger models need a higher limit: check yours before upgrading, or the pod is OOM-killed.
+- The default `env.RAYON_NUM_THREADS: "1"` is removed. `RAYON_NUM_THREADS` and `OMP_NUM_THREADS` now follow `resources.limits.cpu` (`2`), unless `env` sets them.
+- The pod no longer mounts an `emptyDir` at `/tmp`: the server writes nothing there.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `livenessProbe`, `readinessProbe` and `startupProbe` are disabled with `null`, not with `{}` (Helm merged `{}` into the default before as well).
+- `httpRoute.hostnames` are rendered with `tpl`.
+- `serviceMonitor.interval` is `30s` (it was empty, the Prometheus default) and `serviceMonitor.scrapeTimeout` is `10s`.
+- The Helm test pod has resource requests and limits.
+- A parent chart can set `enabled`, which the chart ignores.
+- New keys: `service.annotations`, `persistence.data.labels`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds`, `runtimeClassName`, `initContainers`, `serviceMonitor.annotations`, `serviceMonitor.scrapeTimeout`, `serviceMonitor.relabelings` and `serviceMonitor.metricRelabelings`.
 
 ## Upgrading to v1.0.0
 

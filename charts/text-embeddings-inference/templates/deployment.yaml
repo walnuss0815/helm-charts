@@ -31,9 +31,21 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "text-embeddings-inference.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
@@ -62,21 +74,21 @@ spec:
               value: {{ $value | quote }}
             {{- end }}
             {{- end }}
-            {{- if not (hasKey $env "API_KEY") }}
-            {{- with .Values.apiKey }}
-            {{- if .secretKeyRef.name }}
-            - name: API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .secretKeyRef.name $ | quote }}
-                  key: {{ tpl (required "apiKey.secretKeyRef.key is required when apiKey.secretKeyRef.name is set" .secretKeyRef.key) $ | quote }}
-            {{- else if .value }}
-            - name: API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "text-embeddings-inference.fullname" $ }}
-                  key: api-key
+            {{- if include "text-embeddings-inference.apiKeyNeeded" . }}
+            {{- if not (include "text-embeddings-inference.secretConfigured" .Values.auth.apiKey) }}
+            {{- fail "auth.apiKey is required: set auth.apiKey.generate, auth.apiKey.value or auth.apiKey.secretKeyRef.name and .key" }}
             {{- end }}
+            - name: API_KEY
+              valueFrom:
+                {{- include "text-embeddings-inference.secretKeyRef" (dict "root" $ "secret" .Values.auth.apiKey "path" "auth.apiKey" "key" "api-key" "generatedName" (include "text-embeddings-inference.generatedSecretName" (dict "root" $ "purpose" "api-key"))) | nindent 16 }}
+            {{- end }}
+            {{- range $name := list "RAYON_NUM_THREADS" "OMP_NUM_THREADS" }}
+            {{- if not (hasKey $env $name) }}
+            - name: {{ $name }}
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.cpu
+                  divisor: "1"
             {{- end }}
             {{- end }}
             {{- include "text-embeddings-inference.env" (dict "env" .Values.env "root" $) | nindent 12 }}
@@ -107,16 +119,12 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: tmp
-              mountPath: /tmp
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
       volumes:
         - name: data
-          {{- include "text-embeddings-inference.volumeSource" (dict "root" $ "name" "data") | nindent 10 }}
-        - name: tmp
-          emptyDir: {}
+          {{- include "text-embeddings-inference.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -130,5 +138,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -1,0 +1,8 @@
+extraArgs:
+  - --auto-truncate
+env:
+  RAYON_NUM_THREADS: "2"
+persistence:
+  data:
+    enabled: false
+    sizeLimit: 1Gi

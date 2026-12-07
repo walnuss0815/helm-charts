@@ -1,0 +1,378 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - service.yaml
+  - httproute.yaml
+  - servicemonitor.yaml
+  - secret.yaml
+tests:
+  - it: unknown keys are rejected by the schema
+    set:
+      bogus: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'bogus' not allowed"
+
+  - it: a parent chart can set enabled to false
+    set:
+      enabled: false
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: a parent chart can set enabled to true
+    set:
+      enabled: true
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: the model cache volume is ReadWriteOnce and replicas cannot share it (run one release per replica)"
+
+  - it: keep is rejected by the schema
+    set:
+      persistence.data.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: the flat persistence keys of v0 are rejected by the schema
+    set:
+      persistence.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'enabled' not allowed"
+
+  - it: envFrom as a map is rejected by the schema
+    set:
+      envFrom: {FOO: {secretKeyRef: {name: a, key: b}}}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got object, want array"
+
+  - it: the old apiKey key is rejected by the schema
+    set:
+      apiKey: {value: x}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'apiKey' not allowed"
+
+  - it: pvc is on by default and keeps name, access modes and size
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-text-embeddings-inference-data
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 5Gi
+
+  - it: pvc labels and annotations
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: pvc has no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: an existing claim wins over enabled
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-cache"
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-cache
+        template: deployment.yaml
+
+  - it: disabled volume uses a limited emptyDir
+    set:
+      persistence.data.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 5Gi
+
+  - it: only the data volume is mounted
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /data
+      - lengthEqual:
+          path: spec.template.spec.volumes
+          count: 1
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 512Mi
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - notExists:
+          path: spec.template.spec.runtimeClassName
+
+  - it: probes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+
+  - it: a null probe is removed
+    set:
+      startupProbe: null
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+
+  - it: an empty probe keeps its default
+    set:
+      livenessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+
+  - it: thread variables follow the CPU limit
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RAYON_NUM_THREADS
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OMP_NUM_THREADS
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+
+  - it: env replaces a thread variable
+    set:
+      env.RAYON_NUM_THREADS: "1"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'RAYON_NUM_THREADS')]
+          value:
+            name: RAYON_NUM_THREADS
+            value: "1"
+      - lengthEqual:
+          path: spec.template.spec.containers[0].env
+          count: 5
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'OMP_NUM_THREADS')].valueFrom.resourceFieldRef.resource
+          value: limits.cpu
+
+  - it: env replaces the chart's own variables
+    set:
+      env.OMP_NUM_THREADS: "3"
+      env.HF_HOME: /cache
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'OMP_NUM_THREADS')]
+          value:
+            name: OMP_NUM_THREADS
+            value: "3"
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'HF_HOME')]
+          value:
+            name: HF_HOME
+            value: /cache
+
+  - it: model arguments
+    set:
+      model.id: BAAI/bge-m3
+      model.revision: main
+      extraArgs: [--auto-truncate]
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --json-output
+            - --model-id
+            - BAAI/bge-m3
+            - --revision
+            - main
+            - --auto-truncate
+
+  - it: priority class, topology spread and runtime class
+    set:
+      priorityClassName: high
+      runtimeClassName: nvidia
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: service name and port stay the same
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-text-embeddings-inference
+      - equal:
+          path: spec.ports[0]
+          value:
+            port: 8080
+            targetPort: http
+            protocol: TCP
+            name: http
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: httpRoute hostnames rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+
+  - it: serviceMonitor defaults
+    set:
+      serviceMonitor.enabled: true
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.endpoints[0]
+          value:
+            port: http
+            path: /metrics
+            interval: 30s
+            scrapeTimeout: 10s
+
+  - it: serviceMonitor annotations, labels and relabelings
+    set:
+      serviceMonitor.enabled: true
+      serviceMonitor.annotations: {a: b}
+      serviceMonitor.labels: {release: prometheus}
+      serviceMonitor.relabelings:
+        - action: replace
+          targetLabel: x
+      serviceMonitor.metricRelabelings:
+        - action: drop
+          sourceLabels: [__name__]
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: spec.endpoints[0].relabelings[0].targetLabel
+          value: x
+      - equal:
+          path: spec.endpoints[0].metricRelabelings[0].action
+          value: drop

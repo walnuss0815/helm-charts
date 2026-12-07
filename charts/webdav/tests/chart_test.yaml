@@ -1,0 +1,103 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - service.yaml
+  - config-cm.yaml
+  - secret.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: the WebDAV server keeps file locks in memory per pod"
+
+  - it: keep is rejected by the schema
+    set:
+      persistence.data.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: retyped username is rejected
+    set:
+      user.username: admin
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: pvc labels and annotations
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: pvc has no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+
+  - it: disabled volume uses a limited emptyDir
+    set:
+      persistence.data.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.cpu
+          value: "1"
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          value: http
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test

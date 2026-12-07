@@ -1,5 +1,1 @@
-user:
-  username:
-    value: "my-user"
-  password:
-    value: 12345
+# Nothing is required: the password is generated

@@ -12,6 +12,10 @@
             "type": "object",
             "additionalProperties": true
         },
+        "enabled": {
+            "description": "Lets a parent chart's `condition` set `\u003calias\u003e.enabled`. Ignored by this chart",
+            "type": "boolean"
+        },
         "env": {
             "description": "Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`",
             "type": "object",

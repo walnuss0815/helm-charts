@@ -2,6 +2,10 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# @ignored
+# -- Lets a parent chart's `condition` set `<alias>.enabled`. Ignored by this chart
+enabled: true
+
 # -- Number of pod replicas. Must be `1`: the server keeps WebDAV file locks in
 # memory per pod
 # @section -- General

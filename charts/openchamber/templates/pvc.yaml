@@ -1,19 +1,19 @@
-{{- with .Values.persistence.data }}
+{{- range $name := list "data" "workspaces" }}
+{{- with index $.Values.persistence $name }}
 {{- if and .enabled (not .existingClaim) }}
+---
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "openchamber.fullname" $ }}-data
+  name: {{ include "openchamber.claimName" (dict "root" $ "name" $name) }}
   labels:
     {{- include "openchamber.labels" $ | nindent 4 }}
-  {{- if or .keep .annotations }}
-  annotations:
-    {{- if .keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with .annotations }}
+    {{- with .labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   accessModes:
@@ -30,5 +30,6 @@ spec:
   storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

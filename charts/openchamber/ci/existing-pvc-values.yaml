@@ -1,7 +1,4 @@
 # Pre-created PVCs referenced via existingClaim.
-auth:
-  uiPassword:
-    value: "ci-password"
 persistence:
   data:
     enabled: true

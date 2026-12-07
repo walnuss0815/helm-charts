@@ -1,14 +1,13 @@
-# Chart-managed PVCs for data and workspaces, cache on the data volume.
-auth:
-  uiPassword:
-    value: "ci-password"
+# Chart-managed PVCs for data and workspaces, cache in an emptyDir.
 persistence:
   data:
     enabled: true
-    keep: false
+    annotations:
+      helm.sh/resource-policy: keep
     size: 1Gi
   workspaces:
     enabled: true
     size: 1Gi
   cache:
-    enabled: true
+    enabled: false
+tmpSizeLimit: 512Mi

@@ -30,6 +30,16 @@
       ]
     },
     {
+      "customType": "regex",
+      "description": "Update the image of test pods annotated with a `# renovate: datasource=... depName=...` comment directly above `image:`",
+      "managerFilePatterns": [
+        "/^charts/[^/]+/templates/tests/[^/]+\\.yaml$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*image:\\s*\"?[^:\\s\"]+:(?<currentValue>[^\"\\s]+)\"?"
+      ]
+    },
+    {
       "customType": "jsonata",
       "description": "Update the operators that charts/<chart>/ci/cluster.yaml installs before ct install",
       "fileFormat": "yaml",

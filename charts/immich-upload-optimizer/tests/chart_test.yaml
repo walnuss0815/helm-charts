@@ -298,3 +298,40 @@ tests:
       - equal:
           path: spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
+
+  - it: null disables a probe and an empty object keeps the default
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          value: http
+
+  - it: caesium is not a default task and tiff, tif and webp pass through
+    template: configmap.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["tasks.yaml"]
+          pattern: caesium
+      - matchRegex:
+          path: data["tasks.yaml"]
+          pattern: "- tiff\\n\\s+- tif\\n\\s+- webp\\n\\s+name: passthrough-images"
+
+  - it: runtimeClassName is rendered
+    set:
+      runtimeClassName: nvidia
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.runtimeClassName
+          value: nvidia
+
+  - it: runtimeClassName is not set by default
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.runtimeClassName

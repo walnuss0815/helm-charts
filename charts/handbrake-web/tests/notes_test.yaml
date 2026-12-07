@@ -19,13 +19,19 @@ tests:
       - matchRegexRaw:
           pattern: "secret --namespace media my-handbrake-web-webdav-password-generated "
 
-  - it: the webdav name follows fullnameOverride and nameOverride
+  - it: the webdav name follows webdav.fullnameOverride
     set:
       webdav.fullnameOverride: dav
-      webdav.persistence.data.existingClaim: x
     asserts:
       - matchRegexRaw:
           pattern: "secret --namespace media dav-password-generated "
+
+  - it: the webdav name follows webdav.nameOverride
+    set:
+      webdav.nameOverride: dav
+    asserts:
+      - matchRegexRaw:
+          pattern: "secret --namespace media test-dav-password-generated "
 
   - it: no password hint with a value
     set:

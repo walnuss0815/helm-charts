@@ -91,6 +91,23 @@ tests:
       - failedTemplate:
           errorPattern: "webdav.persistence.data.existingClaim still uses its default expression.*persistence.video.existingClaim"
 
+  - it: the claim hint is the generated claim name
+    set:
+      nameOverride: hb
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "webdav.persistence.data.existingClaim still uses its default expression, which does not account for nameOverride: set it to the name of the video claim, test-hb-video"
+
+  - it: the claim hint is the existing claim if both are set
+    set:
+      nameOverride: hb
+      persistence.video.existingClaim: "{{ .Release.Name }}-lib"
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "webdav.persistence.data.existingClaim still uses its default expression, which does not account for nameOverride: set it to the name of the video claim, test-lib"
+
   - it: webdav with nameOverride renders if the claim is set
     set:
       nameOverride: hb

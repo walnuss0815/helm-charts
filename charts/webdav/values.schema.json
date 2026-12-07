@@ -255,7 +255,7 @@
             "type": "integer"
         },
         "resources": {
-            "description": "CPU and memory requests and limits of the container. The CPU limit is a whole core, so the Go runtime does not throttle itself below it. See [Value shapes](#value-shapes)",
+            "description": "CPU and memory requests and limits of the container. The CPU limit is a whole core, because the Go runtime (1.25 or newer) sizes its threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },

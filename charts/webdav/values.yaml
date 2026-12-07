@@ -155,8 +155,8 @@ httpRoute:
   #       value: v2
 
 # -- CPU and memory requests and limits of the container. The CPU limit is a
-# whole core, so the Go runtime does not throttle itself below it. See
-# [Value shapes](#value-shapes)
+# whole core, because the Go runtime (1.25 or newer) sizes its threads
+# (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes)
 # @section -- Resources
 resources:  # @schema additionalProperties: true; skipProperties
   requests:

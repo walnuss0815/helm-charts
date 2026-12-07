@@ -8,6 +8,18 @@ templates:
   - config-cm.yaml
   - secret.yaml
 tests:
+  - it: null disables a probe, an empty object does not
+    template: deployment.yaml
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          value: http
+
   - it: replicaCount above 1 fails
     set:
       replicaCount: 2

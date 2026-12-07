@@ -166,7 +166,7 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "1"
     memory: 128Mi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe. Every
+# -- Liveness probe configuration. `null` disables the probe. Every
 # path of the server requires authentication, so the probe only checks the
 # port. See [Value shapes](#value-shapes)
 # @section -- Resources
@@ -174,7 +174,7 @@ livenessProbe:  # @schema additionalProperties: true; skipProperties
   tcpSocket:
     port: http
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe. Every
+# -- Readiness probe configuration. `null` disables the probe. Every
 # path of the server requires authentication, so the probe only checks the
 # port. See [Value shapes](#value-shapes)
 # @section -- Resources

@@ -81,6 +81,9 @@ Deployment, which is always rendered.
 {{- if and (not .Values.redis.host) (not .Values.valkey.enabled) -}}
 {{- fail "redis.host is required when valkey.enabled is false" -}}
 {{- end -}}
+{{- if and .Values.redis.host .Values.valkey.enabled -}}
+{{- fail "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)" -}}
+{{- end -}}
 {{- if and (not .Values.redis.host) .Values.valkey.enabled -}}
 {{- $auth := .Values.valkey.auth | default dict -}}
 {{- $configured := include "immich.redisPasswordConfigured" . -}}

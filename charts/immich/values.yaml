@@ -379,8 +379,9 @@ redis:
   # -- Database index of the Redis-compatible server
   # @section -- Cache
   dbindex: 0
-  # -- Redis user (`REDIS_USERNAME`). Not set uses the `default` user. See
-  # [Value shapes](#value-shapes)
+  # -- Redis user (`REDIS_USERNAME`). Not set uses the `default` user. The
+  # bundled Valkey only has the user `default` unless you add the user under
+  # `valkey.auth.aclUsers`. See [Value shapes](#value-shapes)
   # @default -- not set
   # @section -- Cache
   username:
@@ -389,9 +390,11 @@ redis:
       name: ""
       key: ""
   # -- Redis password (`REDIS_PASSWORD`). The bundled Valkey reads the same
-  # Secret (`valkey.auth`), so changing it restarts Valkey and Immich. Not
-  # generated for an external server (`host` set). A generated password is
-  # created once and kept; delete its Secret to rotate it. See
+  # Secret (`valkey.auth`) but is not restarted when it changes: after
+  # changing it, restart Valkey (`kubectl rollout restart deployment
+  # <release>-valkey`). Not generated for an external server (`host` set).
+  # A generated password is created once and kept; delete its Secret to
+  # rotate it, then restart Valkey. See
   # [Value shapes](#value-shapes)
   # @default -- generated
   # @section -- Cache

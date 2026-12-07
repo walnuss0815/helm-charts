@@ -159,3 +159,11 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "redis.host is required when valkey.enabled is false"
+
+  - it: an external Redis with the bundled Valkey fails
+    set:
+      redis.host: redis.example
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)"

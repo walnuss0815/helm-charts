@@ -71,7 +71,7 @@ persistence:
 |---------|---------|
 | `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
 
-The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for unknown keys and for wrong types, for example `user.username: admin` (use `user.username.value`). The PVC name, access modes and size are unchanged.
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for unknown keys and for wrong types, for example `user.username: admin` (use `user.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. The PVC name, access modes and size are unchanged.
 
 Behaviour changes:
 

@@ -21,5 +21,6 @@
 .idea/
 *.tmproj
 .vscode/
-# CI-only description of the test cluster
+# Unit tests and the CI description of the test cluster
+tests/*_test.yaml
 ci/cluster.yaml

@@ -1,3 +1,0 @@
-# What the test cluster provides for ct install (.github/scripts).
-# Kavita runs as root, see podSecurityContext in values.yaml
-podSecurity: baseline

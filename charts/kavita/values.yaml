@@ -2,7 +2,8 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of pod replicas
+# -- Number of pod replicas. Must be `1`: Kavita keeps its state in a SQLite
+# database on a ReadWriteOnce volume
 # @section -- General
 replicaCount: 1
 
@@ -39,7 +40,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -47,37 +48,48 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Pod-level security context. Runs as root because the image has no
-# non-root user, the upstream project does not document running it as
-# non-root, and existing config volumes are owned by root. To run as non-root,
-# set `runAsNonRoot`, `runAsUser`, `runAsGroup` and `fsGroup` (e.g. `1000`) and
-# make sure the config and library volumes belong to that user; `fsGroup` does
-# not change ownership on hostPath or NFS volumes
+# -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes
+# the config and library volumes writable for that user. Helm merges maps:
+# set a key to `null` to remove it, or the whole value to `null`. See
+# [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+
+# -- Container-level security context. Kavita only writes to the config
+# volume, the scratch directory and `wwwroot/index.html` (see
+# [Base URL](#base-url)), so the root filesystem is read-only. See
+# [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:  # @schema additionalProperties: true; skipProperties
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
   seccompProfile:
     type: RuntimeDefault
-
-# -- Container-level security context. Capabilities are kept because root
-# needs them to write to volumes owned by other users
-# @section -- Security
-securityContext:
   allowPrivilegeEscalation: false
 
 service:
   # -- Kubernetes Service type
   # @section -- Networking
   type: ClusterIP
-  # -- Service port. Also used as the container port, so it must match the port
-  # Kavita listens on (`5000`)
+  # -- Service port. The container always listens on `5000`
   # @section -- Networking
   port: 5000
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
 
 ingress:
   # -- Specifies whether an Ingress should be created
@@ -88,18 +100,17 @@ ingress:
   className: ""
   # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
-  # kubernetes.io/tls-acme: "true"
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
@@ -110,24 +121,24 @@ httpRoute:
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
-  # -- Hostnames the HTTPRoute matches
+  parentRefs:  # @schema itemAdditionalProperties: true
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
   # @section -- Networking
   hostnames:
-  - chart-example.local
+    - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
+        - path:
+            type: PathPrefix
+            value: /
   #   filters:
   #   - type: RequestHeaderModifier
   #     requestHeaderModifier:
@@ -144,37 +155,56 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- CPU and memory requests and the memory limit of the container. Library
-# scans and cover generation are memory heavy; raise the limit for large
-# libraries. Helm merges maps: set `limits` to `null` to remove the memory
-# limit
+# -- CPU and memory requests and limits of the container. Measured with
+# Docker under these settings (2 CPUs, read-only root, UID 1000): idle about
+# 260 MiB, peak 402 MiB (cgroup `memory.peak`, includes page cache) during
+# the first scan of 200 comic archives in 40 series (25 pages of 1600x2400
+# pixels each). The scan of 4 archives without a CPU limit used up to 135 %
+# of a core. The peak grows with the library and with cover generation, so
+# raise the memory limit for large libraries. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
     memory: 256Mi
   limits:
-    memory: 2Gi
+    cpu: "2"
+    memory: 512Mi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
-    path: /
+    path: /api/health
     port: http
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Readiness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+readinessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
-    path: /
+    path: /api/health
     port: http
+
+# -- Startup probe configuration. `null` disables the probe. The start takes
+# 15 to 20 seconds, and a database migration after an upgrade can take
+# minutes, so the default waits up to 10 minutes. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /api/health
+    port: http
+  periodSeconds: 10
+  failureThreshold: 60
 
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -192,14 +222,14 @@ persistence:
     # one. Rendered with `tpl`
     # @section -- Storage
     existingClaim: ""
-    # -- Keep the created PersistentVolumeClaim when the release is uninstalled
-    # (`helm.sh/resource-policy: keep`). Delete it manually with `kubectl
-    # delete pvc <fullname>-config`
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
     # @section -- Storage
-    keep: true
-    # -- Annotations to add to the PersistentVolumeClaim
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    annotations: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -211,9 +241,10 @@ persistence:
     # -- Size of the PersistentVolumeClaim
     # @section -- Storage
     size: "1Gi"
-    # -- Size limit of the `emptyDir` used if no PersistentVolumeClaim is used
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
     # @section -- Storage
-    sizeLimit: ""
+    sizeLimit: 1Gi
   library:
     # -- Create a PersistentVolumeClaim for this volume. If `false` and
     # `existingClaim` is not set, an `emptyDir` is used. Mounted at
@@ -224,14 +255,14 @@ persistence:
     # one. Rendered with `tpl`
     # @section -- Storage
     existingClaim: ""
-    # -- Keep the created PersistentVolumeClaim when the release is uninstalled
-    # (`helm.sh/resource-policy: keep`). Delete it manually with `kubectl
-    # delete pvc <fullname>-library`
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
     # @section -- Storage
-    keep: true
-    # -- Annotations to add to the PersistentVolumeClaim
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    annotations: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -243,28 +274,28 @@ persistence:
     # -- Size of the PersistentVolumeClaim
     # @section -- Storage
     size: "1Gi"
-    # -- Size limit of the `emptyDir` used if no PersistentVolumeClaim is used
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
     # @section -- Storage
-    sizeLimit: ""
+    sizeLimit: 1Gi
+
+# -- Size limit of the `emptyDir` mounted at `/scratch`, the temporary
+# directory (`TMPDIR`) of Kavita. It is not `/tmp`: that would hide the
+# initial `appsettings.json` the image keeps there. Empty for no limit
+# @section -- Storage
+tmpSizeLimit: 256Mi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
 volumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
 
 # -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
 # @section -- Storage
 volumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
-#   readOnly: true
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
@@ -272,7 +303,24 @@ tolerations: []
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`

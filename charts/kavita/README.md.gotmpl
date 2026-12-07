@@ -13,14 +13,94 @@
 
 {{ template "chart.requirementsSection" . }}
 
-## Running as root
+[Kavita](https://www.kavitareader.com/) serves a library of books, comics and manga. The chart keeps its state (database, settings, covers) on the `config` volume and mounts the `library` volume at `/library`. Kavita is configured in its web UI, so the chart has no application settings. Existing libraries are used through `persistence.library.existingClaim`.
 
-The Kavita image has no non-root user and the upstream project does not
-document running it as one, so the chart runs the container as root. The
-config volume of existing installations is owned by root as well. To run as
-non-root, set `runAsNonRoot`, `runAsUser`, `runAsGroup` and `fsGroup` in
-`podSecurityContext` (for example to `1000`) and make sure the config and
-library volumes belong to that user. `fsGroup` does not change ownership on
-hostPath or NFS volumes.
+## Prerequisites
 
-{{ template "chart.valuesSection" . }}
+### Required with the default values
+
+None.
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) | `httpRoute.enabled` |
+
+## Value shapes
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+## First start
+
+Kavita makes the first account that is registered on a new server the admin, and the registration is open until then. Register the admin account right after the first start, before you enable `ingress` or `httpRoute`.
+
+## Base URL
+
+Kavita can be served below a path (Settings → Base URL, for example `/kavita/`). To apply it, Kavita rewrites `<base href>` in `wwwroot/index.html` at every start, which a read-only root filesystem forbids. An init container therefore copies `index.html` into an `emptyDir` that is mounted over the file, and the Base URL works as usual. The probes and the test pod use `/api/health`, which answers with and without the Base URL.
+
+## Temporary directory
+
+Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLimit`). `/tmp` must not be a volume: the image keeps the initial `appsettings.json` there, and Kavita does not start without it. Do not mount anything over `/tmp` through `volumes` and `volumeMounts`.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v2.0.0
+
+Before upgrading, keep the volumes. `persistence.config.keep` and `persistence.library.keep` were `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaims. The keys are removed, so the next upgrade drops the annotations and `helm uninstall` would delete your configuration and your library. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+persistence:
+  config:
+    annotations:
+      helm.sh/resource-policy: keep
+  library:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `persistence.config.keep: true` | `persistence.config.annotations: {helm.sh/resource-policy: keep}` |
+| `persistence.library.keep: true` | `persistence.library.annotations: {helm.sh/resource-policy: keep}` |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.config.keep`, for unknown keys and for wrong types. Quote numbers in string fields, e.g. `size`, `sizeLimit` and `tmpSizeLimit`. The PVC names (`<fullname>-config`, `<fullname>-library`), access modes and sizes are unchanged.
+
+Behaviour changes:
+
+- Kavita runs as UID and GID `1000` with `fsGroup: 1000`, a read-only root filesystem and all capabilities dropped. It ran as root before. Your existing volumes are owned by root, and Kubernetes changes their group to `1000` at the first start if the storage driver supports `fsGroup`. On a large library volume this first start takes longer, once (`fsGroupChangePolicy: OnRootMismatch`).
+- Volumes that ignore `fsGroup` (`hostPath`, NFS and some CSI drivers) stay owned by root, and Kavita fails with database write errors. Either change the owner once, for example with a Job or on the storage host, and keep the rest of the defaults:
+
+  ```shell
+  chown -R 1000:1000 <config volume> <library volume>
+  ```
+
+  or keep running as root, with the read-only root filesystem and the dropped capabilities:
+
+  ```yaml
+  securityContext:
+    runAsNonRoot: false
+    runAsUser: 0
+    runAsGroup: 0
+  ```
+
+  Running as root needs Pod Security `baseline` in the namespace; `restricted` rejects the pod.
+- Kavita writes its temporary files to an `emptyDir` at `/scratch` (`TMPDIR`, `tmpSizeLimit`, default `256Mi`), and `wwwroot/index.html` lives on an `emptyDir` that an init container fills (see [Base URL](#base-url)).
+- `livenessProbe` and `readinessProbe` check `/api/health` instead of `/`, and the new `startupProbe` waits up to 10 minutes for the start and for database migrations. An empty object (`{}`) no longer disables a probe, because Helm merges it into the default: use `null`.
+- `resources.limits.cpu` is `2` (there was no CPU limit), and `resources.limits.memory` is `512Mi` (it was `2Gi`; measured peak 402 MiB with 200 archives). For a large library, or one with big PDFs or EPUBs, set `resources.limits.memory` before upgrading (e.g. back to `2Gi`), so the pod is not OOM-killed at the first start.
+- `replicaCount` above `1` fails rendering. Kavita keeps its state in a SQLite database on a ReadWriteOnce volume.
+- The container port is always `5000`: Kavita ignores any other port in a container. `service.port` only changes the port of the Service. It also set the container port before, so a release with another `service.port` did not work.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `httpRoute.hostnames` are rendered with `tpl`.
+- The test pod calls `/api/health`.
+- New keys: `service.annotations`, `persistence.<name>.labels`, `persistence.<name>.sizeLimit` (size limit of the `emptyDir`, default `1Gi`), `tmpSizeLimit`, `startupProbe`, `initContainers`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.

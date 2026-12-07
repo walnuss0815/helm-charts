@@ -1,0 +1,262 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - service.yaml
+  - hpa.yaml
+  - httproute.yaml
+  - extra-manifests.yaml
+  - tests/test-connection.yaml
+tests:
+  - it: unknown key is rejected by the schema
+    set:
+      extraEnv: {A: b}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'extraEnv' not allowed"
+
+  - it: retyped resources is rejected by the schema
+    set:
+      resources: x
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: hidden enabled key renders both ways
+    template: deployment.yaml
+    set:
+      enabled: false
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: hidden enabled key true renders
+    template: deployment.yaml
+    set:
+      enabled: true
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.httpGet.path
+          value: /
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: http
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: empty tmpSizeLimit renders an emptyDir without limit
+    set:
+      tmpSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: OMP_THREAD_LIMIT follows the CPU limit
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: OMP_THREAD_LIMIT
+              valueFrom:
+                resourceFieldRef:
+                  containerName: tika
+                  resource: limits.cpu
+                  divisor: "1"
+
+  - it: env replaces the chart variable
+    set:
+      env:
+        OMP_THREAD_LIMIT: "1"
+        JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=50"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=50"
+            - name: OMP_THREAD_LIMIT
+              value: "1"
+
+  - it: priorityClassName and topologySpreadConstraints
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: replicas are left to the HPA
+    set:
+      autoscaling.enabled: true
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.replicas
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: service keeps name and port for the paperless-ngx parent
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-tika
+      - equal:
+          path: spec.ports[0].port
+          value: 9998
+
+  - it: no HPA by default
+    template: hpa.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: HPA with CPU and memory metric
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetMemoryUtilizationPercentage: 70
+    template: hpa.yaml
+    asserts:
+      - equal:
+          path: spec.metrics[0].resource.name
+          value: cpu
+      - equal:
+          path: spec.metrics[1].resource.target.averageUtilization
+          value: 70
+
+  - it: HPA behavior
+    set:
+      autoscaling.enabled: true
+      autoscaling.behavior:
+        scaleDown:
+          stabilizationWindowSeconds: 300
+    template: hpa.yaml
+    asserts:
+      - equal:
+          path: spec.behavior.scaleDown.stabilizationWindowSeconds
+          value: 300
+
+  - it: httpRoute hostnames rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "tika.{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: tika.test.example.com
+
+  - it: extraManifests string and map
+    set:
+      extraManifests:
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-a"
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: b
+    template: extra-manifests.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-a
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: b
+        documentIndex: 1
+
+  - it: test pod is restricted and has resources
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.containers[0].resources.limits.cpu
+          value: "1"

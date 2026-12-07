@@ -2,6 +2,10 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# @ignored
+# -- Lets a parent chart's `condition` set `tika.enabled`. Ignored by this chart
+enabled: true
+
 # -- Number of pod replicas
 # @section -- General
 replicaCount: 1
@@ -39,7 +43,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -47,34 +51,39 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Pod-level security context. Runs as the image's non-root user `35002`.
 # Helm merges maps: set a key to `null` to remove it, or the whole value to
-# `null`
+# `null`. See [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   runAsNonRoot: true
   runAsUser: 35002
   runAsGroup: 35002
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container-level security context. The root filesystem stays writable
-# because Tika and Tesseract write temporary files to `/tmp`
+# -- Container-level security context. The root filesystem is read-only: Tika
+# and Tesseract only write temporary files, and the server does not start
+# without a writable `/tmp`, which is an `emptyDir` limited by
+# `tmpSizeLimit`. See [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
-  allowPrivilegeEscalation: false
+securityContext:  # @schema additionalProperties: true; skipProperties
   capabilities:
     drop:
       - ALL
+  readOnlyRootFilesystem: true
   runAsNonRoot: true
   runAsUser: 35002
   runAsGroup: 35002
+  seccompProfile:
+    type: RuntimeDefault
+  allowPrivilegeEscalation: false
 
 service:
   # -- Kubernetes Service type
@@ -83,6 +92,9 @@ service:
   # -- Service port. Traffic is forwarded to container port 9998
   # @section -- Networking
   port: 9998
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
 
 ingress:
   # -- Specifies whether an Ingress should be created
@@ -93,17 +105,17 @@ ingress:
   className: ""
   # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: Prefix
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
@@ -114,21 +126,21 @@ httpRoute:
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames the HTTPRoute matches
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
   # @section -- Networking
   hostnames:
     - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-    - matches:
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
@@ -141,52 +153,92 @@ httpRoute:
   #       remove:
   #       - User-Agent
 
-# -- CPU and memory requests and the memory limit of the container. The JVM
-# sizes its heap from the memory limit; raise it for large or OCR-heavy
-# documents. Set `limits` to `null` to remove the memory limit
+# -- CPU and memory requests and limits of the container. Measured with
+# Docker (2 CPUs, 2 GiB, read-only root filesystem): 180 MiB idle and a peak
+# of 1.27 GiB while OCR-ing a 10-page A4 scan at 300 dpi. The memory request
+# equals the limit because the server is a JVM (two, in fact), and the CPU
+# limit is two whole cores for OCR. See [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
-    memory: 512Mi
+    memory: 2Gi
   limits:
+    cpu: "2"
     memory: 2Gi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Startup probe configuration. The start takes 2 to 15 seconds, depending
+# on the CPU. Empty (`{}`) disables the probe. See [Value
+# shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /
     port: http
+  periodSeconds: 5
+  timeoutSeconds: 2
+  failureThreshold: 30
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. Empty (`{}`) disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /
     port: http
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
 
-# -- Horizontal Pod Autoscaler: `enabled` creates it, `minReplicas` /
-# `maxReplicas` bound the replica count, `targetCPUUtilizationPercentage` is
-# the CPU target
+# -- Readiness probe configuration. Empty (`{}`) disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 2
+  failureThreshold: 3
+
 autoscaling:
+  # -- Specifies whether a Horizontal Pod Autoscaler should be created
+  # @section -- Resources
   enabled: false
+  # -- Minimum number of replicas
+  # @section -- Resources
   minReplicas: 1
+  # -- Maximum number of replicas
+  # @section -- Resources
   maxReplicas: 100
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
+  # -- Target average CPU utilization in percent. Empty disables the CPU metric
+  # @section -- Resources
+  targetCPUUtilizationPercentage: 80  # @schema type:[integer,string]
+  # -- Target average memory utilization in percent. Empty disables the memory
+  # metric
+  # @section -- Resources
+  targetMemoryUtilizationPercentage: ""  # @schema type:[integer,string]
+  # -- Scaling behavior of the HorizontalPodAutoscaler
+  # @section -- Resources
+  behavior: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
-# my-secret, key: my-key}}`
+# my-secret, key: my-key}}`. An entry named like one of the chart's own
+# variables replaces it
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
 # @section -- Environment
 envFrom: []
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Tika
+# spools uploads and OCR temporary files there, and the pod is evicted if it
+# grows beyond the limit
+# @section -- Storage
+tmpSizeLimit: 1Gi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
@@ -198,7 +250,7 @@ volumeMounts: []
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
@@ -206,7 +258,24 @@ tolerations: []
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`

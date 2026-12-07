@@ -2,6 +2,11 @@ apiVersion: v2
 name: tika
 description: Apache Tika server for extracting text and metadata from documents
 type: application
+home: https://tika.apache.org/
+sources:
+  - https://github.com/apache/tika-docker
+  - https://github.com/apache/tika
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/tika
 version: 0.3.0
 # renovate: image=apache/tika
 appVersion: "3.4.0.0-full"

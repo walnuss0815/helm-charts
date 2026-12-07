@@ -78,3 +78,16 @@ Usage: include "tika.env" (dict "env" .Values.env "root" $)
   {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+`emptyDir` volume source with an optional size limit.
+Usage: include "tika.emptyDir" .Values.tmpSizeLimit
+*/}}
+{{- define "tika.emptyDir" -}}
+{{- if . -}}
+emptyDir:
+  sizeLimit: {{ . }}
+{{- else -}}
+emptyDir: {}
+{{- end -}}
+{{- end }}

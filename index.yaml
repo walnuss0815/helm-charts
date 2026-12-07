@@ -1923,6 +1923,24 @@ entries:
   keycloak:
   - apiVersion: v2
     appVersion: 26.8.2
+    created: "2026-12-07T13:42:48.731377135Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: 8dd25bd0c9ee2415982ed7c850b26373c4f54a55c98521f0a21400cfa2beb140
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-2.0.0/keycloak-2.0.0.tgz
+    version: 2.0.0
+  - apiVersion: v2
+    appVersion: 26.8.2
     created: "2026-12-04T09:02:39.452926224Z"
     description: Keycloak, the open source identity and access management solution,
       with a bundled CloudNativePG database
@@ -5887,6 +5905,24 @@ entries:
   webdav:
   - apiVersion: v2
     appVersion: v5.18.0
+    created: "2026-12-07T13:42:48.981991221Z"
+    description: WebDAV server (hacdias/webdav) with a persistent data volume
+    digest: 207549ccadd990b3c7a7b565bd4019336f3001208012f0e7d9b4e637166169ba
+    home: https://github.com/hacdias/webdav
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: webdav
+    sources:
+    - https://github.com/hacdias/webdav
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/webdav-3.0.0/webdav-3.0.0.tgz
+    version: 3.0.0
+  - apiVersion: v2
+    appVersion: v5.18.0
     created: "2026-12-02T10:36:42.073676656Z"
     description: WebDAV server (hacdias/webdav) with a persistent data volume
     digest: 62bc66a3c5716d92b66788f948bba0e6126a21ca44720783bb004621f2682adc
@@ -6235,4 +6271,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-06T05:47:51.916842114Z"
+generated: "2026-12-07T13:42:48.982701441Z"

@@ -59,7 +59,7 @@
             "type": "array"
         },
         "livenessProbe": {
-            "description": "Liveness probe configuration. Empty (`{}`) disables the probe. The client opens no port and the image has no shell, so there is nothing to probe. See [Value shapes](#value-shapes)",
+            "description": "Liveness probe configuration. `null` disables the probe. The client opens no port and the image has no shell, so there is nothing to probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -92,7 +92,7 @@
             "type": "string"
         },
         "readinessProbe": {
-            "description": "Readiness probe configuration. Empty (`{}`) disables the probe. The client opens no port and the image has no shell, so there is nothing to probe. See [Value shapes](#value-shapes)",
+            "description": "Readiness probe configuration. `null` disables the probe. The client opens no port and the image has no shell, so there is nothing to probe. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },

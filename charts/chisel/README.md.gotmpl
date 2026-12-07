@@ -39,7 +39,7 @@ If none is set, the variable is not set. Prefer `secretKeyRef`: a `value` is sto
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
 
 ### Resources
 

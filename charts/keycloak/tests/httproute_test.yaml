@@ -1,0 +1,27 @@
+suite: httproute
+release:
+  name: test
+set:
+  keycloak.hostname: https://sso.example.test
+templates:
+  - httproute.yaml
+tests:
+  - it: hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.test"
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.test
+
+  - it: the backend port follows tls
+    set:
+      httpRoute.enabled: true
+      tls.enabled: true
+      tls.secretName: keycloak-tls
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs[0].port
+          value: 8443

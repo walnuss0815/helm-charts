@@ -40,3 +40,19 @@ tests:
     asserts:
       - matchRegexRaw:
           pattern: "kubectl get secret --namespace apps test-webdav-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+
+  - it: the generated WebDAV password follows the subchart's fullnameOverride
+    set:
+      webdav.enabled: true
+      webdav.fullnameOverride: inbox
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace apps inbox-password-generated -o jsonpath"
+
+  - it: no WebDAV password hint with a given password
+    set:
+      webdav.enabled: true
+      webdav.user.password.value: x
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "WebDAV password was generated"

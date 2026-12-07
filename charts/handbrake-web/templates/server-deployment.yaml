@@ -1,3 +1,6 @@
+{{- include "handbrake-web.validateValues" . }}
+{{- $c := .Values.server }}
+{{- $env := $c.env | default dict }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,7 +8,7 @@ metadata:
   labels:
     {{- include "handbrake-web.server.labels" . | nindent 4 }}
 spec:
-  replicas: {{ .Values.server.replicaCount }}
+  replicas: {{ $c.replicaCount }}
   # A new pod would wait for the ReadWriteOnce data volume held by the old one
   strategy:
     type: Recreate
@@ -14,13 +17,13 @@ spec:
       {{- include "handbrake-web.server.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.server.podAnnotations }}
+      {{- with $c.podAnnotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       labels:
         {{- include "handbrake-web.server.labels" . | nindent 8 }}
-        {{- with .Values.server.podLabels }}
+        {{- with $c.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
@@ -29,58 +32,96 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "handbrake-web.serviceAccountName" . }}
-      {{- with .Values.server.podSecurityContext }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with $c.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ $c.terminationGracePeriodSeconds }}
+      {{- with $c.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- with $c.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
-          {{- with .Values.server.securityContext }}
+          {{- with $c.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+          image: "{{ $c.image.repository }}:{{ $c.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ $c.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.server.service.port }}
+              containerPort: 9999
               protocol: TCP
-          {{- with .Values.server.livenessProbe }}
+          env:
+            {{- if not (hasKey $env "DATA_PATH") }}
+            - name: DATA_PATH
+              value: {{ .Values.persistence.data.mountPath | quote }}
+            {{- end }}
+            {{- if not (hasKey $env "VIDEO_PATH") }}
+            - name: VIDEO_PATH
+              value: {{ .Values.persistence.video.mountPath | quote }}
+            {{- end }}
+            {{- with $env }}
+            {{- include "handbrake-web.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- with $c.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $c.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.server.readinessProbe }}
+          {{- with $c.readinessProbe }}
           readinessProbe:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.server.resources }}
+          {{- with $c.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-          {{- range $key, $value := .Values.persistence }}
-            - name: {{ $key }}
-              mountPath: {{ $value.mountPath | default (printf "/%s" $key) }}
-          {{- end }}
+            - name: data
+              mountPath: {{ .Values.persistence.data.mountPath }}
+            - name: video
+              mountPath: {{ .Values.persistence.video.mountPath }}
+            {{- with $c.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: tmp
-          emptyDir: {}
-        {{- range $key, $value := .Values.persistence }}
-        - name: {{ $key }}
-          persistentVolumeClaim:
-            claimName: '{{ include "handbrake-web.fullname" $ }}-{{ $key }}'
+          {{- include "handbrake-web.emptyDir" $c.tmpSizeLimit | nindent 10 }}
+        - name: data
+          {{- include "handbrake-web.volumeSource" (dict "root" $ "name" "data" "shared" false) | nindent 10 }}
+        - name: video
+          {{- include "handbrake-web.volumeSource" (dict "root" $ "name" "video" "shared" true) | nindent 10 }}
+        {{- with $c.volumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.server.nodeSelector }}
+      {{- with $c.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.server.affinity }}
+      {{- with $c.affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.server.tolerations }}
+      {{- with $c.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

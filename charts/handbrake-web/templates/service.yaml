@@ -4,6 +4,10 @@ metadata:
   name: {{ include "handbrake-web.fullname" . }}-server
   labels:
     {{- include "handbrake-web.server.labels" . | nindent 4 }}
+  {{- with .Values.server.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   type: {{ .Values.server.service.type }}
   ports:

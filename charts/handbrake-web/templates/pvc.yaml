@@ -1,34 +1,33 @@
-{{- include "handbrake-web.validateWebdavClaimName" . }}
-{{- range $key, $value := .Values.persistence }}
+{{- range $name, $p := .Values.persistence }}
+{{- if and $p.enabled (not $p.existingClaim) }}
+---
 kind: PersistentVolumeClaim
 apiVersion: v1
 metadata:
-  name: {{ include "handbrake-web.fullname" $ }}-{{ $key }}
+  name: {{ include "handbrake-web.claimName" (dict "root" $ "name" $name) }}
   labels:
     {{- include "handbrake-web.labels" $ | nindent 4 }}
-  {{- if or $value.keep $value.annotations }}
-  annotations:
-    {{- if $value.keep }}
-    helm.sh/resource-policy: keep
-    {{- end }}
-    {{- with $value.annotations }}
+    {{- with $p.labels }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
+  {{- with $p.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
   accessModes:
-  {{- range $value.accessModes }}
+  {{- range $p.accessModes }}
     - {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ $value.size | quote }}
-  {{- with $value.storageClass }}
+      storage: {{ $p.size | quote }}
+  {{- with $p.storageClass }}
   {{- if eq "-" . }}
   storageClassName: ""
   {{- else }}
   storageClassName: {{ . | quote }}
   {{- end }}
   {{- end }}
----
+{{- end }}
 {{- end }}

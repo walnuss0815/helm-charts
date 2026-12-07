@@ -374,7 +374,7 @@ At pod start the init container `config-init` in both the server and the microse
 
 `metrics.enabled` sets `IMMICH_TELEMETRY_INCLUDE=all`, opens the port `metrics-api` (8081) on the server Service and creates the Service `<fullname>-microservices` with the port `metrics-ms` (8082). `serviceMonitor.enabled` creates a ServiceMonitor for each (Prometheus Operator CRDs required).
 
-Immich v3.4.2 answers every request on the metrics ports with `400 Bad Request` while it listens on `::`, its default (measured). Until this is fixed upstream, let it listen on IPv4 (not for IPv6-only clusters):
+Immich v3.4.2 answers every request on the metrics ports with `400 Bad Request` while it listens on `::`, its default ([immich#33466](https://github.com/immich-app/immich/issues/33466), fixed by [immich#33480](https://github.com/immich-app/immich/pull/33480), also backported to `release/v3.4`). The chart does not work around it. With v3.4.2, let Immich listen on IPv4 (not for IPv6-only clusters); drop this once `appVersion` is past v3.4.2:
 
 ```yaml
 metrics:
@@ -566,7 +566,18 @@ valkey:
 
 With `redis.password.value`, the Secret is `<fullname>-redis-password` with the key `password`. The Valkey data lives on an `emptyDir`: a restarted Valkey loses the queued jobs, which Immich queues again with its nightly jobs or *Administration > Jobs*.
 
-For an external Redis, set `redis.host` and `valkey.enabled: false`. Nothing is generated then: set `redis.password` (and `redis.username` for an ACL user) only if the server requires them.
+Valkey reads its password only when it starts, and its pod is not restarted when the Secret changes. After changing `redis.password`, or after rotating the generated password by deleting the Secret `<fullname>-redis-password-generated` (the External Secrets Operator creates a new one), restart Valkey and Immich:
+
+```sh
+kubectl rollout restart deployment <release>-valkey
+kubectl rollout restart deployment <fullname> <fullname>-microservices
+```
+
+Otherwise Immich and Valkey use different passwords and Immich fails with `WRONGPASS`.
+
+For an external Redis, set `redis.host` and `valkey.enabled: false` (rendering fails if `redis.host` is set while `valkey.enabled` is `true`). Nothing is generated then: set `redis.password` (and `redis.username` for an ACL user) only if the server requires them.
+
+The Valkey subchart's test pod `<release>-valkey-test-auth-existing` has no resources (the subchart offers no setting for them); it only runs with `helm test`.
 
 {{ template "chart.valuesSectionMd" . }}
 
@@ -606,11 +617,12 @@ The `Cluster` spec changes (resources, roles), so CloudNativePG restarts the dat
 
 The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.media.keep`, for the keys removed in v1 (`jwtSecret`, `server.transcodingDevice`, `postgres.extensions`, `postgres.sharedPreloadLibraries`, `postgres.backup.barmanObjectStore`), for unknown keys and for wrong types, for example `postgres.username: immich` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. Values under `valkey` go to the subchart unchecked. The PVC names `<fullname>-media` and `<fullname>-machine-learning-cache` with their sizes and access modes, the Secret names `<fullname>-postgresql-credentials` (still of type `Opaque`) and `<fullname>-redis-password`, the Service names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-redis-password-generated` (`Password`, `ExternalSecret` and the generated Secret) and `<fullname>-config-env` (Secret with the `config.env` values).
 
-**The upload optimizer is removed.** The `immich-upload-optimizer` subchart (`upload-optimizer.enabled`) is no longer bundled; its upstream project is retired. If you used it, deploy the [immich-upload-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer) (or its successor immich-optimizer) as its own release in front of Immich, with the values your `upload-optimizer` block had, and `upstream` set to the server Service, e.g. `http://<fullname>:2283`. Point your Ingress or HTTPRoute at it as before.
+**The upload optimizer is removed.** The `immich-upload-optimizer` subchart (`upload-optimizer.enabled`) is no longer bundled; its upstream project is retired. If you used it, deploy the [immich-upload-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer) (or its successor immich-optimizer) as its own release in front of Immich, with the values your `upload-optimizer` block had (immich-upload-optimizer v2 renamed some of them, see its [Upgrading to v2.0.0](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer#upgrading-to-v200)), and `upstream` set to the server Service, e.g. `http://<fullname>:2283`. Point your Ingress or HTTPRoute at it as before.
 
 Behaviour changes:
 
 - **Valkey uses a password.** `valkey.auth.enabled` is `true` and `redis.password.generate` is `true`: the External Secrets Operator generates the password (see [Prerequisites](#prerequisites) and [Redis](#redis)). Valkey and all Immich pods restart; queued jobs in the non-persistent Valkey are lost and are queued again by the nightly jobs. If you set `redis.password` before, also set `valkey.auth.usersExistingSecret` and `passwordKey` as rendering asks. To keep Valkey without a password, set `valkey.auth.enabled: false` and `redis.password.generate: false`.
+- `redis.host` set together with `valkey.enabled: true` fails rendering: set `valkey.enabled: false` (the bundled Valkey is not used with an external Redis).
 - **Database TLS.** `postgres.sslMode` empty means `verify-full` with the bundled `Cluster` (the CNPG CA is mounted and passed with `NODE_EXTRA_CA_CERTS`) and `require` with an external database. Before, empty meant no TLS settings. An external database without TLS needs `postgres.sslMode: disable`. `verify-ca` fails rendering (see [TLS](#tls)).
 - `DB_USERNAME` comes from a Secret instead of the ConfigMap: with the bundled `Cluster` from the Secret the password comes from, with an external database from `postgres.username` (stored in `<fullname>-postgresql-credentials` for a `value`).
 - The root filesystem of every container is read-only; machine learning gets a `/tmp` `emptyDir` limited to `64Mi`.

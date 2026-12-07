@@ -1,0 +1,991 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "affinity": {
+            "description": "Affinity rules for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "autoscaling": {
+            "type": "object",
+            "properties": {
+                "behavior": {
+                    "description": "Scaling behavior of the HorizontalPodAutoscaler",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Horizontal Pod Autoscaler should be created. Requires at least one of the two utilization targets",
+                    "type": "boolean"
+                },
+                "maxReplicas": {
+                    "description": "Maximum number of replicas",
+                    "type": "integer"
+                },
+                "minReplicas": {
+                    "description": "Minimum number of replicas",
+                    "type": "integer"
+                },
+                "targetCPUUtilizationPercentage": {
+                    "description": "Target average CPU utilization in percent. Empty disables the CPU metric",
+                    "type": [
+                        "integer",
+                        "string"
+                    ]
+                },
+                "targetMemoryUtilizationPercentage": {
+                    "description": "Target average memory utilization in percent. Empty disables the memory metric",
+                    "type": [
+                        "integer",
+                        "string"
+                    ]
+                }
+            },
+            "additionalProperties": false
+        },
+        "bootstrapAdmin": {
+            "type": "object",
+            "properties": {
+                "client": {
+                    "type": "object",
+                    "properties": {
+                        "clientId": {
+                            "description": "Client ID of the temporary admin service account (`KC_BOOTSTRAP_ADMIN_CLIENT_ID`). See [Value shapes](#value-shapes)",
+                            "type": "object",
+                            "properties": {
+                                "secretKeyRef": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "clientSecret": {
+                            "description": "Client secret of the temporary admin service account (`KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET`). A generated secret is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes)",
+                            "type": "object",
+                            "properties": {
+                                "generate": {
+                                    "type": "boolean"
+                                },
+                                "secretKeyRef": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "enabled": {
+                            "description": "Create a temporary admin service account client (`KC_BOOTSTRAP_ADMIN_CLIENT_ID` and `_SECRET`) for the client credentials grant",
+                            "type": "boolean"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "user": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Create a temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME` and `_PASSWORD`)",
+                            "type": "boolean"
+                        },
+                        "password": {
+                            "description": "Password of the temporary admin user (`KCRAW_BOOTSTRAP_ADMIN_PASSWORD`). A generated password is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes)",
+                            "type": "object",
+                            "properties": {
+                                "generate": {
+                                    "type": "boolean"
+                                },
+                                "secretKeyRef": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "username": {
+                            "description": "Username of the temporary admin user (`KC_BOOTSTRAP_ADMIN_USERNAME`). See [Value shapes](#value-shapes)",
+                            "type": "object",
+                            "properties": {
+                                "secretKeyRef": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "build": {
+            "type": "object",
+            "properties": {
+                "mode": {
+                    "description": "How the optimized Keycloak build is created. `initContainer`: an init container copies the Keycloak distribution of `image` into an `emptyDir`, runs `kc.sh build` with the chart's build options and Keycloak starts with `--optimized` from there. Works with the stock image and a read-only root filesystem. `prebuilt`: `image` already contains an optimized build whose build options match the chart's values, Keycloak starts with `--optimized`. `auto`: Keycloak starts without `--optimized` and rebuilds itself on start when build options differ, which needs a writable root filesystem",
+                    "type": "string"
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the build init container. The build runs a JVM, which sizes its heap relative to the memory limit. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "sizeLimit": {
+                    "description": "Size limit of the `emptyDir` holding the Keycloak distribution (about 200Mi) and the Keycloak data directory with `mode: initContainer`, or the data directory with `mode: prebuilt`. Not used with `mode: auto`",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "env": {
+            "description": "Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry named like one of the chart's own variables replaces it. Also set in the build init container. Use `KCRAW_*` names for secrets that may contain `$`",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "envFrom": {
+            "description": "Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax",
+            "type": "array"
+        },
+        "extraManifests": {
+            "description": "Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl`",
+            "type": "array"
+        },
+        "fullnameOverride": {
+            "description": "Override the full resource name",
+            "type": "string"
+        },
+        "global": {
+            "description": "Global values shared between all subcharts",
+            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+            "type": [
+                "object",
+                "null"
+            ]
+        },
+        "httpRoute": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the HTTPRoute",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Gateway API HTTPRoute should be created. With `tls.enabled`, a `BackendTLSPolicy` is needed for HTTPS to the backend",
+                    "type": "boolean"
+                },
+                "hostnames": {
+                    "description": "Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "parentRefs": {
+                    "description": "Gateways the HTTPRoute attaches to",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "sectionName": {
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "rules": {
+                    "description": "HTTPRoute rules, e.g. path matches and filters. Each rule supports `matches`, `filters` and `timeouts`; the backend is always the Keycloak Service",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "image": {
+            "type": "object",
+            "properties": {
+                "pullPolicy": {
+                    "description": "Image pull policy",
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Container image repository",
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "Image tag. Defaults to the chart's `appVersion` if not set. The chart requires Keycloak 26.6 or newer (`KCRAW_` environment variables); this is only checked for plain `X.Y.Z` tags of the official image",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "imagePullSecrets": {
+            "description": "Secrets for pulling images from a private registry",
+            "type": "array"
+        },
+        "ingress": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Ingress. With `tls.enabled`, configure the controller to use HTTPS to the backend (e.g. `nginx.ingress.kubernetes.io/backend-protocol: HTTPS`)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "className": {
+                    "description": "Ingress class name",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Specifies whether an Ingress should be created",
+                    "type": "boolean"
+                },
+                "hosts": {
+                    "description": "Ingress hosts and their paths",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "host": {
+                                "type": "string"
+                            },
+                            "paths": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "path": {
+                                            "type": "string"
+                                        },
+                                        "pathType": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "tls": {
+                    "description": "Ingress TLS configuration",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "initContainers": {
+            "description": "Additional init containers, run before the theme and build init containers. With `build.mode: initContainer`, mount the volume `keycloak-home` to add providers (`providers/`) before the build. For themes, prefer `themes.custom`. The list is rendered with `tpl`",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "keycloak": {
+            "type": "object",
+            "properties": {
+                "config": {
+                    "description": "Additional Keycloak options as a map of option name to value, rendered as `KC_*` environment variables in a ConfigMap, e.g. `http-max-queued-requests: 1000`. See [all configuration](https://www.keycloak.org/server/all-config). Do not put secrets here; use `env` with a `valueFrom` object. The default disables the deprecated sticky session route",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "features": {
+                    "description": "Features to enable (`KC_FEATURES`, a build option), e.g. `token-exchange`",
+                    "type": "array"
+                },
+                "featuresDisabled": {
+                    "description": "Features to disable (`KC_FEATURES_DISABLED`, a build option)",
+                    "type": "array"
+                },
+                "hostname": {
+                    "description": "Public address of Keycloak (`KC_HOSTNAME`), preferably a full URL such as `https://sso.example.com`. Required unless `hostnameStrict` is `false`",
+                    "type": "string"
+                },
+                "hostnameAdmin": {
+                    "description": "Address of the Admin Console (`KC_HOSTNAME_ADMIN`), e.g. an internal-only URL. Empty serves it on `hostname`",
+                    "type": "string"
+                },
+                "hostnameBackchannelDynamic": {
+                    "description": "Resolve backchannel URLs (token, userinfo, ...) from the request (`KC_HOSTNAME_BACKCHANNEL_DYNAMIC`). Enable when clients, e.g. the edp-keycloak-operator, reach Keycloak via the internal Service URL. Requires `hostname` to be a full URL",
+                    "type": "boolean"
+                },
+                "hostnameStrict": {
+                    "description": "Only accept the configured `hostname` (`KC_HOSTNAME_STRICT`). Set to `false` only if the proxy overwrites the `Host` header",
+                    "type": "boolean"
+                },
+                "httpRelativePath": {
+                    "description": "Path Keycloak serves its resources under (`KC_HTTP_RELATIVE_PATH`, a build option), e.g. `/auth`. Empty serves them under `/`. The management interface and the probes inherit it",
+                    "type": "string"
+                },
+                "javaOptsAppend": {
+                    "description": "Additional JVM options (`JAVA_OPTS_APPEND`), e.g. `-Djava.net.preferIPv4Stack=true`",
+                    "type": "string"
+                },
+                "javaOptsHeap": {
+                    "description": "JVM heap options (`JAVA_OPTS_KC_HEAP`). Empty uses the image default, which sizes the heap relative to the container memory limit (`-XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=50`)",
+                    "type": "string"
+                },
+                "logConsoleOutput": {
+                    "description": "Console log format (`KC_LOG_CONSOLE_OUTPUT`): `default` or `json`",
+                    "type": "string"
+                },
+                "logLevel": {
+                    "description": "Log level (`KC_LOG_LEVEL`), e.g. `info` or `info,org.keycloak:debug`",
+                    "type": "string"
+                },
+                "metricsEnabled": {
+                    "description": "Expose Prometheus metrics on the management port under `/metrics` (`KC_METRICS_ENABLED`, a build option). Also enables the database health check",
+                    "type": "boolean"
+                },
+                "proxyHeaders": {
+                    "description": "Reverse proxy headers Keycloak trusts (`KC_PROXY_HEADERS`): `xforwarded`, `forwarded` or empty. The proxy must overwrite these headers. Must be empty with TLS passthrough",
+                    "type": "string"
+                },
+                "proxyTrustedAddresses": {
+                    "description": "IP addresses or CIDRs of the proxies whose headers are trusted (`KC_PROXY_TRUSTED_ADDRESSES`). Empty trusts all addresses",
+                    "type": "array"
+                }
+            },
+            "additionalProperties": false
+        },
+        "livenessProbe": {
+            "description": "Liveness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "nameOverride": {
+            "description": "Override the chart name",
+            "type": "string"
+        },
+        "networkPolicy": {
+            "type": "object",
+            "properties": {
+                "egress": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Restrict egress traffic. Allows DNS, the bundled database, the Keycloak cluster traffic and `extraEgress`",
+                            "type": "boolean"
+                        },
+                        "extraEgress": {
+                            "description": "Additional egress rules, e.g. for an external database, identity providers, LDAP or SMTP",
+                            "type": "array",
+                            "items": {
+                                "additionalProperties": true
+                            }
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "enabled": {
+                    "description": "Create a NetworkPolicy for the Keycloak pods. It always allows the cluster traffic (ports 7800 and 57800) between Keycloak pods",
+                    "type": "boolean"
+                },
+                "ingressFrom": {
+                    "description": "Peers allowed to reach the HTTP(S) port, in the NetworkPolicy `from` format, e.g. the namespace of the Ingress controller. Empty allows all sources",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "managementFrom": {
+                    "description": "Peers allowed to reach the management port (health, metrics), e.g. Prometheus. Empty allows no source besides the Keycloak pods",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "nodeSelector": {
+            "description": "Node labels for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podAnnotations": {
+            "description": "Annotations to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podDisruptionBudget": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Create a PodDisruptionBudget. Useful with 2+ replicas",
+                    "type": "boolean"
+                },
+                "maxUnavailable": {
+                    "description": "Maximum number of unavailable pods, used if `minAvailable` is not set. `0` blocks voluntary evictions, which makes node drains wait until the pod is moved manually",
+                    "type": [
+                        "integer",
+                        "string"
+                    ]
+                },
+                "minAvailable": {
+                    "description": "Minimum number of available pods, e.g. `1`. Takes precedence over `maxUnavailable` if set. Empty is unset; `0` is a valid value",
+                    "type": [
+                        "integer",
+                        "string"
+                    ]
+                }
+            },
+            "additionalProperties": false
+        },
+        "podLabels": {
+            "description": "Labels to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podSecurityContext": {
+            "description": "Pod-level security context. Runs as UID and GID `1000`. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "postgres": {
+            "type": "object",
+            "properties": {
+                "affinity": {
+                    "description": "Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "annotations": {
+                    "description": "Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "backup": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`",
+                            "type": "boolean"
+                        },
+                        "immediate": {
+                            "description": "Take a backup immediately when the `ScheduledBackup` is created",
+                            "type": "boolean"
+                        },
+                        "method": {
+                            "description": "Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots)",
+                            "type": "string"
+                        },
+                        "objectStore": {
+                            "type": "object",
+                            "properties": {
+                                "configuration": {
+                                    "description": "`ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot`",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "create": {
+                                    "description": "Create a Barman Cloud `ObjectStore` named `\u003cfullname\u003e-postgresql` from `configuration`. Set to `false` to reference an existing one via `name`",
+                                    "type": "boolean"
+                                },
+                                "instanceSidecarConfiguration": {
+                                    "description": "Barman Cloud sidecar settings of the `ObjectStore`: `resources` and the other fields of the plugin's `instanceSidecarConfiguration`",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "name": {
+                                    "description": "Name of an existing `ObjectStore`. Only used when `create` is `false`",
+                                    "type": "string"
+                                },
+                                "retentionPolicy": {
+                                    "description": "Recovery window of the backups in the `ObjectStore` (e.g. `30d`)",
+                                    "type": "string"
+                                },
+                                "serverName": {
+                                    "description": "Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store",
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "schedule": {
+                            "description": "Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00)",
+                            "type": "string"
+                        },
+                        "target": {
+                            "description": "Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)",
+                            "type": "string"
+                        },
+                        "volumeSnapshot": {
+                            "description": "CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "bootstrapSecretOverride": {
+                    "description": "Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Keycloak database password. Takes precedence over `password`",
+                    "type": "string"
+                },
+                "caSecretKeyRef": {
+                    "description": "Secret with the CA certificate (PEM) of the database server, as `name` and `key` (default `ca.crt`). Empty uses the CNPG CA Secret `\u003cfullname\u003e-postgresql-ca` with the bundled cluster. Required for `verify-ca` with an external database; `verify-full` without it needs a publicly trusted certificate",
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "database": {
+                    "description": "Name of the database",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used",
+                    "type": "boolean"
+                },
+                "host": {
+                    "description": "Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`",
+                    "type": "string"
+                },
+                "image": {
+                    "type": "object",
+                    "properties": {
+                        "repository": {
+                            "description": "PostgreSQL image repository of the CNPG cluster instances",
+                            "type": "string"
+                        },
+                        "tag": {
+                            "description": "PostgreSQL image tag. Keycloak supports PostgreSQL 14 to 18. Changing the major version triggers a CNPG major upgrade",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "inheritedMetadata": {
+                    "description": "Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "initdb": {
+                    "description": "Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "instances": {
+                    "description": "Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability",
+                    "type": "integer"
+                },
+                "nodeSelector": {
+                    "description": "Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "parameters": {
+                    "description": "PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: \"200\"`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "password": {
+                    "description": "Database password (`KCRAW_DB_PASSWORD`). Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `\u003cfullname\u003e-postgresql-app` Secret). With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `postgres.username.value`) and `password`, so `key` must be `password`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podMonitor": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Create a Prometheus Operator PodMonitor for the PostgreSQL instances (replaces the deprecated CNPG `enablePodMonitor`)",
+                            "type": "boolean"
+                        },
+                        "labels": {
+                            "description": "Extra labels to add to the PodMonitor",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podSecurityContext": {
+                    "description": "Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "poolMaxSize": {
+                    "description": "Maximum size of the Keycloak connection pool per replica (`KC_DB_POOL_MAX_SIZE`). Keep `replicas * poolMaxSize` below the `max_connections` of the database",
+                    "type": "integer"
+                },
+                "port": {
+                    "description": "Port of the external database",
+                    "type": "integer"
+                },
+                "recovery": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created",
+                            "type": "boolean"
+                        },
+                        "objectStoreName": {
+                            "description": "Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store",
+                            "type": "string"
+                        },
+                        "recoveryTarget": {
+                            "description": "Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: \"2026-01-01 00:00:00+00\"`). Empty restores the latest state",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "serverName": {
+                            "description": "Folder name of the source cluster inside the object store. Defaults to the Cluster name",
+                            "type": "string"
+                        },
+                        "volumeSnapshots": {
+                            "description": "Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the PostgreSQL instances. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "securityContext": {
+                    "description": "Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "sslMode": {
+                    "description": "TLS mode of the database connection, one of the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`. Empty uses `verify-full` with the bundled cluster and `require` with an external database. Set `disable` for an external database without TLS",
+                    "type": "string"
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "size": {
+                            "description": "Storage size of each instance of the bundled `Cluster`",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "tolerations": {
+                    "description": "Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations`",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "urlProperties": {
+                    "description": "Additional JDBC URL properties (`KC_DB_URL_PROPERTIES`), including the leading `?`, e.g. `?ApplicationName=keycloak`. Must not contain `sslmode`: use `sslMode`",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Database user (`KC_DB_USERNAME`). Owns the database in the CNPG cluster, so only `value` is supported with the bundled `Cluster`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "priorityClassName": {
+            "description": "Priority class name of the pods",
+            "type": "string"
+        },
+        "readinessProbe": {
+            "description": "Readiness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "replicaCount": {
+            "description": "Number of pod replicas. Replicas form a cluster through the database (`jdbc-ping`). Ignored when `autoscaling.enabled` is `true`",
+            "type": "integer"
+        },
+        "resources": {
+            "description": "CPU and memory requests and limits of the container. The JVM sizes its heap relative to the memory limit and its thread pools from the CPU limit, so keep both. Use at least `2Gi` of memory for production. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "securityContext": {
+            "description": "Container-level security context of the Keycloak and build containers. `readOnlyRootFilesystem` is ignored (always `false`) with `build.mode: auto`. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "service": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Service",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "httpsPort": {
+                    "description": "HTTPS port of the Service. Only exposed with `tls.enabled`",
+                    "type": "integer"
+                },
+                "managementPort": {
+                    "description": "Management port (health and metrics). It is served by the separate `\u003cfullname\u003e-management` Service, which is always of type `ClusterIP`. Never route it through an Ingress or a Gateway",
+                    "type": "integer"
+                },
+                "port": {
+                    "description": "Service port. HTTP port, only exposed when HTTP is enabled",
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "Kubernetes Service type",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "serviceAccount": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the service account",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "automount": {
+                    "description": "Automatically mount the service account's API credentials. Keycloak does not need the Kubernetes API",
+                    "type": "boolean"
+                },
+                "create": {
+                    "description": "Specifies whether a service account should be created",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "serviceMonitor": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the ServiceMonitor",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Prometheus Operator ServiceMonitor should be created for the management port. Requires `keycloak.metricsEnabled`",
+                    "type": "boolean"
+                },
+                "interval": {
+                    "description": "Scrape interval",
+                    "type": "string"
+                },
+                "labels": {
+                    "description": "Extra labels to add to the ServiceMonitor",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "metricRelabelings": {
+                    "description": "Relabeling rules applied to the samples before ingestion, in the Prometheus Operator `metricRelabelings` format",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "relabelings": {
+                    "description": "Relabeling rules applied to the targets before scraping, in the Prometheus Operator `relabelings` format",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "scrapeTimeout": {
+                    "description": "Scrape timeout",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "startupProbe": {
+            "description": "Startup probe configuration. Empty (`{}`) disables the probe. Paths of probes on the `management` port are prefixed with `keycloak.httpRelativePath` and the scheme follows `tls.enabled`. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "strategy": {
+            "description": "Deployment update strategy. `Recreate` stops all pods before starting the new version, which minor and major Keycloak upgrades require. `RollingUpdate` is only safe for configuration changes and patch upgrades with 2+ replicas",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+            "description": "Grace period for the pod shutdown. Must be longer than Keycloak's `shutdown-delay` plus `shutdown-timeout` (default `1s` + `10s`)",
+            "type": "integer"
+        },
+        "themes": {
+            "type": "object",
+            "properties": {
+                "cache": {
+                    "description": "Cache themes, templates and static resources. Set to `false` only while developing a theme",
+                    "type": "boolean"
+                },
+                "custom": {
+                    "description": "Custom themes. Each entry needs a `name` and one source: `image` (copied by an init container, or mounted as an ImageVolume with `imageVolume: true`) or `configMap` (directory themes only). `type` is `directory` (default, mounted at `themes/\u003cname\u003e`) or `jar` (a theme archive such as Keycloakify output, added as `providers/\u003cname\u003e.jar`; not with `build.mode: prebuilt`). `path` is the theme location in the image, default `/theme` or `/theme.jar`. `image.repository` and `image.tag` are rendered with `tpl`",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "initContainerResources": {
+                    "description": "CPU and memory requests and limits of the init containers copying themes from images. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "sizeLimit": {
+                    "description": "Size limit of the `emptyDir` the theme init containers copy into. Empty for no limit",
+                    "type": "string"
+                },
+                "welcomeTheme": {
+                    "description": "Theme of the welcome page (`spi-theme--welcome-theme`). Empty uses the default theme",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "tls": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Serve HTTPS on port 8443 with the certificate from `secretName`. The management interface (health, metrics) then uses HTTPS as well",
+                    "type": "boolean"
+                },
+                "httpEnabled": {
+                    "description": "Keep the plain HTTP listener on port 8080 in addition to HTTPS",
+                    "type": "boolean"
+                },
+                "secretName": {
+                    "description": "Name of an existing `kubernetes.io/tls` Secret with `tls.crt` and `tls.key`, e.g. issued by cert-manager. Keycloak reloads it periodically",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "tmpSizeLimit": {
+            "description": "Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit",
+            "type": "string"
+        },
+        "tolerations": {
+            "description": "Tolerations for pod assignment",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "topologySpreadConstraints": {
+            "description": "Topology spread constraints, e.g. to spread replicas across nodes. The list is rendered with `tpl`",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "volumeMounts": {
+            "description": "Additional volume mounts, using the Kubernetes `volumeMounts` syntax",
+            "type": "array"
+        },
+        "volumes": {
+            "description": "Additional volumes, using the Kubernetes `volumes` syntax",
+            "type": "array"
+        }
+    },
+    "additionalProperties": false
+}

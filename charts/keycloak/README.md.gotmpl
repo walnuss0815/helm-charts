@@ -13,41 +13,65 @@
 
 {{ template "chart.requirementsSection" . }}
 
-## Requirements
+## Prerequisites
 
-### Required
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [CloudNativePG](https://cloudnative-pg.io/) | the bundled PostgreSQL `Cluster` | `postgres.enabled: false` (external PostgreSQL 14 to 18) |
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `bootstrapAdmin.user.password` | `bootstrapAdmin.user.password.value` or `bootstrapAdmin.user.password.secretKeyRef` (or `generate: false` together with one of them), or `bootstrapAdmin.user.enabled: false`. The client is disabled by default |
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled`, `postgres.podMonitor.enabled` |
+| [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) | `postgres.backup` with `method: plugin` and recovery from an object store |
+| [VolumeSnapshot](https://kubernetes-csi.github.io/docs/snapshot-controller.html) CRDs | `postgres.backup` with `method: volumeSnapshot` and `postgres.recovery.volumeSnapshots` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `httpRoute.enabled` |
+
+Other requirements:
 
 - Keycloak 26.6 or newer. The chart passes secrets as `KCRAW_` environment
   variables, which older versions do not know.
 - `keycloak.hostname`: the public URL of Keycloak, e.g. `https://sso.example.com`.
-- A password source for the temporary bootstrap admin
-  (`bootstrapAdmin.user.password`), or the bootstrap admin disabled.
-- The [CloudNativePG operator](https://cloudnative-pg.io/) when `postgres.enabled`
-  is `true` (default), or an external PostgreSQL 14 to 18.
+- Optionally an Ingress controller and cert-manager for the certificate of
+  `tls.secretName`.
 
-### Optional
+## Value shapes
 
-- An Ingress controller or a [Gateway API](https://gateway-api.sigs.k8s.io/) implementation
-- The [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for
-  backups to object storage, or CSI volume snapshots
-- The Prometheus Operator for `serviceMonitor` and `postgres.podMonitor`
-- cert-manager for the certificate of `tls.secretName`
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
 
 ## Quick start
 
-A GitOps setup with all credentials in existing Secrets (e.g. from External
-Secrets or Sealed Secrets):
+Only `keycloak.hostname` is required. The External Secrets Operator generates
+the password of the temporary admin user `admin` (see
+[Bootstrap admin](#bootstrap-admin)):
 
 ```yaml
 keycloak:
   hostname: https://sso.example.com
-
-bootstrapAdmin:
-  user:
-    password:
-      secretKeyRef:
-        name: keycloak-bootstrap-admin
-        key: password
 
 ingress:
   enabled: true
@@ -258,11 +282,26 @@ first start**. Later changes to these values have no effect. The accounts are
 marked as temporary: create permanent admin accounts and delete the temporary
 ones afterwards.
 
-The chart stores the usernames and inline values in the Secret
-`<fullname>-bootstrap-admin` with the keys `username`, `password`, `client-id`
-and `client-secret`. Values from `secretKeyRef` stay in their Secret. With
-GitOps, reference a Secret created by a generator, e.g. the External Secrets
-[`Password` generator](https://external-secrets.io/latest/api/generator/password/).
+The usernames, the client ID and the passwords are secret objects (see
+[Value shapes](#secret-objects)). The user name defaults to `admin` and the
+client ID to `temp-admin`; the password and the client secret are generated by
+default:
+
+| Concern | Chart-managed Secret (`value`) | Generated Secret (`generate`) |
+|---------|--------------------------------|-------------------------------|
+| Admin user | `<fullname>-bootstrap-admin` with the keys `username` and `password` | `<fullname>-bootstrap-admin-generated` with the key `password` |
+| Admin client | `<fullname>-bootstrap-client` with the keys `client-id` and `client-secret` | `<fullname>-bootstrap-client-generated` with the key `client-secret` |
+
+A generated Secret holds only the generated value, never the username. Read the
+generated admin password with:
+
+```bash
+kubectl get secret <fullname>-bootstrap-admin-generated -o jsonpath='{.data.password}' | base64 -d
+```
+
+Values from `secretKeyRef` stay in their Secret. Keycloak needs the user name
+together with the password, and the client ID together with the client secret,
+so the chart sets each pair together.
 
 ## Managing Keycloak with the edp-keycloak-operator
 
@@ -305,7 +344,8 @@ spec:
 
 With `tls.enabled`, use `https://<fullname>.<namespace>.svc:8443` and set
 `caCert` or `insecureSkipVerify`. For a password grant, use `auth.passwordGrant`
-with the `username` and `password` keys of the bootstrap admin Secret.
+with the user name and the password of the temporary admin user (see
+[Bootstrap admin](#bootstrap-admin) for the Secrets).
 
 The bootstrap accounts are temporary: create a permanent admin service account
 (e.g. with the operator) and switch the `Keycloak` resource to it.
@@ -339,16 +379,25 @@ are released as a minor version of this chart.
 
 ### Retention
 
-The bundled CNPG `Cluster` is annotated with `helm.sh/resource-policy: keep`
-(`postgres.keep`, default `true`), so that the database survives a
-`helm uninstall` or the deletion of the Argo CD Application. Argo CD (>= 2.7)
-treats the annotation like `argocd.argoproj.io/sync-options: Delete=false`.
-The PVCs belong to the Cluster and stay with it. Reinstalling under the same
-release name and namespace adopts the Cluster again.
+The chart sets no retention policy: deleting the release or the `Cluster`
+deletes the PVCs of the database. To keep the `Cluster` when the release is
+uninstalled, annotate it through `postgres.annotations`:
 
-- It does not protect against Argo CD auto-prune when the Cluster disappears
-  from the rendered manifests (e.g. `postgres.enabled: false`). Add
-  `argocd.argoproj.io/sync-options: Prune=false` through `postgres.annotations`.
+```yaml
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+The PVCs belong to the Cluster and stay with it. Reinstalling under the same
+release name and namespace adopts the Cluster again. GitOps tools have their
+own annotations for the same purpose, e.g. Argo CD's
+`argocd.argoproj.io/sync-options: Delete=false`.
+
+- The annotation does not protect against auto-prune when the Cluster
+  disappears from the rendered manifests (e.g. `postgres.enabled: false`). Add
+  the prune protection of your GitOps tool (for Argo CD
+  `argocd.argoproj.io/sync-options: Prune=false`) through `postgres.annotations`.
 - A kept `Cluster` keeps running, but the `ScheduledBackup` is deleted with the
   release, and so is the `ObjectStore` if the chart created it
   (`postgres.backup.objectStore.create`). While WAL archiving is enabled
@@ -370,7 +419,9 @@ By default the chart creates the CNPG `Cluster` `<fullname>-postgresql` and
 Keycloak connects to its read-write Service `<fullname>-postgresql-rw`.
 
 The connection is encrypted and the server certificate is verified against the
-CNPG CA (Secret `<fullname>-postgresql-ca`, `postgres.tls.mode: verify-server`).
+CNPG CA (Secret `<fullname>-postgresql-ca`, `postgres.sslMode` empty, i.e.
+`verify-full`). The database user `postgres.username` owns the database, so
+only `value` is supported.
 
 The database password comes from, in this order:
 
@@ -389,17 +440,34 @@ postgres:
   enabled: false
   host: postgres.example.com
   database: keycloak
-  username: keycloak
+  username:
+    value: keycloak
   password:
     secretKeyRef:
       name: keycloak-db
       key: password
-  tls:
-    mode: verify-server
-    caSecretKeyRef:
-      name: postgres-ca
-      key: ca.crt
+  sslMode: verify-full
+  caSecretKeyRef:
+    name: postgres-ca
+    key: ca.crt
 ```
+
+`postgres.username` is a secret object too: with an external database,
+`secretKeyRef` reads the user name from a Secret, independently of the source
+of the password.
+
+`postgres.sslMode` takes the libpq values and defaults to `require` for an
+external database, so set `disable` for a database without TLS:
+
+| `postgres.sslMode` | Bundled `Cluster` | External database |
+|--------------------|-------------------|-------------------|
+| empty (default) | `verify-full` against the CNPG CA | `require` |
+| `disable`, `allow`, `prefer`, `require` | as set | as set |
+| `verify-ca` | verifies the CA, not the host name | as set; `caSecretKeyRef` is required |
+| `verify-full` | verifies the CA and the host name | as set; `caSecretKeyRef`, or a publicly trusted certificate |
+
+`postgres.urlProperties` is combined with the `sslmode` parameter and must not
+contain `sslmode` itself.
 
 ### Backups and recovery
 
@@ -434,11 +502,12 @@ postgres:
           compression: gzip
 ```
 
-To restore, the CNPG cluster must be created again: delete the kept `Cluster`
-(`kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`; its PVCs go
-with it), because an uninstall alone keeps it while `postgres.keep` is `true`.
-Then install with `postgres.recovery` enabled. A WAL archive must start
-empty, so the restored cluster has to archive into a new folder:
+To restore, the CNPG cluster must be created again: delete the existing
+`Cluster` (`kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`;
+its PVCs go with it), which an uninstall alone does not do if it is annotated
+with `helm.sh/resource-policy: keep` (see [Retention](#retention)). Then
+install with `postgres.recovery` enabled. A WAL archive must start empty, so
+the restored cluster has to archive into a new folder:
 
 ```yaml
 postgres:
@@ -470,7 +539,45 @@ Kubelet probes are not affected with most network plugins.
 the bundled database and the other Keycloak pods. Add identity providers, LDAP,
 SMTP or an external database with `networkPolicy.egress.extraEgress`.
 
-{{ template "chart.valuesSection" . }}
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v2.0.0
+
+Before upgrading, keep the database. `postgres.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the CloudNativePG `Cluster`. The key is removed, so the next upgrade drops the annotation, and `helm uninstall` or the deletion of the `Cluster` would delete the database and its PVCs. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `postgres.keep: true` | `postgres.annotations: {helm.sh/resource-policy: keep}` |
+| `postgres.tls.mode: verify-server` | `postgres.sslMode: verify-full` (empty does the same with the bundled `Cluster`) |
+| `postgres.tls.mode: disabled` | `postgres.sslMode: disable` |
+| `postgres.tls.caSecretKeyRef` | `postgres.caSecretKeyRef` |
+| `postgres.username: keycloak` | `postgres.username.value: keycloak` |
+| `bootstrapAdmin.user.username: admin` | `bootstrapAdmin.user.username.value: admin` |
+| `bootstrapAdmin.client.clientId: temp-admin` | `bootstrapAdmin.client.clientId.value: temp-admin` |
+| `serviceMonitor.honorLabels` | removed, no replacement |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `postgres.keep`, for unknown keys and for wrong types, for example `postgres.username: keycloak` (use `postgres.username.value`). The `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged.
+
+Behaviour changes:
+
+- `generate` is back for `bootstrapAdmin.user.password` and `bootstrapAdmin.client.clientSecret`, now through the External Secrets Operator (see [Prerequisites](#prerequisites)). It is the default when neither `value` nor `secretKeyRef` is set. Existing releases set a password in v1, so nothing changes for them. `value` together with `secretKeyRef` no longer fails: `secretKeyRef` wins.
+- External databases (`postgres.enabled: false`) connect with `sslmode=require` by default. They used the driver default, which did not require TLS. Set `postgres.sslMode: disable` for a database without TLS. With the bundled `Cluster`, the connection is still verified against the CNPG CA.
+- `postgres.urlProperties` must not contain `sslmode`: use `postgres.sslMode`.
+- The client credentials move from the Secret `<fullname>-bootstrap-admin` to `<fullname>-bootstrap-client` (keys `client-id` and `client-secret`). The admin user stays in `<fullname>-bootstrap-admin` (keys `username` and `password`). Both keys of a pair are set together: Keycloak does not start with only one of them.
+- `KC_DB_USERNAME` comes from a Secret instead of the ConfigMap: with the bundled `Cluster` from the Secret the password comes from, with an external database from the Secret of `postgres.username`. The pods restart once.
+- `postgres.username` only accepts `value` with the bundled `Cluster`: it owns the database.
+- The CPU limits are new: `resources.limits.cpu` and `build.resources.limits.cpu` are `2`, `themes.initContainerResources.limits.cpu` is `1`, and `postgres.resources.limits.cpu` is `1`. There was no CPU limit before.
+- The memory request of the build init container and of the PostgreSQL instances is `1Gi` (it was `512Mi` and `256Mi`). Check that your nodes have room for it.
+- With `postgres.backup` enabled, the Barman Cloud sidecar has default resources (`postgres.backup.objectStore.instanceSidecarConfiguration.resources`).
+- With `build.mode: prebuilt`, the `data` volume is an `emptyDir` limited to `build.sizeLimit` (`1Gi`).
+- The Helm test pod has resource requests and limits.
+- New keys: `postgres.sslMode`, `postgres.caSecretKeyRef`, `postgres.inheritedMetadata`, `serviceMonitor.relabelings` and `serviceMonitor.metricRelabelings`.
 
 ## Upgrading to v1.0.0
 
@@ -486,7 +593,7 @@ SMTP or an external database with `networkPolicy.egress.extraEgress`.
 
 Rendering fails if an old key is set. Behaviour changes:
 
-- `generate` was removed because it needed `lookup` and random values, which change on every render without cluster access. Before upgrading, set `value` or `secretKeyRef`. Keycloak created the admin account on its first start and ignores these values afterwards, so the existing account is not changed. To keep the generated value in the chart-managed Secret `<fullname>-bootstrap-admin`, read it first (`kubectl get secret <fullname>-bootstrap-admin -o jsonpath='{.data.password}' | base64 -d`, or `client-secret`) and set it as `value`, or copy it into your own Secret for `secretKeyRef`. The Secret no longer carries `helm.sh/resource-policy: keep`.
+- `generate` was removed in v1 because it needed `lookup` and random values, which change on every render without cluster access. It is back in v2.0.0, generated by the External Secrets Operator. Before upgrading to v1, set `value` or `secretKeyRef`. Keycloak created the admin account on its first start and ignores these values afterwards, so the existing account is not changed. To keep the generated value in the chart-managed Secret `<fullname>-bootstrap-admin`, read it first (`kubectl get secret <fullname>-bootstrap-admin -o jsonpath='{.data.password}' | base64 -d`, or `client-secret`) and set it as `value`, or copy it into your own Secret for `secretKeyRef`. The Secret no longer carries `helm.sh/resource-policy: keep`.
 - The CloudNativePG `Cluster` creates its PodDisruptionBudgets only if `postgres.instances` is greater than 1. Previously `postgres.enablePDB` defaulted to `true`, which blocked node drains with a single instance.
 - `postgres.nodeSelector` and `postgres.tolerations` are new. They are merged into the `Cluster`'s `spec.affinity`; rendering fails if `postgres.affinity.nodeSelector` or `postgres.affinity.tolerations` is set as well.
 - `env` entries replace chart variables of the same name instead of adding a duplicate. `env` is also set in the build init container. `envFrom` is a new Kubernetes `envFrom` list for the Keycloak container.

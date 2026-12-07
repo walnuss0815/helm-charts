@@ -26,14 +26,8 @@ topologySpreadConstraints:
         app.kubernetes.io/instance: '{{ .Release.Name }}'
         app.kubernetes.io/component: server
 
-bootstrapAdmin:
-  user:
-    password:
-      value: ci-admin-password
-
 # 2 replicas x poolMaxSize (50) would reach the CNPG default max_connections (100)
 postgres:
-  keep: false
   parameters:
     max_connections: 200
 

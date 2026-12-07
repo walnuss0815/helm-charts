@@ -7,18 +7,27 @@ keycloak:
 build:
   mode: auto
 
-bootstrapAdmin:
-  user:
-    password:
-      value: ci-admin-password
-
 postgres:
   enabled: false
   host: keycloak-ci-db
+  # The fixture has no TLS
+  sslMode: disable
+  username:
+    value: ""
+    secretKeyRef:
+      name: keycloak-ci-db-user
+      key: username
   password:
     value: ci-db-password
 
 extraManifests:
+  - |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: keycloak-ci-db-user
+    stringData:
+      username: keycloak
   - |
     apiVersion: apps/v1
     kind: Deployment

@@ -30,6 +30,6 @@ The Redis password was generated. Read it with:
 {{- if and $pw.generate (not $pw.value) (not ($pw.secretKeyRef | default dict).name) }}
 
 The WebDAV password was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ .Release.Name }}-webdav-password-generated -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "paperless-ngx.webdav.fullname" . }}-password-generated -o jsonpath='{.data.password}' | base64 -d
 {{- end }}
 {{- end }}

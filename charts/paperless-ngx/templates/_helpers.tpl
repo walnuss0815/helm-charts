@@ -430,6 +430,23 @@ text-embeddings-inference fullname helper, whose chart name is the
 {{- end }}
 
 {{/*
+Name of the webdav subchart Service and Secrets, as the subchart computes it.
+*/}}
+{{- define "paperless-ngx.webdav.fullname" -}}
+{{- $values := .Values.webdav }}
+{{- if $values.fullnameOverride }}
+{{- $values.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default "webdav" $values.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 valueFrom.secretKeyRef of the API key the embeddings subchart uses: the
 user's Secret, else the subchart-managed Secret `<embeddings fullname>`, else
 the generated Secret `<embeddings fullname>-api-key-generated`, as the

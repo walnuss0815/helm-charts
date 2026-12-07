@@ -36,6 +36,7 @@ Paperless-ngx scans, indexes and archives your paper documents. The chart runs i
 Other requirements:
 
 - `url`: the public URL of Paperless-ngx, e.g. `https://paperless.example.com`. It is required: Django checks the origin of every form submission against it, so it must match the Ingress or HTTPRoute host.
+- Memory: the default install requests about 4.6 GiB (Paperless-ngx `1Gi`, Tika `2Gi`, PostgreSQL `1Gi`, Gotenberg `512Mi`, Valkey `128Mi`), or 3.6 GiB without the bundled PostgreSQL (`postgres.enabled: false`). WebDAV and the embeddings server add their own requests.
 
 ## Value shapes
 
@@ -278,7 +279,7 @@ postgres:
 
 ### Your existing data is in SQLite
 
-Unless you used an external database (`database.enabled: true`), version 4 stored everything except the files in SQLite on the data volume. Version 5 uses a new, empty CloudNativePG database by default. **Without one of the two paths below, Paperless-ngx starts with an empty database**: no documents, users or settings are shown. Nothing is deleted: the SQLite file stays on the data volume and the documents stay on the media volume, so you can still take one of the paths afterwards.
+Unless you used an external database (`database.enabled: true`), version 4 stored everything except the files in SQLite on the data volume. Version 5 uses a new, empty CloudNativePG database by default. **Without one of the two paths below, Paperless-ngx starts with an empty database**: no documents, users or settings are shown. No documents or database data are deleted: the SQLite file stays on the data volume and the documents stay on the media volume. Only the classifier model (`classification_model.pickle` on the data volume) is deleted by the hourly training task on the empty database; it is retrained once the data is back. You can still take one of the paths afterwards; for path (b), first set `postgres.enabled: false` and upgrade (back on SQLite), then start with step 1, or step 1 exports the empty PostgreSQL database.
 
 **(a) Stay on SQLite.** Set this before upgrading; no CloudNativePG is needed:
 
@@ -287,7 +288,9 @@ postgres:
   enabled: false
 ```
 
-**(b) Move to the bundled PostgreSQL.** Export the database (not the files, which stay on the media volume) before upgrading, upgrade, then import it into the new database:
+**(b) Move to the bundled PostgreSQL.** Export the database (not the files, which stay on the media volume) before upgrading, upgrade, then import it into the new database. Documents consumed between step 1 and step 3 land in the empty database and make the import fail, so stop all uploads for the move: empty the consumption folder (`/volumes/consumption`), pause scanners and mail rules, and disable WebDAV (`webdav.enabled: false`) until the import is done.
+
+The export goes to the data volume (`1Gi` by default), which also holds the SQLite database and the search index. Check its free space first with `kubectl exec -n <namespace> deployment/<fullname> -- df -h /volumes/data /volumes/media`; for large installs export to the media volume instead, i.e. replace `/volumes/data/export` with `/volumes/media/export` in both commands (the sanity checker then reports the export files as orphaned in the media directory until you delete the export).
 
 ```bash
 # 1. Before upgrading: export the database into the data volume
@@ -297,7 +300,7 @@ kubectl exec -n <namespace> deployment/<fullname> -- sh -c 'mkdir -p /volumes/da
 kubectl exec -n <namespace> deployment/<fullname> -- document_importer /volumes/data/export --data-only
 ```
 
-Do not upload or consume documents between steps 1 and 3; the importer needs an empty database. Check the result with `kubectl exec -n <namespace> deployment/<fullname> -- document_sanity_checker`. The export stays in `/volumes/data/export` until you delete it. If the import fails, set `postgres.enabled: false` to get back to SQLite.
+The importer needs an empty database. Check the result with `kubectl exec -n <namespace> deployment/<fullname> -- document_sanity_checker`. The export stays on the volume until you delete it (`kubectl exec -n <namespace> deployment/<fullname> -- rm -r /volumes/data/export`). If the import fails, set `postgres.enabled: false` to get back to SQLite.
 
 If you used an external database, move its keys as the table below shows and set `postgres.enabled: false`.
 

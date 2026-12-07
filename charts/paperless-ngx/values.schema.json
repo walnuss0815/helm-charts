@@ -696,7 +696,7 @@
                     "additionalProperties": true
                 },
                 "sslMode": {
-                    "description": "TLS mode of the database connection (`PAPERLESS_DBSSLMODE`), one of the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`. Empty uses `verify-full` with the bundled cluster and `require` with an external database. Set `disable` for an external database without TLS",
+                    "description": "TLS mode of the database connection, one of the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`, passed as `sslmode` in `PAPERLESS_DB_OPTIONS` (which overrides the deprecated `PAPERLESS_DBSSLMODE`). Empty uses `verify-full` with the bundled cluster and `require` with an external database. Set `disable` for an external database without TLS",
                     "type": "string"
                 },
                 "storage": {

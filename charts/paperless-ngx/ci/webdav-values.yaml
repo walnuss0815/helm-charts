@@ -1,10 +1,5 @@
+# WebDAV on the consumption volume, with its generated password
+url: http://paperless.example.test
+
 webdav:
   enabled: true
-  user:
-    username:
-      value: "my-user"
-    password:
-      value: "my-password"
-
-secretKey:
-  value: "ci-only-secret-key-not-for-production"

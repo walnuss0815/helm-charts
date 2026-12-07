@@ -1,0 +1,228 @@
+suite: cache
+release:
+  name: test
+set:
+  url: https://paperless.example.test
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - generated-secrets.yaml
+tests:
+  - it: the bundled Valkey with the generated password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-redis-password-generated
+                key: password
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://:$(REDIS_PASSWORD)@test-valkey:6379/0"
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_USERNAME')]
+        template: deployment.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-paperless-ngx-redis-password
+        not: true
+        template: secret.yaml
+      - equal:
+          path: spec.target.template.data
+          value:
+            password: "{{ .password }}"
+        template: generated-secrets.yaml
+        documentSelector:
+          path: spec.target.name
+          value: test-paperless-ngx-redis-password-generated
+
+  - it: PAPERLESS_REDIS comes after the variables it composes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')].name
+          value: REDIS_PASSWORD
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_REDIS')].value
+          pattern: "^redis://"
+
+  - it: a username and a value password from the chart-managed Secret
+    set:
+      redis.username.value: paperless
+      redis.password.value: pw
+      valkey.auth.usersExistingSecret: test-paperless-ngx-redis-password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-redis-password
+                key: username
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-redis-password
+                key: password
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://$(REDIS_USERNAME):$(REDIS_PASSWORD)@test-valkey:6379/0"
+        template: deployment.yaml
+      - equal:
+          path: data
+          value:
+            username: cGFwZXJsZXNz
+            password: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-paperless-ngx-redis-password
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-paperless-ngx-redis-password-generated
+        not: true
+        template: generated-secrets.yaml
+
+  - it: a password from the user's Secret
+    set:
+      redis.password.secretKeyRef: {name: own, key: pw}
+      valkey.auth.usersExistingSecret: own
+      valkey.auth.aclUsers.default.passwordKey: pw
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: pw
+
+  - it: a mismatch between valkey.auth and redis.password fails
+    set:
+      redis.password.value: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to "test-paperless-ngx-redis-password" (got "test-paperless-ngx-redis-password-generated")'
+
+  - it: a mismatch of the password key fails
+    set:
+      redis.password.secretKeyRef: {name: own, key: pw}
+      valkey.auth.usersExistingSecret: own
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'valkey.auth.aclUsers.default.passwordKey must be the key of redis.password: set it to "pw" (got "password")'
+
+  - it: a password with Valkey authentication off fails
+    set:
+      valkey.auth.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.password is set but valkey.auth.enabled is false: set valkey.auth.enabled: true, or redis.password.generate: false without value and secretKeyRef"
+
+  - it: Valkey without authentication and without a password
+    set:
+      valkey.auth.enabled: false
+      redis.password.generate: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://test-valkey:6379/0"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')]
+
+  - it: Valkey authentication without a password fails
+    set:
+      redis.password.generate: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.password is required: set redis.password.generate, redis.password.value or redis.password.secretKeyRef.name and .key"
+
+  - it: an external server generates nothing
+    set:
+      valkey.enabled: false
+      redis.host: redis.example.test
+      redis.port: 6380
+      redis.dbindex: 2
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://redis.example.test:6380/2"
+        template: deployment.yaml
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-paperless-ngx-redis-password-generated
+        not: true
+        template: generated-secrets.yaml
+
+  - it: an external server with a password
+    set:
+      valkey.enabled: false
+      redis.host: redis.example.test
+      redis.password.secretKeyRef: {name: r, key: p}
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://:$(REDIS_PASSWORD)@redis.example.test:6379/0"
+
+  - it: redis.host with the bundled Valkey fails
+    set:
+      redis.host: redis.example.test
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)"
+
+  - it: no Valkey and no redis.host fails
+    set:
+      valkey.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.host is required when valkey.enabled is false"
+
+  - it: env.PAPERLESS_REDIS replaces the composed URL
+    set:
+      env.PAPERLESS_REDIS: redis://own:6379
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: redis://own:6379
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_REDIS
+            value: "redis://:$(REDIS_PASSWORD)@test-valkey:6379/0"

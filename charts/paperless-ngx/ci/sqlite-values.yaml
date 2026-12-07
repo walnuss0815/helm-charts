@@ -1,0 +1,6 @@
+# SQLite on the data volume: postgres.enabled is false and postgres.host is
+# empty, so the chart creates no CNPG Cluster and sets no database variables
+url: http://paperless.example.test
+
+postgres:
+  enabled: false

@@ -1,0 +1,1132 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "affinity": {
+            "description": "Affinity rules for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "ai": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enable the AI features: suggestions, document chat and the retrieval index (`PAPERLESS_AI_ENABLED`)",
+                    "type": "boolean"
+                },
+                "indexTaskCron": {
+                    "description": "Cron schedule of the AI index update (`PAPERLESS_LLM_INDEX_TASK_CRON`)",
+                    "type": "string"
+                },
+                "llm": {
+                    "type": "object",
+                    "properties": {
+                        "allowInternalEndpoints": {
+                            "description": "Allow AI endpoint URLs that resolve to private or loopback addresses (`PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS`). Must stay `true` with `embeddings.enabled`",
+                            "type": "boolean"
+                        },
+                        "apiKey": {
+                            "description": "API key of the LLM backend (`PAPERLESS_AI_LLM_API_KEY`), required by OpenAI-compatible backends. `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                            "type": "object",
+                            "properties": {
+                                "secretKeyRef": {
+                                    "type": "object",
+                                    "properties": {
+                                        "key": {
+                                            "type": "string"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                },
+                                "value": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "backend": {
+                            "description": "LLM backend (`PAPERLESS_AI_LLM_BACKEND`), `openai-like` or `ollama`",
+                            "type": "string"
+                        },
+                        "contextSize": {
+                            "description": "Context size of the AI prompts and the retrieval (`PAPERLESS_AI_LLM_CONTEXT_SIZE`)",
+                            "type": "integer"
+                        },
+                        "embedding": {
+                            "type": "object",
+                            "properties": {
+                                "backend": {
+                                    "description": "Embedding backend of the retrieval index (`PAPERLESS_AI_LLM_EMBEDDING_BACKEND`): `openai-like`, `huggingface` or `ollama`. Instead of `huggingface`, consider `embeddings.enabled`: the model stays out of the pod and is not reloaded on every query. Must stay empty with `embeddings.enabled`",
+                                    "type": "string"
+                                },
+                                "chunkSize": {
+                                    "description": "Chunk size of the document text for the embeddings (`PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE`)",
+                                    "type": "integer"
+                                },
+                                "endpoint": {
+                                    "description": "Embedding endpoint URL (`PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT`). Empty uses the LLM endpoint. Must stay empty with `embeddings.enabled`: the chart points it at the embeddings server",
+                                    "type": "string"
+                                },
+                                "model": {
+                                    "description": "Embedding model (`PAPERLESS_AI_LLM_EMBEDDING_MODEL`). Empty uses the backend's default, or `embeddings.model.id` with `embeddings.enabled`. Paperless rebuilds the index when it changes",
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "endpoint": {
+                            "description": "Endpoint URL of the LLM backend (`PAPERLESS_AI_LLM_ENDPOINT`). Required for Ollama, optional for OpenAI-compatible backends",
+                            "type": "string"
+                        },
+                        "extraParams": {
+                            "description": "Extra parameters passed to the LLM backend as JSON (`PAPERLESS_AI_LLM_EXTRA_PARAMS`), e.g. `{reasoning_effort: none}`",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "model": {
+                            "description": "LLM model (`PAPERLESS_AI_LLM_MODEL`). Empty uses the backend's default (`gpt-3.5-turbo` for OpenAI-compatible, `llama3.1` for Ollama)",
+                            "type": "string"
+                        },
+                        "outputLanguage": {
+                            "description": "Language of the AI suggestions (`PAPERLESS_AI_LLM_OUTPUT_LANGUAGE`). Empty uses the user's UI language",
+                            "type": "string"
+                        },
+                        "requestTimeout": {
+                            "description": "Timeout in seconds of requests to the AI backend (`PAPERLESS_AI_LLM_REQUEST_TIMEOUT`)",
+                            "type": "integer"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "embeddings": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Deploy the Text Embeddings Inference subchart and use it for the AI embeddings (`openai-like` backend). Requires `ai.enabled`. The served model is `embeddings.model.id` (default `sentence-transformers/all-MiniLM-L6-v2`); for multilingual documents use e.g. `BAAI/bge-m3` with `embeddings.extraArgs: [--max-batch-tokens=2048]` and about `4Gi` memory (`embeddings.resources`). The model is cached on the PVC `\u003crelease\u003e-embeddings-data`. With `embeddings.auth.enabled`, the chart passes the API key the subchart uses to Paperless-ngx",
+                    "type": "boolean"
+                }
+            },
+            "additionalProperties": true
+        },
+        "env": {
+            "description": "Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. An entry replaces the chart's variable of the same name. See the [Paperless-ngx configuration](https://docs.paperless-ngx.com/configuration/)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "envFrom": {
+            "description": "Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax",
+            "type": "array"
+        },
+        "extraManifests": {
+            "description": "Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl`",
+            "type": "array"
+        },
+        "fullnameOverride": {
+            "description": "Override the full resource name",
+            "type": "string"
+        },
+        "global": {
+            "description": "Global values shared between all subcharts",
+            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+            "type": [
+                "object",
+                "null"
+            ]
+        },
+        "gotenberg": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Deploy the Gotenberg subchart",
+                    "type": "boolean"
+                }
+            },
+            "additionalProperties": true
+        },
+        "httpRoute": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the HTTPRoute",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Gateway API HTTPRoute should be created",
+                    "type": "boolean"
+                },
+                "hostnames": {
+                    "description": "Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "parentRefs": {
+                    "description": "Gateways the HTTPRoute attaches to",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "sectionName": {
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "rules": {
+                    "description": "HTTPRoute rules, e.g. path matches and filters",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "image": {
+            "type": "object",
+            "properties": {
+                "pullPolicy": {
+                    "description": "Image pull policy",
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Container image repository",
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "Image tag. Defaults to the chart's `appVersion` if not set",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "imagePullSecrets": {
+            "description": "Secrets for pulling images from a private registry",
+            "type": "array"
+        },
+        "ingress": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Ingress",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "className": {
+                    "description": "Ingress class name",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Specifies whether an Ingress should be created",
+                    "type": "boolean"
+                },
+                "hosts": {
+                    "description": "Ingress hosts and their paths",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "host": {
+                                "type": "string"
+                            },
+                            "paths": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "path": {
+                                            "type": "string"
+                                        },
+                                        "pathType": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "tls": {
+                    "description": "Ingress TLS configuration",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "initContainers": {
+            "description": "Additional init containers, using the Kubernetes `initContainers` syntax. The list is rendered with `tpl`",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "livenessProbe": {
+            "description": "Liveness probe configuration. `null` disables the probe. Paperless-ngx has no health endpoint: the probe requests the login page, which answers `200` without authentication. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "nameOverride": {
+            "description": "Override the chart name",
+            "type": "string"
+        },
+        "nodeSelector": {
+            "description": "Node labels for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "ocr": {
+            "type": "object",
+            "properties": {
+                "languages": {
+                    "description": "OCR languages (`PAPERLESS_OCR_LANGUAGE`, Tesseract codes such as `deu`). The image includes `eng`, `deu`, `fra`, `ita` and `spa`; other languages need a custom image, as `PAPERLESS_OCR_LANGUAGES` cannot install them in this rootless, read-only container. See [Tesseract language data](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html)",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "parser": {
+            "type": "object",
+            "properties": {
+                "datetime": {
+                    "description": "Date parsing locales (`PAPERLESS_DATE_PARSER_LANGUAGES`). See [dateparser supported locales](https://dateparser.readthedocs.io/en/latest/supported_locales.html)",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "persistence": {
+            "type": "object",
+            "properties": {
+                "consumption": {
+                    "type": "object",
+                    "properties": {
+                        "accessModes": {
+                            "description": "Access modes of the PersistentVolumeClaim. Use `ReadWriteMany` when `webdav.enabled` and the WebDAV and Paperless-ngx pods may run on different nodes",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": {
+                            "description": "Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "enabled": {
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used; with `webdav.enabled`, rendering fails instead, because WebDAV mounts the same volume. Mounted at `/volumes/consumption`, it holds the documents waiting to be consumed",
+                            "type": "boolean"
+                        },
+                        "existingClaim": {
+                            "description": "Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl`",
+                            "type": "string"
+                        },
+                        "labels": {
+                            "description": "Labels to add to the PersistentVolumeClaim",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "size": {
+                            "description": "Size of the PersistentVolumeClaim",
+                            "type": "string"
+                        },
+                        "sizeLimit": {
+                            "description": "Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "data": {
+                    "type": "object",
+                    "properties": {
+                        "accessModes": {
+                            "description": "Access modes of the PersistentVolumeClaim. Never `ReadWriteMany` with SQLite",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": {
+                            "description": "Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "enabled": {
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. Mounted at `/volumes/data`, it holds the search index, the classification model, the settings and, with `postgres.enabled: false` and no `postgres.host`, the SQLite database",
+                            "type": "boolean"
+                        },
+                        "existingClaim": {
+                            "description": "Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl`",
+                            "type": "string"
+                        },
+                        "labels": {
+                            "description": "Labels to add to the PersistentVolumeClaim",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "size": {
+                            "description": "Size of the PersistentVolumeClaim",
+                            "type": "string"
+                        },
+                        "sizeLimit": {
+                            "description": "Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "media": {
+                    "type": "object",
+                    "properties": {
+                        "accessModes": {
+                            "description": "Access modes of the PersistentVolumeClaim",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": {
+                            "description": "Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "enabled": {
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used. Mounted at `/volumes/media`, it holds the original and archived documents and their thumbnails",
+                            "type": "boolean"
+                        },
+                        "existingClaim": {
+                            "description": "Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl`",
+                            "type": "string"
+                        },
+                        "labels": {
+                            "description": "Labels to add to the PersistentVolumeClaim",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "size": {
+                            "description": "Size of the PersistentVolumeClaim",
+                            "type": "string"
+                        },
+                        "sizeLimit": {
+                            "description": "Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "podAnnotations": {
+            "description": "Annotations to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podLabels": {
+            "description": "Labels to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podSecurityContext": {
+            "description": "Pod-level security context. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "postgres": {
+            "type": "object",
+            "properties": {
+                "affinity": {
+                    "description": "Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "annotations": {
+                    "description": "Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "backup": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`",
+                            "type": "boolean"
+                        },
+                        "immediate": {
+                            "description": "Take a backup immediately when the `ScheduledBackup` is created",
+                            "type": "boolean"
+                        },
+                        "method": {
+                            "description": "Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots)",
+                            "type": "string"
+                        },
+                        "objectStore": {
+                            "type": "object",
+                            "properties": {
+                                "configuration": {
+                                    "description": "`ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot`",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "create": {
+                                    "description": "Create a Barman Cloud `ObjectStore` named `\u003cfullname\u003e-postgresql` from `configuration`. Set to `false` to reference an existing one via `name`",
+                                    "type": "boolean"
+                                },
+                                "instanceSidecarConfiguration": {
+                                    "description": "Barman Cloud sidecar settings of the `ObjectStore`: `resources` and the other fields of the plugin's `instanceSidecarConfiguration`. The default resources are not measured: the plugin documents no numbers, so they are sized for reported backup peaks. An OOM-killed sidecar stops WAL archiving",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "name": {
+                                    "description": "Name of an existing `ObjectStore`. Only used when `create` is `false`",
+                                    "type": "string"
+                                },
+                                "retentionPolicy": {
+                                    "description": "Recovery window of the backups in the `ObjectStore` (e.g. `30d`)",
+                                    "type": "string"
+                                },
+                                "serverName": {
+                                    "description": "Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store",
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "schedule": {
+                            "description": "Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00)",
+                            "type": "string"
+                        },
+                        "target": {
+                            "description": "Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)",
+                            "type": "string"
+                        },
+                        "volumeSnapshot": {
+                            "description": "CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "bootstrapSecretOverride": {
+                    "description": "Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Paperless-ngx database password. Takes precedence over `password`",
+                    "type": "string"
+                },
+                "caSecretKeyRef": {
+                    "description": "Secret with the CA certificate (PEM) of the database server, as `name` and `key` (default `ca.crt`). Empty uses the CNPG CA Secret `\u003cfullname\u003e-postgresql-ca` with the bundled cluster. Required for `verify-ca` with an external database; `verify-full` without it needs a publicly trusted certificate",
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "database": {
+                    "description": "Name of the database",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used, or SQLite on the data volume if `host` is empty",
+                    "type": "boolean"
+                },
+                "host": {
+                    "description": "Host of the external database (`PAPERLESS_DBHOST`). Ignored if `enabled` is `true`. If `enabled` is `false`, empty uses SQLite on the data volume",
+                    "type": "string"
+                },
+                "image": {
+                    "type": "object",
+                    "properties": {
+                        "repository": {
+                            "description": "PostgreSQL image repository of the CNPG cluster instances",
+                            "type": "string"
+                        },
+                        "tag": {
+                            "description": "PostgreSQL image tag. Changing the major version triggers a CNPG major upgrade",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "inheritedMetadata": {
+                    "description": "Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "initdb": {
+                    "description": "Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "instances": {
+                    "description": "Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability",
+                    "type": "integer"
+                },
+                "nodeSelector": {
+                    "description": "Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "parameters": {
+                    "description": "PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: \"200\"`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "password": {
+                    "description": "Database password (`PAPERLESS_DBPASS`). Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `\u003cfullname\u003e-postgresql-app` Secret). With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `postgres.username.value`) and `password`, so `key` must be `password`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podMonitor": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Create a Prometheus Operator PodMonitor for the PostgreSQL instances (replaces the deprecated CNPG `enablePodMonitor`)",
+                            "type": "boolean"
+                        },
+                        "labels": {
+                            "description": "Extra labels to add to the PodMonitor",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podSecurityContext": {
+                    "description": "Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "port": {
+                    "description": "Port of the external database",
+                    "type": "integer"
+                },
+                "recovery": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created",
+                            "type": "boolean"
+                        },
+                        "objectStoreName": {
+                            "description": "Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store",
+                            "type": "string"
+                        },
+                        "recoveryTarget": {
+                            "description": "Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: \"2026-01-01 00:00:00+00\"`). Empty restores the latest state",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "serverName": {
+                            "description": "Folder name of the source cluster inside the object store. Defaults to the Cluster name",
+                            "type": "string"
+                        },
+                        "volumeSnapshots": {
+                            "description": "Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the PostgreSQL instances. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "securityContext": {
+                    "description": "Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "sslMode": {
+                    "description": "TLS mode of the database connection (`PAPERLESS_DBSSLMODE`), one of the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`. Empty uses `verify-full` with the bundled cluster and `require` with an external database. Set `disable` for an external database without TLS",
+                    "type": "string"
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "size": {
+                            "description": "Storage size of each instance of the bundled `Cluster`",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "tolerations": {
+                    "description": "Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations`",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "username": {
+                    "description": "Database user (`PAPERLESS_DBUSER`). Owns the database in the CNPG cluster, so only `value` is supported with the bundled `Cluster`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "priorityClassName": {
+            "description": "Priority class name of the pod",
+            "type": "string"
+        },
+        "readinessProbe": {
+            "description": "Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "redis": {
+            "type": "object",
+            "properties": {
+                "dbindex": {
+                    "description": "Database index of the Redis-compatible server",
+                    "type": "integer"
+                },
+                "host": {
+                    "description": "Host of the Redis-compatible server. Empty uses the bundled Valkey",
+                    "type": "string"
+                },
+                "password": {
+                    "description": "Redis password (`REDIS_PASSWORD`, composed into `PAPERLESS_REDIS`). The bundled Valkey reads the same Secret (`valkey.auth`) but is not restarted when it changes: after changing it, restart Valkey (`kubectl rollout restart deployment \u003crelease\u003e-valkey`). Not generated for an external server (`host` set). Must be URL-safe. A generated password is created once and kept; delete its Secret to rotate it, then restart Valkey. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "generate": {
+                            "type": "boolean"
+                        },
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "port": {
+                    "description": "Port of the Redis-compatible server",
+                    "type": "integer"
+                },
+                "username": {
+                    "description": "Redis user (`REDIS_USERNAME`, composed into `PAPERLESS_REDIS`). Not set uses the `default` user. The bundled Valkey only has the user `default` unless you add the user under `valkey.auth.aclUsers`. Must be URL-safe. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "replicaCount": {
+            "description": "Number of pod replicas. Must be `1`: the consumer, the task scheduler and a SQLite database run once per pod",
+            "type": "integer"
+        },
+        "resources": {
+            "description": "CPU and memory requests and limits of the container. Measured with Docker under these settings (one web and one task worker): 0.55-0.58 GiB idle, a start peak of 0.6 GiB and an OCR peak of 1.54 GiB (cgroup `memory.peak`, a 10-page 300 dpi scan), with OCR using both CPUs. The chart sets `PAPERLESS_THREADS_PER_WORKER` from the CPU limit. Raise the limits for more task workers or threads, large scans or `ai.llm.embedding.backend: huggingface`. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "secretKey": {
+            "description": "Django secret key (`PAPERLESS_SECRET_KEY`) that signs sessions and tokens; changing it signs every user out. `value` is rendered with `tpl`. A generated secret is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "properties": {
+                "generate": {
+                    "type": "boolean"
+                },
+                "secretKeyRef": {
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "value": {
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "securityContext": {
+            "description": "Container-level security context. The root filesystem is read-only: Paperless-ngx writes to `/run` (s6-overlay), `/tmp` and the volumes only. A non-root user cannot install OCR languages at start (`PAPERLESS_OCR_LANGUAGES`). See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "service": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Service",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "port": {
+                    "description": "Service port. Paperless-ngx listens on port `8000` in the container, whatever this is",
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "Kubernetes Service type",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "serviceAccount": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the service account",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "automount": {
+                    "description": "Automatically mount the service account's API credentials. Paperless-ngx does not need access to the Kubernetes API",
+                    "type": "boolean"
+                },
+                "create": {
+                    "description": "Specifies whether a service account should be created",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "smtp": {
+            "type": "object",
+            "properties": {
+                "emailFrom": {
+                    "description": "Sender address (`PAPERLESS_EMAIL_FROM`)",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Send email, e.g. for password resets and workflow notifications",
+                    "type": "boolean"
+                },
+                "host": {
+                    "description": "SMTP server host name (`PAPERLESS_EMAIL_HOST`). Required if `enabled` is `true`",
+                    "type": "string"
+                },
+                "password": {
+                    "description": "SMTP password (`PAPERLESS_EMAIL_HOST_PASSWORD`). `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "port": {
+                    "description": "SMTP server port (`PAPERLESS_EMAIL_PORT`)",
+                    "type": "integer"
+                },
+                "useSSL": {
+                    "description": "Use implicit TLS (`PAPERLESS_EMAIL_USE_SSL`)",
+                    "type": "boolean"
+                },
+                "useTLS": {
+                    "description": "Use STARTTLS (`PAPERLESS_EMAIL_USE_TLS`)",
+                    "type": "boolean"
+                },
+                "username": {
+                    "description": "SMTP user (`PAPERLESS_EMAIL_HOST_USER`). Not set sends without authentication. `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "sso": {
+            "type": "object",
+            "properties": {
+                "autoSignup": {
+                    "description": "Create user accounts on the first SSO login (`PAPERLESS_SOCIAL_AUTO_SIGNUP`)",
+                    "type": "boolean"
+                },
+                "enabled": {
+                    "description": "Enable single sign-on with OpenID Connect. Sets `PAPERLESS_APPS` to the OpenID Connect provider app unless `env` sets `PAPERLESS_APPS`. Requires `providers`",
+                    "type": "boolean"
+                },
+                "providers": {
+                    "description": "Provider configuration (`PAPERLESS_SOCIALACCOUNT_PROVIDERS`) as a JSON string, including the client secrets. See the README for an example and the [django-allauth documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html). See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "startupProbe": {
+            "description": "Startup probe configuration. `null` disables the probe. The port opens after the database migrations: 33-47 s measured, longer after an upgrade with migrations, so the probe allows up to 10 minutes. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "terminationGracePeriodSeconds": {
+            "description": "Seconds the pod gets to shut down before it is killed",
+            "type": "integer"
+        },
+        "tika": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Deploy the Apache Tika subchart and parse Office documents and emails with it (`PAPERLESS_TIKA_ENABLED`). Office documents also need `gotenberg.enabled`",
+                    "type": "boolean"
+                }
+            },
+            "additionalProperties": true
+        },
+        "tmpSizeLimit": {
+            "description": "Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. It holds the scratch files of the consumer and OCR (138 MiB measured for a 10-page scan) and, with `ai.llm.embedding.backend: huggingface`, the downloaded embedding model (`HF_HOME`). Raise it for large scans",
+            "type": "string"
+        },
+        "tolerations": {
+            "description": "Tolerations for pod assignment",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "topologySpreadConstraints": {
+            "description": "Topology spread constraints for pod assignment",
+            "type": "array",
+            "items": {
+                "additionalProperties": true
+            }
+        },
+        "url": {
+            "description": "Public URL of Paperless-ngx (`PAPERLESS_URL`), e.g. `https://paperless.example.com`. Required. Django checks the origin of form submissions against it, so it must match the Ingress or HTTPRoute host. Rendered with `tpl`",
+            "type": "string"
+        },
+        "valkey": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "description": "Valkey ACL authentication. The `default` user reads its password from the Secret of `redis.password`: `usersExistingSecret` (rendered with `tpl`) and `aclUsers.default.passwordKey` must name it. The default names the generated Secret `\u003cfullname\u003e-redis-password-generated` (key `password`); rendering fails with the values to set if they do not match `redis.password`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Deploy the bundled Valkey subchart. If `false`, set `redis.host`",
+                    "type": "boolean"
+                },
+                "initResources": {
+                    "description": "CPU and memory requests and limits of the Valkey init container. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "podSecurityContext": {
+                    "description": "Pod-level security context of Valkey. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the Valkey container. Idle Valkey used 6 MiB (measured with Docker); the task queue stays small, so raise the memory limit only for very large consumption runs. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "securityContext": {
+                    "description": "Container-level security context of the Valkey container and its init container. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                }
+            },
+            "additionalProperties": true
+        },
+        "volumeMounts": {
+            "description": "Additional volume mounts, using the Kubernetes `volumeMounts` syntax",
+            "type": "array"
+        },
+        "volumes": {
+            "description": "Additional volumes, using the Kubernetes `volumes` syntax",
+            "type": "array"
+        },
+        "webdav": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Deploy the WebDAV subchart on the consumption volume. Its user is `webdav.user.username` (default `admin`) with a generated password (`webdav.user.password`). Both pods mount the `ReadWriteOnce` consumption volume, so they must run on the same node, or the volume must be `ReadWriteMany`",
+                    "type": "boolean"
+                },
+                "persistence": {
+                    "type": "object",
+                    "properties": {
+                        "data": {
+                            "type": "object",
+                            "properties": {
+                                "existingClaim": {
+                                    "description": "Name of the consumption PVC mounted into WebDAV. Rendered with `tpl` in the webdav subchart, so it mirrors this chart's fullname (including its 63-character truncation) from the release name. Rendering fails if it does not name the consumption volume of this chart: set it to `\u003cfullname\u003e-consumption` when `nameOverride` or `fullnameOverride` is set, or to `persistence.consumption.existingClaim`",
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": true
+                }
+            },
+            "additionalProperties": true
+        },
+        "workerTimeout": {
+            "description": "Celery task hard time limit in seconds (`PAPERLESS_WORKER_TIMEOUT`). Paperless defaults to 1800 s. It also limits the LLM index build (`llmindex_index`); large embedding models on CPU can exceed it on the first build. Unset or `0` keeps the default",
+            "type": [
+                "integer",
+                "null"
+            ]
+        }
+    },
+    "additionalProperties": false
+}

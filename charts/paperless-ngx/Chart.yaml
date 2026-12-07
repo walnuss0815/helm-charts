@@ -1,10 +1,14 @@
 apiVersion: v2
 name: paperless-ngx
-description: A Helm chart for Kubernetes
+description: A Helm chart for Paperless-ngx, the document management system that scans, indexes and archives your paper documents
 type: application
 version: 4.0.3
 # renovate: image=ghcr.io/paperless-ngx/paperless-ngx
 appVersion: "3.4.2"
+home: https://docs.paperless-ngx.com
+sources:
+  - https://github.com/paperless-ngx/paperless-ngx
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com
@@ -16,19 +20,19 @@ dependencies:
     repository: https://valkey.io/valkey-helm/
     condition: valkey.enabled
   - name: webdav
-    version: "2.0.1"
+    version: "3.0.2"
     repository: https://walnuss0815.github.io/helm-charts
     condition: webdav.enabled
   - name: tika
-    version: "0.3.0"
+    version: "1.0.0"
     repository: https://walnuss0815.github.io/helm-charts
     condition: tika.enabled
   - name: gotenberg
-    version: "0.3.0"
+    version: "1.0.0"
     repository: https://walnuss0815.github.io/helm-charts
     condition: gotenberg.enabled
   - name: text-embeddings-inference
-    version: "0.1.2"
+    version: "2.0.0"
     repository: https://walnuss0815.github.io/helm-charts
     alias: embeddings
     condition: embeddings.enabled

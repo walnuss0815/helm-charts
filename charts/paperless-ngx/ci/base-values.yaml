@@ -1,2 +1,3 @@
-secretKey:
-  value: "ci-only: secret-key-not-for-production"
+# Only url is required: the secret key and the Redis password are generated,
+# and CloudNativePG creates the database and its password
+url: http://paperless.example.test

@@ -1,3 +1,67 @@
+{{- include "paperless-ngx.validateValues" . }}
+{{- $env := .Values.env | default dict }}
+{{- $chartEnv := dict
+  "PAPERLESS_URL" (tpl (toString .Values.url) .)
+  "PAPERLESS_DATA_DIR" "/volumes/data"
+  "PAPERLESS_MEDIA_ROOT" "/volumes/media"
+  "PAPERLESS_CONSUMPTION_DIR" "/volumes/consumption"
+  "PAPERLESS_OCR_LANGUAGE" (join "+" .Values.ocr.languages)
+  "PAPERLESS_DATE_PARSER_LANGUAGES" (join "+" .Values.parser.datetime)
+  "PAPERLESS_TIKA_ENABLED" .Values.tika.enabled
+  "PAPERLESS_CONVERT_TMPDIR" "/tmp/convert"
+  "PYTHONPYCACHEPREFIX" "/tmp/pycache"
+  "HF_HOME" "/tmp/huggingface"
+  "S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES" "1"
+  "S6_READ_ONLY_ROOT" "1"
+}}
+{{- if .Values.tika.enabled }}
+{{- $_ := set $chartEnv "PAPERLESS_TIKA_ENDPOINT" (printf "http://%s-tika:9998" .Release.Name) }}
+{{- end }}
+{{- if .Values.gotenberg.enabled }}
+{{- $_ := set $chartEnv "PAPERLESS_TIKA_GOTENBERG_ENDPOINT" (printf "http://%s-gotenberg:3000" .Release.Name) }}
+{{- end }}
+{{- with .Values.workerTimeout }}
+{{- $_ := set $chartEnv "PAPERLESS_WORKER_TIMEOUT" (int64 .) }}
+{{- end }}
+{{- if include "paperless-ngx.postgresUsed" . }}
+{{- $mode := include "paperless-ngx.databaseSslMode" . }}
+{{- $options := printf "sslmode=%s" $mode }}
+{{- if include "paperless-ngx.databaseCaMounted" . }}
+{{- $options = printf "%s,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt" $options }}
+{{- else if has $mode (list "verify-ca" "verify-full") }}
+{{- /* libpq otherwise looks for ~/.postgresql/root.crt */}}
+{{- $options = printf "%s,sslrootcert=system" $options }}
+{{- end }}
+{{- $_ := merge $chartEnv (dict "PAPERLESS_DBENGINE" "postgresql" "PAPERLESS_DBHOST" (include "paperless-ngx.databaseHost" .) "PAPERLESS_DBPORT" (include "paperless-ngx.databasePort" .) "PAPERLESS_DBNAME" .Values.postgres.database "PAPERLESS_DB_OPTIONS" $options) }}
+{{- end }}
+{{- if .Values.smtp.enabled }}
+{{- $_ := merge $chartEnv (dict "PAPERLESS_EMAIL_HOST" .Values.smtp.host "PAPERLESS_EMAIL_PORT" .Values.smtp.port "PAPERLESS_EMAIL_USE_TLS" .Values.smtp.useTLS "PAPERLESS_EMAIL_USE_SSL" .Values.smtp.useSSL "PAPERLESS_EMAIL_FROM" .Values.smtp.emailFrom) }}
+{{- end }}
+{{- if .Values.sso.enabled }}
+{{- $_ := merge $chartEnv (dict "PAPERLESS_APPS" "allauth.socialaccount.providers.openid_connect" "PAPERLESS_SOCIAL_AUTO_SIGNUP" .Values.sso.autoSignup) }}
+{{- end }}
+{{- $_ := set $chartEnv "PAPERLESS_AI_ENABLED" .Values.ai.enabled }}
+{{- if .Values.ai.enabled }}
+{{- $llm := .Values.ai.llm }}
+{{- $_ := merge $chartEnv (dict "PAPERLESS_AI_LLM_CONTEXT_SIZE" $llm.contextSize "PAPERLESS_AI_LLM_REQUEST_TIMEOUT" $llm.requestTimeout "PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS" $llm.allowInternalEndpoints "PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE" $llm.embedding.chunkSize "PAPERLESS_LLM_INDEX_TASK_CRON" .Values.ai.indexTaskCron) }}
+{{- range $name, $value := dict "PAPERLESS_AI_LLM_BACKEND" $llm.backend "PAPERLESS_AI_LLM_MODEL" $llm.model "PAPERLESS_AI_LLM_ENDPOINT" $llm.endpoint "PAPERLESS_AI_LLM_OUTPUT_LANGUAGE" $llm.outputLanguage }}
+{{- with $value }}
+{{- $_ := set $chartEnv $name . }}
+{{- end }}
+{{- end }}
+{{- with $llm.extraParams }}
+{{- $_ := set $chartEnv "PAPERLESS_AI_LLM_EXTRA_PARAMS" (mustToJson .) }}
+{{- end }}
+{{- if .Values.embeddings.enabled }}
+{{- $_ := merge $chartEnv (dict "PAPERLESS_AI_LLM_EMBEDDING_BACKEND" "openai-like" "PAPERLESS_AI_LLM_EMBEDDING_MODEL" ($llm.embedding.model | default .Values.embeddings.model.id) "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT" (printf "http://%s:%v/v1" (include "paperless-ngx.embeddings.fullname" .) .Values.embeddings.service.port)) }}
+{{- else }}
+{{- range $name, $value := dict "PAPERLESS_AI_LLM_EMBEDDING_BACKEND" $llm.embedding.backend "PAPERLESS_AI_LLM_EMBEDDING_MODEL" $llm.embedding.model "PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT" $llm.embedding.endpoint }}
+{{- with $value }}
+{{- $_ := set $chartEnv $name . }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,6 +70,7 @@ metadata:
     {{- include "paperless-ngx.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.replicaCount }}
+  # A new pod would wait for the ReadWriteOnce volumes held by the old one
   strategy:
     type: Recreate
   selector:
@@ -13,10 +78,11 @@ spec:
       {{- include "paperless-ngx.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "paperless-ngx.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
@@ -28,9 +94,18 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "paperless-ngx.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
@@ -42,180 +117,98 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 8000
               protocol: TCP
           env:
-            - name: PAPERLESS_URL
-              value: {{ tpl .Values.url . }}
+            {{- range $name, $value := $chartEnv }}
+            {{- if not (hasKey $env $name) }}
+            - name: {{ $name }}
+              value: {{ toString $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- if not (hasKey $env "PAPERLESS_SECRET_KEY") }}
             - name: PAPERLESS_SECRET_KEY
-              {{- if not (or .Values.secretKey.value (and .Values.secretKey.secretKeyRef.name .Values.secretKey.secretKeyRef.key)) }}
-              {{- fail "secretKey is required: set secretKey.value or secretKey.secretKeyRef.name and secretKey.secretKeyRef.key" }}
-              {{- end }}
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.secretKey) | indent 14 }}
-            - name: PAPERLESS_DATA_DIR
-              value: /volumes/data
-            - name: PAPERLESS_MEDIA_ROOT
-              value: /volumes/media
-            - name: PAPERLESS_CONSUMPTION_DIR
-              value: /volumes/consumption
-            {{- if .Values.database.enabled }}
-            - name: PAPERLESS_DBHOST
-              value: {{ .Values.database.host }}
-            - name: PAPERLESS_DBENGINE
-              value: {{ .Values.database.engine }}
-            - name: PAPERLESS_DBPORT
-              value: {{ .Values.database.port | quote }}
-            - name: PAPERLESS_DBNAME
-              value: {{ .Values.database.name }}
+              valueFrom:
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.secretKey "path" "secretKey" "key" "secret-key" "managedName" (include "paperless-ngx.fullname" $) "generatedName" (include "paperless-ngx.generatedSecretName" (dict "root" $ "purpose" "secret-key"))) | nindent 16 }}
+            {{- end }}
+            {{- if include "paperless-ngx.postgresUsed" . }}
+            {{- if not (hasKey $env "PAPERLESS_DBUSER") }}
             - name: PAPERLESS_DBUSER
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.database.username) | indent 14 }}
+              {{- include "paperless-ngx.databaseUsernameEnv" . | nindent 14 }}
+            {{- end }}
+            {{- if not (hasKey $env "PAPERLESS_DBPASS") }}
             - name: PAPERLESS_DBPASS
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.database.password) | indent 14 }}
+              {{- include "paperless-ngx.databasePasswordEnv" . | nindent 14 }}
             {{- end }}
+            {{- end }}
+            {{- if and (include "paperless-ngx.secretConfigured" .Values.redis.username) (not (hasKey $env "REDIS_USERNAME")) }}
+            - name: REDIS_USERNAME
+              valueFrom:
+                {{- include "paperless-ngx.redisUsernameRef" . | nindent 16 }}
+            {{- end }}
+            {{- if and (include "paperless-ngx.redisPasswordConfigured" .) (not (hasKey $env "REDIS_PASSWORD")) }}
+            - name: REDIS_PASSWORD
+              valueFrom:
+                {{- include "paperless-ngx.redisPasswordRef" . | nindent 16 }}
+            {{- end }}
+            {{- with pick $env "REDIS_USERNAME" "REDIS_PASSWORD" }}
+            {{- include "paperless-ngx.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+            {{- if not (hasKey $env "PAPERLESS_REDIS") }}
+            {{- $user := ternary "$(REDIS_USERNAME)" "" (or (hasKey $env "REDIS_USERNAME") (not (empty (include "paperless-ngx.secretConfigured" .Values.redis.username)))) }}
+            {{- $auth := "" }}
+            {{- if or (hasKey $env "REDIS_PASSWORD") (include "paperless-ngx.redisPasswordConfigured" .) }}
+            {{- $auth = printf "%s:$(REDIS_PASSWORD)@" $user }}
+            {{- end }}
+            # Kubernetes expands $(VAR) only for variables defined above
             - name: PAPERLESS_REDIS
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.valkeyKV.url) | indent 14 }}
-            {{- if .Values.smtp.enabled }}
-            - name: PAPERLESS_EMAIL_HOST
-              value: {{ .Values.smtp.host }}
-            - name: PAPERLESS_EMAIL_PORT
-              value: {{ .Values.smtp.port | quote }}
-            - name: PAPERLESS_EMAIL_USE_TLS
-              value: {{ .Values.smtp.useTLS | quote }}
-            - name: PAPERLESS_EMAIL_USE_SSL
-              value: {{ .Values.smtp.useSSL | quote }}
-            - name: PAPERLESS_EMAIL_FROM
-              value: {{ .Values.smtp.emailFrom }}
+              value: {{ printf "redis://%s%s:%v/%v" $auth (include "paperless-ngx.redisHost" .) .Values.redis.port .Values.redis.dbindex | quote }}
+            {{- end }}
+            {{- if and .Values.smtp.enabled (include "paperless-ngx.secretConfigured" .Values.smtp.username) (not (hasKey $env "PAPERLESS_EMAIL_HOST_USER")) }}
             - name: PAPERLESS_EMAIL_HOST_USER
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.smtp.username) | indent 14 }}
+              valueFrom:
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.smtp.username "path" "smtp.username" "key" "username" "managedName" (printf "%s-smtp" (include "paperless-ngx.fullname" $))) | nindent 16 }}
+            {{- end }}
+            {{- if and .Values.smtp.enabled (include "paperless-ngx.secretConfigured" .Values.smtp.password) (not (hasKey $env "PAPERLESS_EMAIL_HOST_PASSWORD")) }}
             - name: PAPERLESS_EMAIL_HOST_PASSWORD
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.smtp.password) | indent 14 }}
+              valueFrom:
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.smtp.password "path" "smtp.password" "key" "password" "managedName" (printf "%s-smtp" (include "paperless-ngx.fullname" $))) | nindent 16 }}
             {{- end }}
-            - name: PAPERLESS_OCR_LANGUAGE
-              value: {{ join "+" .Values.ocr.languages | quote }}
-            - name: PAPERLESS_DATE_PARSER_LANGUAGES
-              value: {{ join "+" .Values.parser.datetime | quote }}
-            - name: PAPERLESS_TIKA_ENABLED
-              value: {{ .Values.tika.enabled | quote }}
-            {{- if .Values.tika.enabled }}
-            - name: PAPERLESS_TIKA_ENDPOINT
-              value: "http://{{ .Release.Name }}-tika:9998"
-            {{- end }}
-            {{- if .Values.gotenberg.enabled }}
-            - name: PAPERLESS_TIKA_GOTENBERG_ENDPOINT
-              value: "http://{{ .Release.Name }}-gotenberg:3000"
-            {{- end }}
-            - name: PAPERLESS_CONVERT_TMPDIR
-              value: /tmp/convert
-            - name: PYTHONPYCACHEPREFIX
-              value: /tmp/pycache
-            - name: HF_HOME
-              value: /tmp/huggingface
-            - name: S6_YES_I_WANT_A_WORLD_WRITABLE_RUN_BECAUSE_KUBERNETES
-              value: "1"
-            - name: S6_READ_ONLY_ROOT
-              value: "1"
-            {{- with .Values.workerTimeout }}
-            - name: PAPERLESS_WORKER_TIMEOUT
-              value: {{ . | int64 | quote }}
-            {{- end }}
-            {{- range $key, $value := .Values.env }}
-            - name: {{ $key | quote }}
-              value: {{ tpl (toString $value) $ | quote }}
-            {{- end }}
-            {{- range $key, $value := .Values.envFrom }}
-            - name: {{ $key | quote }}
-              valueFrom: {{ toYaml $value | nindent 16 }}
-            {{- end }}
-            {{- if .Values.sso.enabled }}
-            {{- if not (or (hasKey (.Values.env | default dict) "PAPERLESS_APPS") (hasKey (.Values.envFrom | default dict) "PAPERLESS_APPS")) }}
-            - name: PAPERLESS_APPS
-              value: allauth.socialaccount.providers.openid_connect
-            {{- end }}
-            - name: PAPERLESS_SOCIAL_AUTO_SIGNUP
-              value: {{ .Values.sso.autoSignup | quote }}
+            {{- if and .Values.sso.enabled (not (hasKey $env "PAPERLESS_SOCIALACCOUNT_PROVIDERS")) }}
             - name: PAPERLESS_SOCIALACCOUNT_PROVIDERS
-              value: {{ mustToJson .Values.sso.config | quote }}
+              valueFrom:
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.sso.providers "path" "sso.providers" "key" "providers" "managedName" (printf "%s-sso" (include "paperless-ngx.fullname" $))) | nindent 16 }}
             {{- end }}
-            - name: PAPERLESS_AI_ENABLED
-              value: {{ .Values.ai.enabled | quote }}
-            {{- if .Values.ai.enabled }}
-            {{- if .Values.ai.llm.backend }}
-            - name: PAPERLESS_AI_LLM_BACKEND
-              value: {{ .Values.ai.llm.backend | quote }}
-            {{- end }}
-            {{- if .Values.ai.llm.model }}
-            - name: PAPERLESS_AI_LLM_MODEL
-              value: {{ .Values.ai.llm.model | quote }}
-            {{- end }}
-            {{- if or .Values.ai.llm.apiKey.value .Values.ai.llm.apiKey.secretKeyRef.name }}
+            {{- if and .Values.ai.enabled (include "paperless-ngx.secretConfigured" .Values.ai.llm.apiKey) (not (hasKey $env "PAPERLESS_AI_LLM_API_KEY")) }}
             - name: PAPERLESS_AI_LLM_API_KEY
-              {{- include "paperless-ngx.secretEnvVar" (dict "root" $ "secret" .Values.ai.llm.apiKey) | indent 14 }}
+              valueFrom:
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.ai.llm.apiKey "path" "ai.llm.apiKey" "key" "api-key" "managedName" (printf "%s-ai" (include "paperless-ngx.fullname" $))) | nindent 16 }}
             {{- end }}
-            {{- if .Values.ai.llm.endpoint }}
-            - name: PAPERLESS_AI_LLM_ENDPOINT
-              value: {{ .Values.ai.llm.endpoint | quote }}
-            {{- end }}
-            {{- if .Values.ai.llm.outputLanguage }}
-            - name: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE
-              value: {{ .Values.ai.llm.outputLanguage | quote }}
-            {{- end }}
-            - name: PAPERLESS_AI_LLM_CONTEXT_SIZE
-              value: {{ .Values.ai.llm.contextSize | quote }}
-            - name: PAPERLESS_AI_LLM_REQUEST_TIMEOUT
-              value: {{ .Values.ai.llm.requestTimeout | quote }}
-            - name: PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS
-              value: {{ .Values.ai.llm.allowInternalEndpoints | quote }}
-            {{- with .Values.ai.llm.extraParams }}
-            - name: PAPERLESS_AI_LLM_EXTRA_PARAMS
-              value: {{ mustToJson . | quote }}
-            {{- end }}
-            {{- if .Values.embeddings.enabled }}
-            {{- if or .Values.ai.llm.embedding.backend .Values.ai.llm.embedding.endpoint }}
-            {{- fail "ai.llm.embedding.backend and ai.llm.embedding.endpoint must be unset when embeddings.enabled is true" }}
-            {{- end }}
-            {{- if not .Values.ai.llm.allowInternalEndpoints }}
-            {{- fail "ai.llm.allowInternalEndpoints must be true when embeddings.enabled is true" }}
-            {{- end }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND
-              value: "openai-like"
-            - name: PAPERLESS_AI_LLM_EMBEDDING_MODEL
-              value: {{ .Values.ai.llm.embedding.model | default .Values.embeddings.model.id | quote }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT
-              value: "http://{{ include "paperless-ngx.embeddings.fullname" . }}:{{ .Values.embeddings.service.port }}/v1"
-            {{- with .Values.embeddings.apiKey }}
-            {{- if .secretKeyRef.name }}
+            {{- /* With embeddings.env.API_KEY the key is unknown here: set PAPERLESS_AI_LLM_EMBEDDING_API_KEY in env */}}
+            {{- if and .Values.ai.enabled .Values.embeddings.enabled .Values.embeddings.auth.enabled (not (hasKey (.Values.embeddings.env | default dict) "API_KEY")) (not (hasKey $env "PAPERLESS_AI_LLM_EMBEDDING_API_KEY")) }}
             - name: PAPERLESS_AI_LLM_EMBEDDING_API_KEY
               valueFrom:
-                secretKeyRef:
-                  name: {{ tpl .secretKeyRef.name $ | quote }}
-                  key: {{ tpl (required "embeddings.apiKey.secretKeyRef.key is required when embeddings.apiKey.secretKeyRef.name is set" .secretKeyRef.key) $ | quote }}
-            {{- else if .value }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_API_KEY
+                {{- include "paperless-ngx.embeddingsApiKeyRef" . | nindent 16 }}
+            {{- end }}
+            {{- /* Python sizes OCR threads from the node's CPUs, not the cgroup limit */}}
+            {{- if not (hasKey $env "PAPERLESS_THREADS_PER_WORKER") }}
+            - name: PAPERLESS_THREADS_PER_WORKER
               valueFrom:
-                secretKeyRef:
-                  name: {{ include "paperless-ngx.embeddings.fullname" $ | quote }}
-                  key: api-key
+                resourceFieldRef:
+                  resource: limits.cpu
+                  divisor: "1"
             {{- end }}
+            {{- with omit $env "REDIS_USERNAME" "REDIS_PASSWORD" }}
+            {{- include "paperless-ngx.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
-            {{- else }}
-            {{- if .Values.ai.llm.embedding.backend }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_BACKEND
-              value: {{ .Values.ai.llm.embedding.backend | quote }}
-            {{- end }}
-            {{- if .Values.ai.llm.embedding.model }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_MODEL
-              value: {{ .Values.ai.llm.embedding.model | quote }}
-            {{- end }}
-            {{- if .Values.ai.llm.embedding.endpoint }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT
-              value: {{ .Values.ai.llm.embedding.endpoint | quote }}
-            {{- end }}
-            {{- end }}
-            - name: PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE
-              value: {{ .Values.ai.llm.embedding.chunkSize | quote }}
-            - name: PAPERLESS_LLM_INDEX_TASK_CRON
-              value: {{ .Values.ai.indexTaskCron | quote }}
-            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -229,23 +222,42 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           volumeMounts:
+            # s6-overlay
             - name: run
               mountPath: /run
             - name: tmp
               mountPath: /tmp
-          {{- range $key, $value := .Values.persistence }}
-            - name: {{ $key }}
-              mountPath: /volumes/{{ $key }}
-          {{- end }}
+            {{- range $name, $_ := .Values.persistence }}
+            - name: {{ $name }}
+              mountPath: /volumes/{{ $name }}
+            {{- end }}
+            {{- if and (include "paperless-ngx.postgresUsed" .) (include "paperless-ngx.databaseCaMounted" .) }}
+            - name: db-ca
+              mountPath: /etc/paperless-ngx/db-ca
+              readOnly: true
+            {{- end }}
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       volumes:
         - name: run
-          emptyDir: {}
+          {{- include "paperless-ngx.emptyDir" "64Mi" | nindent 10 }}
         - name: tmp
-          emptyDir: {}
-        {{- range $key, $value := .Values.persistence }}
-        - name: {{ $key }}
-          persistentVolumeClaim:
-            claimName: '{{ include "paperless-ngx.fullname" $ }}-{{ $key }}'
+          {{- include "paperless-ngx.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
+        {{- range $name, $_ := .Values.persistence }}
+        - name: {{ $name }}
+          {{- include "paperless-ngx.volumeSource" (dict "root" $ "name" $name "shared" (and (eq $name "consumption") $.Values.webdav.enabled)) | nindent 10 }}
+        {{- end }}
+        {{- if and (include "paperless-ngx.postgresUsed" .) (include "paperless-ngx.databaseCaMounted" .) }}
+        - name: db-ca
+          secret:
+            secretName: {{ include "paperless-ngx.databaseCaSecretName" . }}
+            items:
+              - key: {{ include "paperless-ngx.databaseCaSecretKey" . }}
+                path: ca.crt
+        {{- end }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -257,5 +269,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

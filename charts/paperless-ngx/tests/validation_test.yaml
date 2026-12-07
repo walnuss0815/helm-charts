@@ -1,0 +1,67 @@
+suite: validation
+release:
+  name: test
+set:
+  url: https://paperless.example.test
+templates:
+  - deployment.yaml
+  - secret.yaml
+tests:
+  - it: WebDAV mounts the consumption volume by default
+    template: deployment.yaml
+    set:
+      webdav.enabled: true
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: WebDAV with a fullnameOverride and the default claim fails
+    template: deployment.yaml
+    set:
+      webdav.enabled: true
+      fullnameOverride: docs
+    asserts:
+      - failedTemplate:
+          errorMessage: 'webdav.persistence.data.existingClaim must name the consumption volume of this chart: set it to "docs-consumption" (got "test-paperless-ngx-consumption")'
+
+  - it: WebDAV with an existing consumption claim and the default claim fails
+    template: deployment.yaml
+    set:
+      webdav.enabled: true
+      persistence.consumption.existingClaim: inbox
+    asserts:
+      - failedTemplate:
+          errorMessage: 'webdav.persistence.data.existingClaim must name the consumption volume of this chart: set it to "inbox" (got "test-paperless-ngx-consumption")'
+
+  - it: WebDAV with a matching claim
+    template: deployment.yaml
+    set:
+      webdav.enabled: true
+      fullnameOverride: docs
+      webdav.persistence.data.existingClaim: docs-consumption
+      valkey.auth.usersExistingSecret: docs-redis-password-generated
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: embeddings needs the AI features
+    template: deployment.yaml
+    set:
+      embeddings.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "embeddings.enabled requires ai.enabled: true (the embeddings server is only used by the AI features)"
+
+  - it: secretKeyRef.key without name fails
+    template: deployment.yaml
+    set:
+      smtp.password.secretKeyRef.key: k
+    asserts:
+      - failedTemplate:
+          errorMessage: "smtp.password.secretKeyRef.name is required when smtp.password.secretKeyRef.key is set"
+
+  - it: secretKeyRef.name without key fails for every secret object
+    template: deployment.yaml
+    set:
+      redis.username.secretKeyRef.name: r
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.username.secretKeyRef.key is required when redis.username.secretKeyRef.name is set"

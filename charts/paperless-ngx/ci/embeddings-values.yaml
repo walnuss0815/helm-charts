@@ -1,5 +1,6 @@
-secretKey:
-  value: "ci-only-secret-key-not-for-production"
+# The AI features with the bundled embeddings server and its generated API
+# key, which the chart passes to Paperless-ngx
+url: http://paperless.example.test
 
 ai:
   enabled: true
@@ -8,3 +9,5 @@ embeddings:
   enabled: true
   model:
     id: sentence-transformers/all-MiniLM-L6-v2
+  auth:
+    enabled: true

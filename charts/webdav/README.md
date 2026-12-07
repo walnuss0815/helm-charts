@@ -4,14 +4,59 @@
 
 WebDAV server (hacdias/webdav) with a persistent data volume
 
+**Homepage:** <https://github.com/hacdias/webdav>
+
 ## Maintainers
 
-| Name | Email | Url |
+| Name | Email | URL |
 | ---- | ------ | --- |
 | walnuss0815 | <walnuss0815@gmail.com> | <https://github.com/walnuss0815> |
 
+## Source Code
+
+* <https://github.com/hacdias/webdav>
+* <https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav>
+
 WebDAV server that serves a persistent data volume. The handbrake-web and
 paperless-ngx charts use it as a subchart to expose their volumes.
+
+## Prerequisites
+
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `user.password` | `user.password.value` or `user.password.secretKeyRef` (or `generate: false` together with one of them) |
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) | `httpRoute.enabled` |
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
 
 ## Values
 
@@ -19,7 +64,7 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| replicaCount | int | `1` | Number of pod replicas |
+| replicaCount | int | `1` | Number of pod replicas. Must be `1`: the server keeps WebDAV file locks in memory per pod |
 | image.repository | string | `"hacdias/webdav"` | Container image repository |
 | image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | image.tag | string | `""` | Image tag. Defaults to the chart's `appVersion` if not set |
@@ -33,24 +78,12 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 | podAnnotations | object | `{}` | Annotations to add to the pod |
 | podLabels | object | `{}` | Labels to add to the pod |
 
-### Application
-
-| Key | Type | Default | Description |
-|-----|------|---------|-------------|
-| user.username.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the server as `USER_USERNAME`, required while `config.users` references `{env}USER_USERNAME` |
-| user.username.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| user.username.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
-| user.password.value | string | `""` | Plain-text value, stored in a chart-managed Secret and referenced through `secretKeyRef`, never written into the pod spec. Ignored if `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the server as `USER_PASSWORD`, required while `config.users` references `{env}USER_PASSWORD` |
-| user.password.secretKeyRef.name | string | `""` | Name of an existing Secret |
-| user.password.secretKeyRef.key | string | `""` | Key within the Secret. Required if `name` is set |
-| config | object | `{"behindProxy":true,"cors":{"enabled":false},"debug":false,"directory":"/data","log":{"format":"json"},"noSniff":false,"permissions":"CRUD","port":6060,"users":[{"password":"{env}USER_PASSWORD","username":"{env}USER_USERNAME"}]}` | WebDAV server configuration, rendered as the server's `config.yml`. `config.port` is the container's listen port |
-
 ### Security
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes the data volume writable for that user. Helm merges maps: set a key to `null` to remove it, or the whole value to `null` |
-| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context. The server only writes to the data volume, so the root filesystem is read-only |
+| podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch"}` | Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes the data volume writable for that user. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`. See [Value shapes](#value-shapes) |
+| securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | Container-level security context. The server only writes to the data volume, so the root filesystem is read-only. See [Value shapes](#value-shapes) |
 
 ### Networking
 
@@ -58,6 +91,7 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 |-----|------|---------|-------------|
 | service.type | string | `"ClusterIP"` | Kubernetes Service type |
 | service.port | int | `6060` | Service port. The container listens on `config.port` |
+| service.annotations | object | `{}` | Annotations to add to the Service |
 | ingress.enabled | bool | `false` | Specifies whether an Ingress should be created |
 | ingress.className | string | `""` | Ingress class name |
 | ingress.annotations | object | `{}` | Annotations to add to the Ingress |
@@ -66,16 +100,16 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 | httpRoute.enabled | bool | `false` | Specifies whether a Gateway API HTTPRoute should be created |
 | httpRoute.annotations | object | `{}` | Annotations to add to the HTTPRoute |
 | httpRoute.parentRefs | list | `[{"name":"gateway","sectionName":"http"}]` | Gateways the HTTPRoute attaches to |
-| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches |
+| httpRoute.hostnames | list | `["chart-example.local"]` | Hostnames the HTTPRoute matches. Each entry is rendered with `tpl` |
 | httpRoute.rules | list | `[{"matches":[{"path":{"type":"PathPrefix","value":"/"}}]}]` | HTTPRoute rules, e.g. path matches and filters |
 
 ### Resources
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | CPU and memory requests and the memory limit of the container. Set `limits` to `null` to remove the memory limit |
-| livenessProbe | object | `{}` | Liveness probe configuration. Empty (`{}`) disables the probe |
-| readinessProbe | object | `{}` | Readiness probe configuration. Empty (`{}`) disables the probe |
+| resources | object | `{"limits":{"cpu":"1","memory":"128Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | CPU and memory requests and limits of the container. The CPU limit is a whole core, because the Go runtime (1.25 or newer) sizes its threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes) |
+| livenessProbe | object | `{"tcpSocket":{"port":"http"}}` | Liveness probe configuration. Empty (`{}`) disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
+| readinessProbe | object | `{"tcpSocket":{"port":"http"}}` | Readiness probe configuration. Empty (`{}`) disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
 
 ### Environment
 
@@ -90,11 +124,12 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 |-----|------|---------|-------------|
 | persistence.data.enabled | bool | `true` | Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used |
 | persistence.data.existingClaim | string | `""` | Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl` |
-| persistence.data.keep | bool | `true` | Keep the created PersistentVolumeClaim when the release is uninstalled (`helm.sh/resource-policy: keep`) |
-| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim |
+| persistence.data.annotations | object | `{}` | Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled |
+| persistence.data.labels | object | `{}` | Labels to add to the PersistentVolumeClaim |
 | persistence.data.storageClass | string | `""` | Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: ""` |
 | persistence.data.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
 | persistence.data.size | string | `"1Gi"` | Size of the PersistentVolumeClaim |
+| persistence.data.sizeLimit | string | `"1Gi"` | Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set |
 | volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
 | volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
 
@@ -105,12 +140,53 @@ paperless-ngx charts use it as a subchart to expose their volumes.
 | nodeSelector | object | `{}` | Node labels for pod assignment |
 | tolerations | list | `[]` | Tolerations for pod assignment |
 | affinity | object | `{}` | Affinity rules for pod assignment |
+| topologySpreadConstraints | list | `[]` | Topology spread constraints for pod assignment |
+| priorityClassName | string | `""` | Priority class name of the pod |
+| terminationGracePeriodSeconds | int | `30` | Seconds the pod gets to shut down before it is killed |
 
 ### Extras
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| initContainers | list | `[]` | Additional init containers, using the Kubernetes `initContainers` syntax. The list is rendered with `tpl` |
 | extraManifests | list | `[]` | Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl` |
+
+### Application
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| user.username | object | `admin` | Username of the WebDAV user, exposed to the server as `USER_USERNAME` and required while `config.users` references `{env}USER_USERNAME`. See [Value shapes](#value-shapes) |
+| user.password | object | generated | Password of the WebDAV user, exposed to the server as `USER_PASSWORD` and required while `config.users` references `{env}USER_PASSWORD`. A generated password is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes) |
+| config | object | `{"behindProxy":true,"cors":{"enabled":false},"debug":false,"directory":"/data","log":{"format":"json"},"noSniff":false,"permissions":"CRUD","port":6060,"users":[{"password":"{env}USER_PASSWORD","username":"{env}USER_USERNAME"}]}` | WebDAV server configuration, rendered as the server's `config.yml`. `config.port` is the container's listen port |
+
+## Upgrading to v3.0.0
+
+Before upgrading, keep the data volume. `persistence.data.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaim. The key is removed, so the next upgrade drops the annotation and `helm uninstall` would delete your data. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for unknown keys and for wrong types, for example `user.username: admin` (use `user.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. The PVC name, access modes and size are unchanged.
+
+Behaviour changes:
+
+- `replicaCount` above `1` fails rendering. The server keeps WebDAV locks in memory per process, so a second pod rejects the lock tokens of the first (HTTP 412).
+- `user.password.generate` is `true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates the password (see [Prerequisites](#prerequisites)). Existing releases always set a password, so nothing changes for them.
+- `user.username.value` defaults to `admin`.
+- `USER_USERNAME` and `USER_PASSWORD` are set only while `config.users` references `{env}USER_USERNAME` or `{env}USER_PASSWORD` and `env` does not set the variable.
+- `livenessProbe` and `readinessProbe` check the TCP port `http`. Every path of the server requires authentication, so there is no HTTP probe. They were disabled before.
+- `resources.limits.cpu` is `1`. There was no CPU limit before.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `httpRoute.hostnames` are rendered with `tpl`.
+- New keys: `service.annotations`, `persistence.data.labels`, `persistence.data.sizeLimit` (size limit of the `emptyDir`, default `1Gi`), `initContainers`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
 
 ## Upgrading to v2.0.0
 

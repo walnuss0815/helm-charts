@@ -539,7 +539,7 @@
                                     "type": "boolean"
                                 },
                                 "instanceSidecarConfiguration": {
-                                    "description": "Barman Cloud sidecar settings of the `ObjectStore`: `resources` and the other fields of the plugin's `instanceSidecarConfiguration`",
+                                    "description": "Barman Cloud sidecar settings of the `ObjectStore`: `resources` and the other fields of the plugin's `instanceSidecarConfiguration`. The default resources are not measured: the plugin documents no numbers, so they are sized for reported backup peaks. An OOM-killed sidecar stops WAL archiving",
                                     "type": "object",
                                     "additionalProperties": true
                                 },
@@ -784,7 +784,7 @@
             "additionalProperties": false
         },
         "priorityClassName": {
-            "description": "Priority class name of the pods",
+            "description": "Priority class name of the pod",
             "type": "string"
         },
         "readinessProbe": {
@@ -972,7 +972,7 @@
             }
         },
         "topologySpreadConstraints": {
-            "description": "Topology spread constraints, e.g. to spread replicas across nodes. The list is rendered with `tpl`",
+            "description": "Topology spread constraints for pod assignment. The list is rendered with `tpl`",
             "type": "array",
             "items": {
                 "additionalProperties": true

@@ -562,7 +562,7 @@ postgres:
 | `bootstrapAdmin.client.clientId: temp-admin` | `bootstrapAdmin.client.clientId.value: temp-admin` |
 | `serviceMonitor.honorLabels` | removed, no replacement |
 
-The values are now validated by `values.schema.json`: rendering fails for removed keys such as `postgres.keep`, for unknown keys and for wrong types, for example `postgres.username: keycloak` (use `postgres.username.value`). The `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged.
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `postgres.keep`, for unknown keys and for wrong types, for example `postgres.username: keycloak` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`; `postgres.port` must be a number. The `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged.
 
 Behaviour changes:
 

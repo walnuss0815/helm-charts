@@ -1,0 +1,27 @@
+suite: backup
+release:
+  name: test
+set:
+  keycloak.hostname: https://sso.example.test
+templates:
+  - postgres-backup.yaml
+tests:
+  - it: Barman Cloud sidecar has room for backup peaks
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration:
+        destinationPath: s3://bucket/path
+    asserts:
+      - isKind:
+          of: ObjectStore
+        documentIndex: 0
+      - equal:
+          path: spec.instanceSidecarConfiguration.resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+        documentIndex: 0

@@ -48,7 +48,7 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
 
 ### Resources
 
@@ -108,8 +108,8 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | resources | object | `{"limits":{"cpu":"1","memory":"128Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | CPU and memory requests and limits of the container. The CPU limit is a whole core, because the Go runtime (1.25 or newer) sizes its threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes) |
-| livenessProbe | object | `{"tcpSocket":{"port":"http"}}` | Liveness probe configuration. Empty (`{}`) disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
-| readinessProbe | object | `{"tcpSocket":{"port":"http"}}` | Readiness probe configuration. Empty (`{}`) disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
+| livenessProbe | object | `{"tcpSocket":{"port":"http"}}` | Liveness probe configuration. `null` disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
+| readinessProbe | object | `{"tcpSocket":{"port":"http"}}` | Readiness probe configuration. `null` disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
 
 ### Environment
 

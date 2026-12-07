@@ -56,7 +56,7 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
 
 ### Resources
 
@@ -600,9 +600,9 @@ SMTP or an external database with `networkPolicy.egress.extraEgress`.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | resources | object | `{"limits":{"cpu":"2","memory":"1Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | CPU and memory requests and limits of the container. The JVM sizes its heap relative to the memory limit and its thread pools from the CPU limit, so keep both. Use at least `2Gi` of memory for production. See [Value shapes](#value-shapes) |
-| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health/started","port":"management"},"periodSeconds":5,"timeoutSeconds":2}` | Startup probe configuration. Empty (`{}`) disables the probe. Paths of probes on the `management` port are prefixed with `keycloak.httpRelativePath` and the scheme follows `tls.enabled`. See [Value shapes](#value-shapes) |
-| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/live","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Liveness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes) |
-| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/ready","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Readiness probe configuration. Empty (`{}`) disables the probe. See [Value shapes](#value-shapes) |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/health/started","port":"management"},"periodSeconds":5,"timeoutSeconds":2}` | Startup probe configuration. `null` disables the probe. Paths of probes on the `management` port are prefixed with `keycloak.httpRelativePath` and the scheme follows `tls.enabled`. See [Value shapes](#value-shapes) |
+| livenessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/live","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Liveness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes) |
+| readinessProbe | object | `{"failureThreshold":3,"httpGet":{"path":"/health/ready","port":"management"},"periodSeconds":10,"timeoutSeconds":2}` | Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes) |
 | autoscaling.enabled | bool | `false` | Specifies whether a Horizontal Pod Autoscaler should be created. Requires at least one of the two utilization targets |
 | autoscaling.minReplicas | int | `2` | Minimum number of replicas |
 | autoscaling.maxReplicas | int | `4` | Maximum number of replicas |

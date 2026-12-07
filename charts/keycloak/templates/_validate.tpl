@@ -135,11 +135,14 @@ Fail the render on invalid or incomplete values. Included once by deployment.yam
 {{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") -}}
 {{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" -}}
 {{- end -}}
-{{- if not (has (include "keycloak.databaseTlsMode" .) (list "disabled" "verify-server")) -}}
-{{- fail (printf "postgres.tls.mode must be disabled, verify-server or empty, got %q" (toString $pg.tls.mode)) -}}
+{{- if not (has (include "keycloak.databaseSslMode" .) (list "disable" "allow" "prefer" "require" "verify-ca" "verify-full")) -}}
+{{- fail (printf "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got %q" (toString $pg.sslMode)) -}}
 {{- end -}}
-{{- if and (eq (include "keycloak.databaseTlsMode" .) "verify-server") (not (include "keycloak.databaseCaSecretName" .)) -}}
-{{- fail "postgres.tls.caSecretKeyRef.name is required for postgres.tls.mode verify-server with an external database" -}}
+{{- if and (eq (include "keycloak.databaseSslMode" .) "verify-ca") (not (include "keycloak.databaseCaSecretName" .)) -}}
+{{- fail "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database" -}}
+{{- end -}}
+{{- if regexMatch "(?i)(^|[?&])sslmode=" (toString $pg.urlProperties) -}}
+{{- fail "postgres.urlProperties must not contain sslmode: use postgres.sslMode" -}}
 {{- end -}}
 
 {{- if $pg.enabled -}}

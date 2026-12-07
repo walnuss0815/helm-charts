@@ -192,6 +192,24 @@ entries:
   gotenberg:
   - apiVersion: v2
     appVersion: "8.40"
+    created: "2026-12-07T14:57:19.588064651Z"
+    description: Gotenberg API for converting documents to PDF
+    digest: 836414d6e6bed53f48b321e4a7331f12d47e1f097968df26cdec735c53aa2668
+    home: https://github.com/gotenberg/gotenberg
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: gotenberg
+    sources:
+    - https://github.com/gotenberg/gotenberg
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/gotenberg-1.0.0/gotenberg-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
+    appVersion: "8.40"
     created: "2026-12-01T13:55:14.739894487Z"
     description: Gotenberg API for converting documents to PDF
     digest: 2fb72d7051a141656e05926d5638716104c02170b6c6c232427ab181fea6035d
@@ -5803,6 +5821,25 @@ entries:
   tika:
   - apiVersion: v2
     appVersion: 3.4.0.0-full
+    created: "2026-12-07T14:57:19.80078036Z"
+    description: Apache Tika server for extracting text and metadata from documents
+    digest: 7caff25fe468adade9af522983582c1e530319f3d37442876e4827a1f16c10b1
+    home: https://tika.apache.org/
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tika
+    sources:
+    - https://github.com/apache/tika-docker
+    - https://github.com/apache/tika
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tika
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tika-1.0.0/tika-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
+    appVersion: 3.4.0.0-full
     created: "2026-12-01T13:55:14.952487399Z"
     description: Apache Tika server for extracting text and metadata from documents
     digest: 153ee6ff5848f964ca6e56654e2fa57c4fed4db19cc22ca6108e3bbbb42c85bb
@@ -6328,4 +6365,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-07T14:56:19.852660698Z"
+generated: "2026-12-07T14:57:19.801247302Z"

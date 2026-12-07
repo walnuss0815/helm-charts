@@ -167,7 +167,7 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "2"
     memory: 2Gi
 
-# -- Startup probe configuration. Empty (`{}`) disables the probe. Chromium
+# -- Startup probe configuration. `null` disables the probe. Chromium
 # and LibreOffice start with the API if `CHROMIUM_AUTO_START` or
 # `LIBREOFFICE_AUTO_START` is `true`, which takes up to 30 seconds. See
 # [Value shapes](#value-shapes)
@@ -179,7 +179,7 @@ startupProbe:  # @schema additionalProperties: true; skipProperties
   periodSeconds: 2
   failureThreshold: 30
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe. See
+# -- Liveness probe configuration. `null` disables the probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources
 livenessProbe:  # @schema additionalProperties: true; skipProperties
@@ -187,7 +187,7 @@ livenessProbe:  # @schema additionalProperties: true; skipProperties
     path: /health
     port: http
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe. See
+# -- Readiness probe configuration. `null` disables the probe. See
 # [Value shapes](#value-shapes)
 # @section -- Resources
 readinessProbe:  # @schema additionalProperties: true; skipProperties

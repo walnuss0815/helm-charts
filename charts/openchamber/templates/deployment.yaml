@@ -9,8 +9,8 @@ metadata:
   labels:
     {{- include "openchamber.labels" . | nindent 4 }}
 spec:
-  # OpenChamber keeps its state on local disk and can only run as one replica.
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
+  # OpenChamber keeps its state on local disk and runs as a single process
   strategy:
     type: Recreate
   selector:
@@ -37,6 +37,10 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "openchamber.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -64,7 +68,8 @@ spec:
               cpu: 10m
               memory: 16Mi
             limits:
-              memory: 64Mi
+              cpu: "1"
+              memory: 32Mi
           volumeMounts:
             - name: data
               mountPath: {{ $home }}/.ssh
@@ -74,7 +79,7 @@ spec:
               readOnly: true
         {{- end }}
         {{- with .Values.initContainers }}
-        {{- toYaml . | nindent 8 }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
         {{- end }}
       {{- end }}
       containers:
@@ -150,11 +155,21 @@ spec:
             - name: data
               mountPath: {{ $home }}/.ssh
               subPath: ssh
+            - name: home-cache
+              mountPath: {{ $home }}/.cache
+            {{- /* Nested in home-cache, so it must come after it */}}
             {{- if .Values.persistence.cache.enabled }}
             - name: data
               mountPath: {{ $home }}/.cache/opencode
               subPath: opencode-cache
+            {{- else }}
+            - name: opencode-cache
+              mountPath: {{ $home }}/.cache/opencode
             {{- end }}
+            - name: home-npm
+              mountPath: {{ $home }}/.npm
+            - name: home-npm-global
+              mountPath: {{ $home }}/.npm-global
             - name: workspaces
               mountPath: {{ $home }}/workspaces
             - name: tmp
@@ -178,7 +193,17 @@ spec:
         - name: workspaces
           {{- include "openchamber.volumeSource" (dict "root" $ "name" "workspaces") | nindent 10 }}
         - name: tmp
-          emptyDir: {}
+          {{- include "openchamber.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
+        - name: home-cache
+          {{- include "openchamber.emptyDir" "2Gi" | nindent 10 }}
+        - name: home-npm
+          {{- include "openchamber.emptyDir" "2Gi" | nindent 10 }}
+        - name: home-npm-global
+          {{- include "openchamber.emptyDir" "1Gi" | nindent 10 }}
+        {{- if not .Values.persistence.cache.enabled }}
+        - name: opencode-cache
+          {{- include "openchamber.emptyDir" .Values.persistence.cache.sizeLimit | nindent 10 }}
+        {{- end }}
         {{- if .Values.opencode.config }}
         - name: opencode-config
           configMap:
@@ -204,10 +229,10 @@ spec:
         {{- if $sshKeyEnabled }}
         - name: ssh-key
           secret:
-            secretName: {{ include "openchamber.secretRefName" (dict "ref" $sshKey.secretKeyRef "ctx" $) }}
+            secretName: {{ tpl $sshKey.secretKeyRef.name $ | quote }}
             defaultMode: 0400
             items:
-              - key: {{ include "openchamber.secretRefKey" (dict "ref" $sshKey.secretKeyRef "ctx" $) }}
+              - key: {{ tpl $sshKey.secretKeyRef.key $ | quote }}
                 path: id_ed25519
         {{- end }}
         {{- with .Values.volumes }}
@@ -223,5 +248,9 @@ spec:
       {{- end }}
       {{- with .Values.tolerations }}
       tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -18,27 +18,62 @@
 > read every credential stored in it. Keep the UI password enabled and expose
 > the service only over HTTPS.
 
-### Required
+## Prerequisites
 
-- A UI password via `auth.uiPassword.value` or `auth.uiPassword.secretKeyRef`.
-  Rendering fails without one unless `auth.uiPassword.enabled` is explicitly
-  set to `false`.
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `auth.uiPassword` | `auth.uiPassword.value` or `auth.uiPassword.secretKeyRef` (or `generate: false` together with one of them), or `auth.enabled: false` |
 
 ### Optional
 
-- An Ingress controller or [Gateway API](https://gateway-api.sigs.k8s.io/) implementation
-- A default StorageClass for the persistent volumes (`persistence.data` and `persistence.workspaces`)
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | a generated `auth.jwt.secret` with `auth.jwt.enabled: true` (avoid it with `auth.jwt.secret.value` or `auth.jwt.secret.secretKeyRef`, or `generate: false` together with one of them) |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `httpRoute.enabled` |
+
+The persistent volumes (`persistence.data` and `persistence.workspaces`) need a default StorageClass or `storageClass` set.
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in the Secret `<fullname>` the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-ui-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+The chart-managed Secret `<fullname>` holds the keys `ui-password`, `jwt-secret`, `tunnel-token`, `ngrok-authtoken` and `jev-api-key`; the generated Secrets are `<fullname>-ui-password-generated` (key `ui-password`) and `<fullname>-jwt-secret-generated` (key `jwt-secret`). The tunnel token, the ngrok token and the Jev API key are external credentials: they have no `generate`.
+
+`ssh.privateKey` is not a secret object. It takes only `secretKeyRef`, because a private key in `values.yaml` would end up in the Helm release and in git. See [SSH key](#ssh-key).
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it, for example `httpGet: null` before you set an `exec` probe.
+
+All probes call `/health`, which needs no password. It answers `200` even if the bundled OpenCode failed to start, so readiness does not reflect OpenCode.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
 
 ## Container image
 
-OpenChamber does not publish an official container image. The chart defaults
-to [`ghcr.io/coyotle/openchamber`](https://github.com/coyotle/openchamber), a
-community image built daily from the unmodified upstream `Dockerfile` for every
-upstream release (`linux/amd64`, `linux/arm64`). Override `image.repository`
-to use your own build of the upstream `Dockerfile`.
+The chart uses the official image
+[`ghcr.io/openchamber/openchamber`](https://github.com/openchamber/openchamber/pkgs/container/openchamber)
+(`linux/amd64`, `linux/arm64`). Its tags have no `v` prefix (`2.9.0`), and so
+does the `appVersion` of the chart.
 
 The chart starts the server from `packages/web/build/bin/cli.js`, which exists
-from OpenChamber v2.7.3. A pinned `image.tag` must be v2.7.3 or newer.
+from OpenChamber v2.7.3. A pinned `image.tag` must be 2.7.3 or newer.
 
 ## Quick start
 
@@ -48,10 +83,6 @@ auth:
     secretKeyRef:
       name: openchamber-auth
       key: ui-password
-  jwtSecret:
-    secretKeyRef:
-      name: openchamber-auth
-      key: jwt-secret
 
 # Model provider API keys, e.g. ANTHROPIC_API_KEY
 envFrom:
@@ -59,23 +90,61 @@ envFrom:
       name: openchamber-provider-keys
 ```
 
+Without `auth.uiPassword` the External Secrets Operator generates the password
+(see [Prerequisites](#prerequisites)); the notes printed by `helm install` show
+how to read it.
+
 ## Persistence
 
 Two volumes are used and both are enabled by default. When a volume is
 disabled (`persistence.<name>.enabled: false`) and has no `existingClaim`, an
-`emptyDir` takes its place and its content is lost whenever the pod is replaced.
+`emptyDir` limited by `persistence.<name>.sizeLimit` takes its place and its
+content is lost whenever the pod is replaced.
 
 | Volume | Path in the container | Content |
 |--------|-----------------------|---------|
-| `data` | `~/.config/openchamber` | Settings, project settings, passkeys, paired devices, GitHub/Linear tokens, environment variables set in the UI, session goals, themes, extensions, speech models, chats without a project |
+| `data` | `~/.config/openchamber` | Settings, project settings, passkeys, paired devices, GitHub/Linear tokens, environment variables set in the UI, session goals, themes, extensions, speech models, chats without a project, the global Git config (`gitconfig`) |
 | `data` | `~/.config/opencode` | OpenCode config, agents, commands, skills and plugins created in the UI |
 | `data` | `~/.local/share/opencode` | Provider credentials (`auth.json`), session and message history, logs, undo snapshots |
 | `data` | `~/.local/state/opencode` | Recently used models, prompt history |
 | `data` | `~/.ssh` | SSH key generated on first start (or provided via `ssh.privateKey`) |
-| `data` | `~/.cache/opencode` | Only with `persistence.cache.enabled`: downloaded provider SDKs and plugins |
+| `data` | `~/.cache/opencode` | Downloaded provider SDKs and plugins, with `persistence.cache.enabled` (default). Otherwise an `emptyDir` of `persistence.cache.sizeLimit` |
 | `workspaces` | `~/workspaces` | Cloned repositories, worktrees, dependencies and build output |
 
 The `data` volume contains credentials; treat its backups accordingly.
+`persistence.cache` creates no volume of its own: the cache is a subPath
+(`opencode-cache`) of the `data` volume, so that volume (5Gi by default) also
+holds it.
+
+## Read-only root filesystem
+
+The root filesystem of the container is read-only. OpenCode does not start
+without a writable `~/.cache/opencode`, and agents and their tools write to
+several places in the home directory, so these paths are volumes:
+
+| Path | Volume | Limit |
+|------|--------|-------|
+| `/tmp` | `emptyDir` | `tmpSizeLimit` (`1Gi`) |
+| `~/.cache` | `emptyDir`, e.g. for Bun and tool caches | `2Gi` |
+| `~/.npm` | `emptyDir`, the npm cache | `2Gi` |
+| `~/.npm-global` | `emptyDir`, the prefix of `npm install -g` | `1Gi` |
+| the paths of [Persistence](#persistence) | PersistentVolumeClaims | their size |
+
+The content of the `emptyDir`s is lost when the pod restarts, and the kubelet evicts a pod that exceeds a limit. Git writes its global config (`git config --global`) to `~/.config/openchamber/gitconfig` on the `data` volume: the chart sets `GIT_CONFIG_GLOBAL` to that file, unless `env` sets it.
+
+Checked with the image under these settings: OpenChamber and OpenCode start, `npm i`, `npm i -g`, `bun add`, `git config --global` and a commit work.
+
+Everything else stays read-only, for example `pip install --user` (`~/.local/bin`, `~/.local/lib`), `~/.bun`, `~/.bash_history`, `~/.gitconfig` and other directories in `~/.config`. Add a volume for what your tools need:
+
+```yaml
+volumes:
+  - name: bun
+    emptyDir:
+      sizeLimit: 1Gi
+volumeMounts:
+  - name: bun
+    mountPath: /home/openchamber/.bun
+```
 
 ## Reverse proxy requirements
 
@@ -117,6 +186,10 @@ With an Ingress, `OPENCHAMBER_LAN_URL` is derived from the first host so device
 pairing links point to it (wildcard hosts are skipped). With an HTTPRoute or a
 wildcard Ingress host, set `openchamber.lanUrl`.
 
+Behind a proxy, OpenChamber counts all users as one client for its failed-login
+limit unless it knows the proxy: set `env.OPENCHAMBER_TRUSTED_PROXIES` (see the
+[environment variables](https://github.com/openchamber/openchamber/blob/main/packages/docs/content/docs/environment.mdx)).
+
 ## Running without a UI password
 
 Only do this behind an authenticating proxy (e.g. oauth2-proxy) or on a fully
@@ -124,12 +197,20 @@ trusted network:
 
 ```yaml
 auth:
-  uiPassword:
-    enabled: false
+  enabled: false
 ```
 
 The chart then sets `OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN=true`, without which
 OpenChamber refuses to listen on all interfaces without authentication.
+`auth.uiPassword` must stay unset: rendering fails if it is set while
+`auth.enabled` is `false`.
+
+Without a password, OpenChamber answers `403` (also for `/health`) to requests
+whose `Host` header is a public domain name, unless it is the host of
+`OPENCHAMBER_LAN_URL`. With an HTTPRoute, or an Ingress without a usable first
+host, set `openchamber.lanUrl` to the external URL, otherwise every request
+through the route fails. Requests to the Service by its in-cluster name, as
+the test pod does, are not affected.
 
 ## SSH key
 
@@ -145,6 +226,10 @@ ssh:
       key: id_ed25519
 ```
 
+An init container copies the key to `~/.ssh/id_ed25519` with mode 0600. The
+key has no `value` field on purpose: a private key in `values.yaml` would be
+stored in the Helm release and in your Git repository.
+
 ## OpenCode configuration
 
 `opencode.config` is rendered as `opencode.json` into a ConfigMap:
@@ -157,7 +242,46 @@ opencode:
     autoupdate: false
 ```
 
-{{ template "chart.valuesSection" . }}
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v2.0.0
+
+Before upgrading, keep both volumes. `persistence.data.keep` and `persistence.workspaces.keep` were `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaims. The keys are removed, so the next upgrade drops the annotation and `helm uninstall` would delete your settings, credentials and repositories. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+  workspaces:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
+| `persistence.workspaces.keep: true` | `persistence.workspaces.annotations: {helm.sh/resource-policy: keep}` |
+| `auth.uiPassword.enabled` | `auth.enabled` |
+| `auth.jwtSecret.value` / `auth.jwtSecret.secretKeyRef` | `auth.jwt.secret.value` / `auth.jwt.secret.secretKeyRef`, and `auth.jwt.enabled: true` |
+| `ohMyOpencode.enabled` | removed: it has had no effect since OpenChamber v2.8.1 |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as the ones above, for unknown keys and for wrong types. Quote numbers in string fields, e.g. `auth.sessionTtlHours: "24"`. The PVC names (`<fullname>-data`, `<fullname>-workspaces`), access modes and sizes, the Secret `<fullname>` with its keys, the Service, the ConfigMap and the pod volumes are unchanged.
+
+Behaviour changes:
+
+- The chart uses the official image `ghcr.io/openchamber/openchamber` instead of the community build `ghcr.io/coyotle/openchamber`. It is built from the same `Dockerfile`, and its tags have no `v` prefix. If you pinned `image.tag: v2.9.0`, change it to `2.9.0`. If you keep `image.repository: ghcr.io/coyotle/openchamber`, you must pin its tag with the `v` yourself, because the default tag has none.
+- `auth.uiPassword` has `generate: true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates the password (see [Prerequisites](#prerequisites)). Existing releases always set one, so nothing changes for them.
+- `auth.uiPassword.value` or `secretKeyRef` set together with `auth.enabled: false` fails rendering. The same holds for `auth.jwt.secret` without `auth.jwt.enabled`.
+- The root filesystem is read-only (`securityContext.readOnlyRootFilesystem: true`). Paths other than the ones in [Read-only root filesystem](#read-only-root-filesystem) are no longer writable. The global Git config is read from `~/.config/openchamber/gitconfig` on the `data` volume (`GIT_CONFIG_GLOBAL`); a Git config you created by hand in `~/.gitconfig` was lost with the pod before.
+- `persistence.cache.enabled` is `true`: `~/.cache/opencode` now lives in the `data` volume by default and survives restarts. It was in the container before and was downloaded again after each restart. With `false`, an `emptyDir` limited by `persistence.cache.sizeLimit` (`1Gi`) is used.
+- `/tmp`, `~/.cache`, `~/.npm` and `~/.npm-global` are `emptyDir`s with a size limit (`tmpSizeLimit` for `/tmp`). The pod is evicted above the limit; there was none before.
+- `{}` no longer disables a probe: Helm merges it into the default. Use `null`.
+- `replicaCount` above `1` fails rendering. OpenChamber keeps SQLite databases and settings on local disk.
+- `resources` now requests `1Gi` of memory (was `512Mi`) with limits of `2` CPUs (none before) and `4Gi` memory (was `2Gi`). The `ssh-key` init container has a CPU limit of `1` and a memory limit of `32Mi` (was `64Mi`).
+- `initContainers` and `httpRoute.hostnames` are rendered with `tpl`.
+- The pod sets `terminationGracePeriodSeconds` from the new key (default `30`).
+- New keys: `replicaCount`, `tmpSizeLimit`, `service.annotations`, `persistence.<name>.labels`, `persistence.<name>.sizeLimit`, `persistence.cache.sizeLimit`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
 
 ## Upgrading to v1.0.0
 

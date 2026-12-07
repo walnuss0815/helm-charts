@@ -1,4 +1,1 @@
-# Minimal install: inline UI password, no persistence.
-auth:
-  uiPassword:
-    value: "ci-password"
+# Nothing is required: the UI password is generated

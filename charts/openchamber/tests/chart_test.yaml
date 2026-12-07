@@ -1,0 +1,524 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - configmap-opencode.yaml
+  - secret.yaml
+  - pvc.yaml
+  - service.yaml
+  - httproute.yaml
+  - policy-secret.yaml
+  - tests/test-connection.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: OpenChamber keeps its databases and settings on local disk, so a second pod would corrupt them"
+
+  - it: a single replica is rendered with the Recreate strategy
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: removed keys are rejected by the schema
+    template: deployment.yaml
+    set:
+      persistence.data.keep: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: the keep key of workspaces is rejected by the schema
+    template: deployment.yaml
+    set:
+      persistence.workspaces.keep: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: ohMyOpencode is rejected by the schema
+    template: deployment.yaml
+    set:
+      ohMyOpencode.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'ohMyOpencode' not allowed"
+
+  - it: env as a list is rejected by the schema
+    template: deployment.yaml
+    set:
+      env:
+        - name: A
+          value: b
+    asserts:
+      - failedTemplate:
+          errorPattern: "got array, want object"
+
+  - it: the image is the official one without a v prefix
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/openchamber/openchamber:2.9.0
+
+  - it: both PVCs keep their names, access modes and sizes
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: test-openchamber-data
+        documentIndex: 0
+      - equal:
+          path: spec.resources.requests.storage
+          value: 5Gi
+        documentIndex: 0
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: test-openchamber-workspaces
+        documentIndex: 1
+      - equal:
+          path: spec.resources.requests.storage
+          value: 20Gi
+        documentIndex: 1
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+        documentIndex: 1
+
+  - it: pvc labels and annotations
+    set:
+      persistence.data.labels: {backup: daily}
+      persistence.data.annotations: {helm.sh/resource-policy: keep}
+      persistence.workspaces.annotations: {helm.sh/resource-policy: keep}
+    template: pvc.yaml
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentIndex: 0
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+        documentIndex: 1
+
+  - it: pvcs have no annotations by default
+    template: pvc.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 0
+      - notExists:
+          path: metadata.annotations
+        documentIndex: 1
+
+  - it: persistence.cache never creates a PVC
+    set:
+      persistence.cache.enabled: true
+      persistence.data.enabled: false
+      persistence.workspaces.enabled: false
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: existingClaim is used instead of a PVC
+    set:
+      persistence.data.existingClaim: "{{ .Release.Name }}-mine"
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-openchamber-workspaces
+
+  - it: the cache lives in a subPath of the data volume by default
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /home/openchamber/.cache/opencode
+            subPath: opencode-cache
+
+  - it: a disabled cache uses a limited emptyDir
+    set:
+      persistence.cache.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: opencode-cache
+            mountPath: /home/openchamber/.cache/opencode
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /home/openchamber/.cache/opencode
+            subPath: opencode-cache
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: opencode-cache
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: disabled volumes use limited emptyDirs
+    set:
+      persistence.data.enabled: false
+      persistence.workspaces.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: workspaces
+            emptyDir:
+              sizeLimit: 5Gi
+
+  - it: the root filesystem is read-only and every writable path is a volume
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts
+          value:
+            - name: data
+              mountPath: /home/openchamber/.config/openchamber
+              subPath: openchamber
+            - name: data
+              mountPath: /home/openchamber/.config/opencode
+              subPath: opencode-config
+            - name: data
+              mountPath: /home/openchamber/.local/share/opencode
+              subPath: opencode-share
+            - name: data
+              mountPath: /home/openchamber/.local/state/opencode
+              subPath: opencode-state
+            - name: data
+              mountPath: /home/openchamber/.ssh
+              subPath: ssh
+            - name: home-cache
+              mountPath: /home/openchamber/.cache
+            - name: data
+              mountPath: /home/openchamber/.cache/opencode
+              subPath: opencode-cache
+            - name: home-npm
+              mountPath: /home/openchamber/.npm
+            - name: home-npm-global
+              mountPath: /home/openchamber/.npm-global
+            - name: workspaces
+              mountPath: /home/openchamber/workspaces
+            - name: tmp
+              mountPath: /tmp
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-cache
+            emptyDir:
+              sizeLimit: 2Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm
+            emptyDir:
+              sizeLimit: 2Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm-global
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: tmpSizeLimit sets the limit of /tmp
+    set:
+      tmpSizeLimit: 3Gi
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 3Gi
+
+  - it: git config --global is stored on the data volume
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GIT_CONFIG_GLOBAL
+            value: /home/openchamber/.config/openchamber/gitconfig
+
+  - it: env replaces GIT_CONFIG_GLOBAL
+    set:
+      env:
+        GIT_CONFIG_GLOBAL: /elsewhere
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'GIT_CONFIG_GLOBAL')]
+          value:
+            name: GIT_CONFIG_GLOBAL
+            value: /elsewhere
+
+  - it: probes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+
+  - it: a null probe is removed
+    set:
+      startupProbe: null
+      livenessProbe: null
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - exists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: an empty probe keeps its default
+    set:
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+
+  - it: resources
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - notExists:
+          path: spec.template.spec.priorityClassName
+      - notExists:
+          path: spec.template.spec.topologySpreadConstraints
+
+  - it: scheduling keys
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 60
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: initContainers are rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: the ssh-key init container has resources and runs first
+    set:
+      ssh.privateKey.secretKeyRef:
+        name: "{{ .Release.Name }}-ssh"
+        key: id_ed25519
+      initContainers:
+        - name: x
+          image: busybox
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: ssh-key
+      - equal:
+          path: spec.template.spec.initContainers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[1].name
+          value: x
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: ssh-key
+            secret:
+              secretName: test-ssh
+              defaultMode: 256
+              items:
+                - key: id_ed25519
+                  path: id_ed25519
+
+  - it: ssh.privateKey has no value key
+    set:
+      ssh.privateKey.value: x
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'value' not allowed"
+
+  - it: ssh.privateKey.secretKeyRef without key fails
+    set:
+      ssh.privateKey.secretKeyRef.name: own
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: ssh.privateKey.secretKeyRef.key is required when ssh.privateKey.secretKeyRef.name is set
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - test.example.com
+
+  - it: test pod
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: busybox:1.38.0
+      - equal:
+          path: spec.containers[0].args[5]
+          value: test-openchamber:80/health
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.containers[0].resources.limits.memory
+          value: 32Mi
+
+  - it: the policy is rendered into a Secret
+    set:
+      policy:
+        enabled: true
+        content:
+          enterpriseMode: true
+    template: policy-secret.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-openchamber-policy

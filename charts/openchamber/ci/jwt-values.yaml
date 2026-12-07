@@ -1,0 +1,4 @@
+# Pinned JWT signing secret, generated like the UI password.
+auth:
+  jwt:
+    enabled: true

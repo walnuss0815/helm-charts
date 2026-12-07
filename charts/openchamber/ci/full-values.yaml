@@ -4,8 +4,10 @@
 auth:
   uiPassword:
     value: "ci-password"
-  jwtSecret:
-    value: "ci-jwt-secret-with-enough-length-0123456789"
+  jwt:
+    enabled: true
+    secret:
+      value: "ci-jwt-secret-with-enough-length-0123456789"
   sessionTtlHours: "24"
   trustedSessionTtlDays: "30"
 openchamber:

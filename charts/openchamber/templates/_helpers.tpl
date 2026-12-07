@@ -69,13 +69,6 @@ Home directory of the user in the image
 {{- end }}
 
 {{/*
-Name of the chart-managed Secret
-*/}}
-{{- define "openchamber.secretName" -}}
-{{- include "openchamber.fullname" . }}
-{{- end }}
-
-{{/*
 Container env entries from a map of name to value. A map value is a
 Kubernetes valueFrom object, anything else is rendered with tpl.
 Usage: include "openchamber.env" (dict "env" .Values.env "root" $)
@@ -123,14 +116,35 @@ emptyDir: {{ ternary (dict "sizeLimit" $p.sizeLimit) (dict) (not (empty $p.sizeL
 {{- end -}}
 {{- end }}
 
+{{/*
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "openchamber.secretConfigured" .Values.x
+*/}}
 {{- define "openchamber.secretConfigured" -}}
-{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
-"key" is the key of the value in the chart-managed Secret.
-Usage: include "openchamber.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "openchamber.secretGenerated" .Values.x
+*/}}
+{{- define "openchamber.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "openchamber.generatedSecretName" (dict "root" $ "purpose" "ui-password")
+*/}}
+{{- define "openchamber.generatedSecretName" -}}
+{{ include "openchamber.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret (value is set), else the generated Secret.
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "openchamber.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "generatedName" (include "openchamber.generatedSecretName" (dict "root" $ "purpose" "x")))
 */}}
 {{- define "openchamber.secretKeyRef" -}}
 {{- $ref := .secret.secretKeyRef | default dict -}}
@@ -138,8 +152,11 @@ secretKeyRef:
   {{- if $ref.name }}
   name: {{ tpl (toString $ref.name) .root | quote }}
   key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
-  {{- else }}
+  {{- else if .secret.value }}
   name: {{ include "openchamber.fullname" .root }}
+  key: {{ .key | quote }}
+  {{- else }}
+  name: {{ .generatedName }}
   key: {{ .key | quote }}
   {{- end }}
 {{- end }}
@@ -147,13 +164,16 @@ secretKeyRef:
 {{/*
 Secret-backed values that are configured, as a dict of
 <chart Secret key> => {env, path, item}. Only enabled features are included.
+The key is also the purpose of the generated Secret.
 */}}
 {{- define "openchamber.secretItems" -}}
 {{- $items := dict }}
-{{- if .Values.auth.uiPassword.enabled }}
+{{- if .Values.auth.enabled }}
 {{- $_ := set $items "ui-password" (dict "env" "OPENCHAMBER_UI_PASSWORD" "path" "auth.uiPassword" "item" .Values.auth.uiPassword) }}
 {{- end }}
-{{- $_ := set $items "jwt-secret" (dict "env" "OPENCODE_JWT_SECRET" "path" "auth.jwtSecret" "item" .Values.auth.jwtSecret) }}
+{{- if .Values.auth.jwt.enabled }}
+{{- $_ := set $items "jwt-secret" (dict "env" "OPENCODE_JWT_SECRET" "path" "auth.jwt.secret" "item" .Values.auth.jwt.secret) }}
+{{- end }}
 {{- if .Values.tunnel.enabled }}
 {{- $_ := set $items "tunnel-token" (dict "env" "OPENCHAMBER_TUNNEL_TOKEN" "path" "tunnel.token" "item" .Values.tunnel.token) }}
 {{- $_ := set $items "ngrok-authtoken" (dict "env" "NGROK_AUTHTOKEN" "path" "tunnel.ngrokAuthToken" "item" .Values.tunnel.ngrokAuthToken) }}
@@ -179,7 +199,7 @@ the chart-managed Secret, references from the referenced Secret.
 {{- range $key, $entry := $items }}
 - name: {{ $entry.env }}
   valueFrom:
-    {{- include "openchamber.secretKeyRef" (dict "root" $ "secret" $entry.item "path" $entry.path "key" $key) | nindent 4 }}
+    {{- include "openchamber.secretKeyRef" (dict "root" $ "secret" $entry.item "path" $entry.path "key" $key "generatedName" (include "openchamber.generatedSecretName" (dict "root" $ "purpose" $key))) | nindent 4 }}
 {{- end }}
 {{- end }}
 
@@ -203,15 +223,12 @@ External URL used for pairing links (OPENCHAMBER_LAN_URL)
 {{- end }}
 
 {{/*
-Name and key of a secretKeyRef, rendered with tpl.
-Usage: include "openchamber.secretRefName" (dict "ref" .secretKeyRef "ctx" $)
+`emptyDir` volume source with a size limit.
+Usage: include "openchamber.emptyDir" "1Gi"
 */}}
-{{- define "openchamber.secretRefName" -}}
-{{- tpl .ref.name .ctx }}
-{{- end }}
-
-{{- define "openchamber.secretRefKey" -}}
-{{- tpl .ref.key .ctx }}
+{{- define "openchamber.emptyDir" -}}
+emptyDir:
+  sizeLimit: {{ . }}
 {{- end }}
 
 {{/*
@@ -221,7 +238,9 @@ Environment variables the chart sets itself, before the user's env.
 {{- $lanUrl := include "openchamber.lanUrl" . }}
 - name: OPENCHAMBER_HOST
   value: "0.0.0.0"
-{{- if not .Values.auth.uiPassword.enabled }}
+- name: GIT_CONFIG_GLOBAL
+  value: {{ include "openchamber.home" . }}/.config/openchamber/gitconfig
+{{- if not .Values.auth.enabled }}
 - name: OPENCHAMBER_ALLOW_UNAUTHENTICATED_LAN
   value: "true"
 {{- end }}
@@ -280,10 +299,6 @@ Environment variables the chart sets itself, before the user's env.
 - name: OPENCODE_HOST
   value: {{ .Values.opencode.external.host | quote }}
 - name: OPENCODE_SKIP_START
-  value: "true"
-{{- end }}
-{{- if .Values.ohMyOpencode.enabled }}
-- name: OH_MY_OPENCODE
   value: "true"
 {{- end }}
 {{- if .Values.tunnel.enabled }}

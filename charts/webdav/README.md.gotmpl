@@ -16,7 +16,74 @@
 WebDAV server that serves a persistent data volume. The handbrake-web and
 paperless-ngx charts use it as a subchart to expose their volumes.
 
-{{ template "chart.valuesSection" . }}
+## Prerequisites
+
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `user.password` | `user.password.value`, `user.password.secretKeyRef` or `user.password.generate: false` |
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Gateway API CRDs](https://gateway-api.sigs.k8s.io/) | `httpRoute.enabled` |
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v3.0.0
+
+Before upgrading, keep the data volume. `persistence.data.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaim. The key is removed, so the next upgrade drops the annotation and `helm uninstall` would delete your data. To keep the old behaviour, set it in your values before you upgrade:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+| Old key | New key |
+|---------|---------|
+| `persistence.data.keep: true` | `persistence.data.annotations: {helm.sh/resource-policy: keep}` |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for unknown keys and for wrong types, for example `user.username: admin` (use `user.username.value`). The PVC name, access modes and size are unchanged.
+
+Behaviour changes:
+
+- `replicaCount` above `1` fails rendering. The server keeps WebDAV locks in memory per process, so a second pod rejects the lock tokens of the first (HTTP 412).
+- `user.password.generate` is `true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates the password (see [Prerequisites](#prerequisites)). Existing releases always set a password, so nothing changes for them.
+- `user.username.value` defaults to `admin`.
+- `USER_USERNAME` and `USER_PASSWORD` are set only while `config.users` references `{env}USER_USERNAME` or `{env}USER_PASSWORD` and `env` does not set the variable.
+- `livenessProbe` and `readinessProbe` check the TCP port `http`. Every path of the server requires authentication, so there is no HTTP probe. They were disabled before.
+- `resources.limits.cpu` is `1`. There was no CPU limit before.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `httpRoute.hostnames` are rendered with `tpl`.
+- New keys: `service.annotations`, `persistence.data.labels`, `persistence.data.sizeLimit` (size limit of the `emptyDir`, default `1Gi`), `initContainers`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
 
 ## Upgrading to v2.0.0
 

@@ -2,6 +2,10 @@ apiVersion: v2
 name: webdav
 description: WebDAV server (hacdias/webdav) with a persistent data volume
 type: application
+home: https://github.com/hacdias/webdav
+sources:
+  - https://github.com/hacdias/webdav
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav
 version: 2.0.1
 # renovate: image=hacdias/webdav
 appVersion: "v5.18.0"

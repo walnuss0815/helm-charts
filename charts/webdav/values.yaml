@@ -54,35 +54,27 @@ podAnnotations: {}
 podLabels: {}
 
 user:
+  # -- Username of the WebDAV user, exposed to the server as `USER_USERNAME`
+  # and required while `config.users` references `{env}USER_USERNAME`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `admin`
+  # @section -- Application
   username:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
-    # server as `USER_USERNAME`, required while `config.users` references
-    # `{env}USER_USERNAME`
-    # @section -- Application
-    value: ""
+    value: admin
     secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
       name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
       key: ""
+  # -- Password of the WebDAV user, exposed to the server as `USER_PASSWORD`
+  # and required while `config.users` references `{env}USER_PASSWORD`.
+  # A generated password is created once and kept; delete its Secret to
+  # rotate it. See [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Application
   password:
-    # -- Plain-text value, stored in a chart-managed Secret and referenced
-    # through `secretKeyRef`, never written into the pod spec. Ignored if
-    # `secretKeyRef.name` is set. Prefer `secretKeyRef`. Exposed to the
-    # server as `USER_PASSWORD`, required while `config.users` references
-    # `{env}USER_PASSWORD`
-    # @section -- Application
+    generate: true
     value: ""
     secretKeyRef:
-      # -- Name of an existing Secret
-      # @section -- Application
       name: ""
-      # -- Key within the Secret. Required if `name` is set
-      # @section -- Application
       key: ""
 
 # -- WebDAV server configuration, rendered as the server's `config.yml`.

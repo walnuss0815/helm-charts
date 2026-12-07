@@ -51,26 +51,25 @@ spec:
             - name: http
               containerPort: {{ .Values.config.port }}
               protocol: TCP
-          {{- $env := .Values.env | default dict }}
-          {{- $userConfigured := and (include "webdav.secretConfigured" .Values.user.username) (not (hasKey $env "USER_USERNAME")) }}
-          {{- $passwordConfigured := and (include "webdav.secretConfigured" .Values.user.password) (not (hasKey $env "USER_PASSWORD")) }}
-          {{- if and (contains "{env}USER_USERNAME" (toYaml .Values.config.users)) (not $userConfigured) (not (hasKey $env "USER_USERNAME")) }}
-          {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and user.username.secretKeyRef.key" }}
+          {{- $userNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_USERNAME") }}
+          {{- $passwordNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_PASSWORD") }}
+          {{- if and $userNeeded (not (include "webdav.secretConfigured" .Values.user.username)) }}
+          {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and .key" }}
           {{- end }}
-          {{- if and (contains "{env}USER_PASSWORD" (toYaml .Values.config.users)) (not $passwordConfigured) (not (hasKey $env "USER_PASSWORD")) }}
-          {{- fail "user.password is required: set user.password.value or user.password.secretKeyRef.name and user.password.secretKeyRef.key" }}
+          {{- if and $passwordNeeded (not (include "webdav.secretConfigured" .Values.user.password)) }}
+          {{- fail "user.password is required: set user.password.generate, user.password.value or user.password.secretKeyRef.name and .key" }}
           {{- end }}
-          {{- if or $userConfigured $passwordConfigured .Values.env }}
+          {{- if or $userNeeded $passwordNeeded .Values.env }}
           env:
-            {{- if $userConfigured }}
+            {{- if $userNeeded }}
             - name: USER_USERNAME
               valueFrom:
                 {{- include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.user.username "path" "user.username" "key" "username") | nindent 16 }}
             {{- end }}
-            {{- if $passwordConfigured }}
+            {{- if $passwordNeeded }}
             - name: USER_PASSWORD
               valueFrom:
-                {{- include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.user.password "path" "user.password" "key" "password") | nindent 16 }}
+                {{- include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.user.password "path" "user.password" "key" "password" "generatedName" (include "webdav.generatedSecretName" (dict "root" $ "purpose" "password"))) | nindent 16 }}
             {{- end }}
             {{- with .Values.env }}
             {{- include "webdav.env" (dict "env" . "root" $) | nindent 12 }}

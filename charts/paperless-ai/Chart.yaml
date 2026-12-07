@@ -6,7 +6,7 @@ home: https://github.com/clusterzx/paperless-ai
 sources:
   - https://github.com/clusterzx/paperless-ai
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ai
-version: 3.0.0
+version: 3.0.1
 # renovate: image=clusterzx/paperless-ai
 appVersion: "4.9.3"
 maintainers:

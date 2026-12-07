@@ -2,7 +2,12 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of pod replicas. Each replica downloads and caches the model on its own
+# @ignored
+# -- Lets a parent chart's `condition` set `<alias>.enabled`. Ignored by this chart
+enabled: true
+
+# -- Number of pod replicas. Must be `1`: the model cache volume is
+# `ReadWriteOnce`, so replicas cannot share it
 # @section -- General
 replicaCount: 1
 
@@ -41,7 +46,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`, a
   # name is generated using the fullname template
   # @section -- General
@@ -49,51 +54,18 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
-model:
-  # -- Hugging Face model ID or local path passed as `--model-id`. The small
-  # default suits tests; e.g. `BAAI/bge-m3` is a strong multilingual model
-  # @section -- Application
-  id: sentence-transformers/all-MiniLM-L6-v2
-  # -- Model revision (commit, branch or tag) passed as `--revision`. Empty uses
-  # the default branch
-  # @section -- Application
-  revision: ""
-
-# -- Additional arguments for `text-embeddings-router`, e.g.
-# `--max-batch-tokens=2048` (see the README on long-context models),
-# `--auto-truncate` or `--tokenization-workers=2`
-# @section -- Application
-extraArgs: []
-# - --max-client-batch-size=64
-
-# -- API key clients must send as `Authorization: Bearer <key>` (`API_KEY`).
-# Health and metrics endpoints stay public
-# @default -- not set
-# @section -- Application
-apiKey:
-  # -- Plain-text value, stored in a chart-managed Secret and referenced
-  # through `secretKeyRef`, never written into the pod spec. Ignored if
-  # `secretKeyRef.name` is set. Prefer `secretKeyRef`
-  # @section -- Application
-  value: ""
-  secretKeyRef:
-    # -- Name of an existing Secret
-    # @section -- Application
-    name: ""
-    # -- Key within the Secret. Required if `name` is set
-    # @section -- Application
-    key: ""
-
-# -- Pod-level security context. Runs as a non-root user; `fsGroup` makes the
-# model cache writable
+# -- Pod-level security context. Runs as UID and GID `1000`, because the image
+# runs as root otherwise; `fsGroup` makes the model cache writable for that
+# user. Helm merges maps: set a key to `null` to remove it, or the whole value
+# to `null`. See [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   runAsNonRoot: true
   runAsUser: 1000
   runAsGroup: 1000
@@ -102,10 +74,11 @@ podSecurityContext:
   seccompProfile:
     type: RuntimeDefault
 
-# -- Container-level security context. The root filesystem is read-only; the
-# model cache (`/data`) and `/tmp` are writable volumes
+# -- Container-level security context. The root filesystem is read-only: the
+# server only writes to the model cache (`/data`). See
+# [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
+securityContext:  # @schema additionalProperties: true; skipProperties
   allowPrivilegeEscalation: false
   capabilities:
     drop:
@@ -122,6 +95,9 @@ service:
   # -- Service port. Traffic is forwarded to container port 8080
   # @section -- Networking
   port: 8080
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
 
 ingress:
   # -- Specifies whether an Ingress should be created
@@ -130,66 +106,78 @@ ingress:
   # -- Ingress class name
   # @section -- Networking
   className: ""
-  # -- Annotations to add to the Ingress, e.g.
-  # `nginx.ingress.kubernetes.io/proxy-body-size: 10m`
+  # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: Prefix
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
 httpRoute:
-  # -- Specifies whether a Gateway API HTTPRoute should be created. Requires
-  # the [Gateway API](https://gateway-api.sigs.k8s.io/guides/) CRDs and a
-  # suitable controller in the cluster
+  # -- Specifies whether a Gateway API HTTPRoute should be created
   # @section -- Networking
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames the HTTPRoute matches
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
   # @section -- Networking
   hostnames:
     - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-    - matches:
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
+  #   filters:
+  #   - type: RequestHeaderModifier
+  #     requestHeaderModifier:
+  #       set:
+  #       - name: My-Overwrite-Header
+  #         value: this-is-the-only-value
+  #       remove:
+  #       - User-Agent
 
-# -- CPU and memory requests and the memory limit of the container, sized for
-# the default small model. Larger models need more, e.g. about 3-4Gi memory for
-# `BAAI/bge-m3` on CPU with `--max-batch-tokens=2048` (see the README)
+# -- CPU and memory requests and limits of the container. Measured with Docker
+# (read-only root, 2 CPUs, 512 MiB) and the default model: 160-180 MiB idle,
+# a peak of 260 MiB under 8 parallel requests of 8 inputs of about 256 tokens
+# each, and 380 MiB while the model is downloaded (file cache included). The
+# thread variables `RAYON_NUM_THREADS` and `OMP_NUM_THREADS` follow the CPU
+# limit. Larger models need a higher memory limit, e.g. about 3-4Gi for
+# `BAAI/bge-m3` on CPU with `--max-batch-tokens=2048` (see the README). See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
     memory: 256Mi
   limits:
-    memory: 1Gi
+    cpu: "2"
+    memory: 512Mi
 
-# -- Startup probe configuration. Empty (`{}`) disables the probe. The first
-# start downloads the model, so up to 10 minutes are allowed
+# -- Startup probe configuration. `null` disables the probe. The first start
+# downloads the model, so up to 10 minutes are allowed. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-startupProbe:
+startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
@@ -197,9 +185,10 @@ startupProbe:
   timeoutSeconds: 5
   failureThreshold: 60
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe
+# -- Liveness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
@@ -207,9 +196,10 @@ livenessProbe:
   timeoutSeconds: 10
   failureThreshold: 3
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe
+# -- Readiness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+readinessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /health
     port: http
@@ -220,12 +210,10 @@ readinessProbe:
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`. An entry named `PORT`, `HF_HOME`,
-# `HUGGINGFACE_HUB_CACHE` or `API_KEY` replaces the chart's own value
-# (changing `PORT` breaks the probes). `RAYON_NUM_THREADS` should match the
-# CPU request
+# `HUGGINGFACE_HUB_CACHE`, `API_KEY`, `RAYON_NUM_THREADS` or `OMP_NUM_THREADS`
+# replaces the chart's own value (changing `PORT` breaks the probes)
 # @section -- Environment
-env:
-  RAYON_NUM_THREADS: "1"
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -234,23 +222,24 @@ envFrom: []
 
 persistence:
   data:
-    # -- Create a PersistentVolumeClaim for the model cache (`/data`) so
-    # restarts skip the download. It only holds downloadable models and needs
-    # no backup. If `false` and `existingClaim` is not set, an `emptyDir` is
-    # used
+    # -- Create a PersistentVolumeClaim for this volume, the model cache
+    # (`/data`). It only holds downloadable models and needs no backup. If
+    # `false` and `existingClaim` is not set, an `emptyDir` is used and the
+    # model is downloaded again on every pod start
     # @section -- Storage
-    enabled: false
+    enabled: true
     # -- Name of an existing PersistentVolumeClaim to use instead of creating
     # one. Rendered with `tpl`
     # @section -- Storage
     existingClaim: ""
-    # -- Keep the created PersistentVolumeClaim when the release is
-    # uninstalled (`helm.sh/resource-policy: keep`)
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
     # @section -- Storage
-    keep: true
-    # -- Annotations to add to the PersistentVolumeClaim
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    annotations: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -262,9 +251,10 @@ persistence:
     # -- Size of the PersistentVolumeClaim
     # @section -- Storage
     size: 5Gi
-    # -- Size limit of the `emptyDir` used if no PersistentVolumeClaim is used
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set. A model that does not fit evicts the pod
     # @section -- Storage
-    sizeLimit: ""
+    sizeLimit: 5Gi
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
@@ -284,27 +274,99 @@ serviceMonitor:
   # -- Specifies whether a Prometheus Operator ServiceMonitor should be created
   # @section -- Monitoring
   enabled: false
-  # -- Additional labels for the ServiceMonitor, e.g. to match the
+  # -- Annotations to add to the ServiceMonitor
+  # @section -- Monitoring
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Extra labels to add to the ServiceMonitor, e.g. to match the
   # `serviceMonitorSelector` of the Prometheus resource
   # @section -- Monitoring
-  labels: {}
-  # -- Scrape interval, e.g. `30s`. Empty uses the Prometheus default
+  labels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Scrape interval
   # @section -- Monitoring
-  interval: ""
+  interval: 30s
+  # -- Scrape timeout
+  # @section -- Monitoring
+  scrapeTimeout: 10s
+  # -- Relabeling rules applied to the targets before scraping, in the
+  # Prometheus Operator `relabelings` format
+  # @section -- Monitoring
+  relabelings: []  # @schema itemAdditionalProperties: true
+  # -- Relabeling rules applied to the samples before ingestion, in the
+  # Prometheus Operator `metricRelabelings` format
+  # @section -- Monitoring
+  metricRelabelings: []  # @schema itemAdditionalProperties: true
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
-tolerations: []
+tolerations: []  # @schema itemAdditionalProperties: true
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed. The server shuts
+# down gracefully on `SIGTERM`
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Runtime class name of the pod. NVIDIA GPU images usually need the
+# runtime class of the NVIDIA container runtime, e.g. `nvidia`
+# @section -- Scheduling
+runtimeClassName: ""
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []  # @schema itemAdditionalProperties: true
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
+
+model:
+  # -- Hugging Face model ID or local path passed as `--model-id`. The small
+  # default suits tests; e.g. `BAAI/bge-m3` is a strong multilingual model
+  # @section -- Application
+  id: sentence-transformers/all-MiniLM-L6-v2
+  # -- Model revision (commit, branch or tag) passed as `--revision`. Empty uses
+  # the default branch
+  # @section -- Application
+  revision: ""
+
+# -- Additional arguments for `text-embeddings-router`, e.g.
+# `--max-batch-tokens=2048` (see the README on long-context models),
+# `--auto-truncate` or `--tokenization-workers=2`
+# @section -- Application
+extraArgs: []
+# - --max-client-batch-size=64
+
+auth:
+  # -- Turn on authentication: clients must send the API key as
+  # `Authorization: Bearer <key>`. `/health` and `/metrics` stay public. With
+  # `false`, anyone who can reach the Service can use the server
+  # @section -- Application
+  enabled: false
+  # -- API key clients must send while `auth.enabled` is `true` (`API_KEY`). A
+  # generated key is created once and kept; delete its Secret to rotate it.
+  # See [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Application
+  apiKey:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""

@@ -107,7 +107,7 @@ The `nvidia.com/gpu` device resource lets the cluster device plugin inject the
 accelerator into the container. Other accelerators use their own resource
 names, e.g. `gpu.intel.com/i915: "1"` or `amd.com/gpu: "1"`. The pod runs as
 UID `1000`: if the device nodes belong to a group such as `render` or `video`,
-add its GID to `podSecurityContext.supplementalGroups`. See the
+add its GID to `podSecurityContext.supplementalGroups`. NVIDIA setups usually also need `runtimeClassName: nvidia`. See the
 [immich-upload-optimizer docs](https://github.com/miguelangel-nubla/immich-upload-optimizer)
 for encoder flags to use inside task commands.
 
@@ -115,7 +115,7 @@ for encoder flags to use inside task commands.
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
 
 ### Resources
 
@@ -144,7 +144,8 @@ Behaviour changes:
 - The pod annotation `checksum/immich-upload-optimizer-config` is now `checksum/config`, so the pods restart once.
 - The test pod has resources and a read-only root filesystem.
 - A parent chart's `condition` can set `enabled`, which the chart ignores. immich sets `upload-optimizer.enabled` this way.
-- New keys: `tmpSizeLimit`, `service.annotations`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds` and `initContainers`.
+- The default `config.tasks` no longer has the `caesium` task. It passed `--output-dir`, which the `caesiumclt` of the image rejects, so uploads of `tiff`, `tif` and `webp` failed with HTTP 500. `passthrough-images` now lists these three extensions, and they are forwarded unoptimised. Add your own `caesium` task if you need it. A `config.tasks` value of your own replaces the whole list and is not affected.
+- New keys: `tmpSizeLimit`, `service.annotations`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds`, `runtimeClassName` and `initContainers`.
 
 ## Upgrading to v1.0.0
 

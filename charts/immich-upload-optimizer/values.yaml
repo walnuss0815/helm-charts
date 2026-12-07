@@ -170,7 +170,7 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "2"
     memory: 2Gi
 
-# -- Liveness probe configuration. Empty (`{}`) disables the probe. The proxy
+# -- Liveness probe configuration. `null` disables the probe. The proxy
 # has no health endpoint of its own and forwards every other path to Immich,
 # so the probe only checks the port. See [Value shapes](#value-shapes)
 # @section -- Resources
@@ -179,7 +179,7 @@ livenessProbe:  # @schema additionalProperties: true; skipProperties
     port: http
   periodSeconds: 30
 
-# -- Readiness probe configuration. Empty (`{}`) disables the probe. The proxy
+# -- Readiness probe configuration. `null` disables the probe. The proxy
 # has no health endpoint of its own and forwards every other path to Immich,
 # so the probe only checks the port. See [Value shapes](#value-shapes)
 # @section -- Resources
@@ -188,7 +188,7 @@ readinessProbe:  # @schema additionalProperties: true; skipProperties
     port: http
   periodSeconds: 10
 
-# -- Startup probe configuration. Empty (`{}`) disables the probe. The default
+# -- Startup probe configuration. `null` disables the probe. The default
 # is empty: the proxy is a static Go binary that listens right after it has
 # read its tasks file. See [Value shapes](#value-shapes)
 # @section -- Resources
@@ -209,8 +209,8 @@ envFrom: []
 
 # -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Every
 # upload is written there about three times (upload, work copy, tool
-# output), so size it at three times the largest concurrent uploads: the pod
-# is evicted if the limit is exceeded
+# output), so size it at three times the sum of the concurrent uploads (at
+# most 10 tasks run at once): the pod is evicted if the limit is exceeded
 # @section -- Storage
 tmpSizeLimit: 8Gi
 
@@ -245,6 +245,10 @@ priorityClassName: ""
 # -- Seconds the pod gets to shut down before it is killed
 # @section -- Scheduling
 terminationGracePeriodSeconds: 30
+
+# -- Runtime class of the pod, e.g. `nvidia` for GPU access
+# @section -- Scheduling
+runtimeClassName: ""
 
 # -- Additional init containers, using the Kubernetes `initContainers` syntax.
 # The list is rendered with `tpl`
@@ -295,14 +299,9 @@ config:
         cjxl --lossless_jpeg=1 {{.folder}}/{{.name}}.{{.extension}}
         {{.folder}}/{{.name}}-new.jxl && rm {{.folder}}/{{.name}}.{{.extension}}
       extensions: [jpeg, jpg, png, pgx, pam, pnm, pgm, ppm, pfm, gif, exr]
-    - name: caesium
-      command: >-
-        caesiumclt --keep-dates --exif --quality=0 --output-dir={{.folder}}
-        {{.folder}}/{{.name}}.{{.extension}}
-      extensions: [jpeg, jpg, png, tiff, tif, webp, gif]
     - name: passthrough-images
       command: ""
-      extensions: [avif, bmp, heic, heif, insp, jxl, psd, raw, rw2, svg]
+      extensions: [avif, bmp, heic, heif, insp, jxl, psd, raw, rw2, svg, tiff, tif, webp]
     - name: passthrough-videos
       command: ""
       extensions: [3gp, 3gpp, avi, flv, m4v, mkv, mts, m2ts, m2t, mp4, insv, mpg, mpe, mpeg, mov, webm, wmv]

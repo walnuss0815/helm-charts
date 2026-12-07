@@ -203,7 +203,7 @@
             "type": "string"
         },
         "livenessProbe": {
-            "description": "Liveness probe configuration. Empty (`{}`) disables the probe. The proxy has no health endpoint of its own and forwards every other path to Immich, so the probe only checks the port. See [Value shapes](#value-shapes)",
+            "description": "Liveness probe configuration. `null` disables the probe. The proxy has no health endpoint of its own and forwards every other path to Immich, so the probe only checks the port. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -236,7 +236,7 @@
             "type": "string"
         },
         "readinessProbe": {
-            "description": "Readiness probe configuration. Empty (`{}`) disables the probe. The proxy has no health endpoint of its own and forwards every other path to Immich, so the probe only checks the port. See [Value shapes](#value-shapes)",
+            "description": "Readiness probe configuration. `null` disables the probe. The proxy has no health endpoint of its own and forwards every other path to Immich, so the probe only checks the port. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -248,6 +248,10 @@
             "description": "CPU and memory requests and limits of the container. The proxy buffers each upload in memory. Measured with the amd64 image under the chart's security settings (2 CPUs, 2 GiB): idle 2 MiB; a 15 MB, 24 MP JPEG converted to JXL peaked at 1.06 GiB (the `cjxl` process); a 425 MB video passed through peaked at 1.38 GiB, about 3.2 times the upload. Uploads of 500 MB or more need a higher memory limit. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
+        },
+        "runtimeClassName": {
+            "description": "Runtime class of the pod, e.g. `nvidia` for GPU access",
+            "type": "string"
         },
         "securityContext": {
             "description": "Container-level security context. Runs as UID and GID `1000`. The root filesystem is read-only: the proxy and its tools write only to the `emptyDir` at `/tmp`. See [Value shapes](#value-shapes)",
@@ -297,7 +301,7 @@
             "additionalProperties": false
         },
         "startupProbe": {
-            "description": "Startup probe configuration. Empty (`{}`) disables the probe. The default is empty: the proxy is a static Go binary that listens right after it has read its tasks file. See [Value shapes](#value-shapes)",
+            "description": "Startup probe configuration. `null` disables the probe. The default is empty: the proxy is a static Go binary that listens right after it has read its tasks file. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -310,7 +314,7 @@
             "type": "integer"
         },
         "tmpSizeLimit": {
-            "description": "Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Every upload is written there about three times (upload, work copy, tool output), so size it at three times the largest concurrent uploads: the pod is evicted if the limit is exceeded",
+            "description": "Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Every upload is written there about three times (upload, work copy, tool output), so size it at three times the sum of the concurrent uploads (at most 10 tasks run at once): the pod is evicted if the limit is exceeded",
             "type": "string"
         },
         "tolerations": {

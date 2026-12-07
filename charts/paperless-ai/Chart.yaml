@@ -8,7 +8,7 @@ sources:
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ai
 version: 3.0.0
 # renovate: image=clusterzx/paperless-ai
-appVersion: "4.9.1"
+appVersion: "4.9.3"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

@@ -78,3 +78,16 @@ Usage: include "gotenberg.env" (dict "env" .Values.env "root" $)
   {{- end }}
 {{- end }}
 {{- end }}
+
+{{/*
+`emptyDir` volume source with an optional size limit.
+Usage: include "gotenberg.emptyDir" .Values.tmpSizeLimit
+*/}}
+{{- define "gotenberg.emptyDir" -}}
+{{- if . -}}
+emptyDir:
+  sizeLimit: {{ . }}
+{{- else -}}
+emptyDir: {}
+{{- end -}}
+{{- end }}

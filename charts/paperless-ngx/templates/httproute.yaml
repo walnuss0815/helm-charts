@@ -18,7 +18,9 @@ spec:
     {{- end }}
   {{- with .Values.httpRoute.hostnames }}
   hostnames:
-    {{- toYaml . | nindent 4 }}
+    {{- range . }}
+    - {{ tpl . $ | quote }}
+    {{- end }}
   {{- end }}
   rules:
     {{- range .Values.httpRoute.rules }}

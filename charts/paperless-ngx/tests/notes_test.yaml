@@ -1,0 +1,42 @@
+suite: notes
+release:
+  name: test
+  namespace: apps
+set:
+  url: https://paperless.example.test
+templates:
+  - NOTES.txt
+tests:
+  - it: the default names the URL, the database and how to read the generated secrets
+    asserts:
+      - matchRegexRaw:
+          pattern: "https://paperless.example.test"
+      - matchRegexRaw:
+          pattern: "kubectl exec -it --namespace apps deployment/test-paperless-ngx -- createsuperuser"
+      - matchRegexRaw:
+          pattern: "CloudNativePG cluster \"test-paperless-ngx-postgresql\""
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace apps test-paperless-ngx-secret-key-generated -o jsonpath='\\{.data.secret-key\\}' \\| base64 -d"
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace apps test-paperless-ngx-redis-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+
+  - it: SQLite and given secrets print no database or secret hint
+    set:
+      postgres.enabled: false
+      secretKey.value: x
+      redis.password.value: x
+      valkey.auth.usersExistingSecret: test-paperless-ngx-redis-password
+    asserts:
+      - matchRegexRaw:
+          pattern: "SQLite database on the data volume"
+      - notMatchRegexRaw:
+          pattern: "was generated"
+      - notMatchRegexRaw:
+          pattern: "CloudNativePG"
+
+  - it: the generated WebDAV password
+    set:
+      webdav.enabled: true
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace apps test-webdav-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"

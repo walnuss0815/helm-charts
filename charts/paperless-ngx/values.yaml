@@ -2,114 +2,142 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-# -- Number of replicas for the paperless-ngx deployment
-# @default -- `1`
+## @section General
+
+# -- Number of pod replicas. Must be `1`: the consumer, the task scheduler and
+# a SQLite database run once per pod
+# @section -- General
 replicaCount: 1
 
-# -- Container image configuration
 image:
   # -- Container image repository
+  # @section -- General
   repository: ghcr.io/paperless-ngx/paperless-ngx
   # -- Image pull policy
+  # @section -- General
   pullPolicy: IfNotPresent
   # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
   tag: ""
 
-# -- Image pull secrets for private registries
+# -- Secrets for pulling images from a private registry
+# @section -- General
 imagePullSecrets: []
 
-# -- Override the name of the chart
+# -- Override the chart name
+# @section -- General
 nameOverride: ""
 
-# -- Override the fullname of the chart
+# -- Override the full resource name
+# @section -- General
 fullnameOverride: ""
 
-# -- Service account configuration
 serviceAccount:
   # -- Specifies whether a service account should be created
+  # @section -- General
   create: true
-  # -- Automatically mount a ServiceAccount's API credentials
-  automount: true
+  # -- Automatically mount the service account's API credentials.
+  # Paperless-ngx does not need access to the Kubernetes API
+  # @section -- General
+  automount: false
   # -- Annotations to add to the service account
-  annotations: {}
-  # -- The name of the service account to use (if not set and create is true, a name is generated using the fullname template)
+  # @section -- General
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template
+  # @section -- General
   name: ""
 
 # -- Annotations to add to the pod
-podAnnotations: {}
+# @section -- General
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
-podLabels: {}
+# @section -- General
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
-# -- Pod security context configuration
-podSecurityContext:
-  # -- Set filesystem group ownership for mounted volumes
+## @section Security
+
+# -- Pod-level security context. See [Value shapes](#value-shapes)
+# @section -- Security
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   fsGroup: 1000
-  # -- Define behavior when fsGroup changes
   fsGroupChangePolicy: OnRootMismatch
 
-# -- Container security context configuration
-securityContext:
-  # -- Linux capabilities to drop
+# -- Container-level security context. The root filesystem is read-only:
+# Paperless-ngx writes to `/run` (s6-overlay), `/tmp` and the volumes only.
+# A non-root user cannot install OCR languages at start
+# (`PAPERLESS_OCR_LANGUAGES`). See [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:  # @schema additionalProperties: true; skipProperties
   capabilities:
     drop:
       - ALL
-  # -- Mount root filesystem as read-only
   readOnlyRootFilesystem: true
-  # -- Run container as non-root user
   runAsNonRoot: true
-  # -- User ID to run the container as
   runAsUser: 1000
-  # -- Group ID to run the container as
   runAsGroup: 1000
-  # -- Seccomp profile configuration
   seccompProfile:
     type: RuntimeDefault
-  # -- Prevent privilege escalation
   allowPrivilegeEscalation: false
 
-# -- Service configuration
+## @section Networking
+
 service:
-  # -- Service type (ClusterIP, NodePort, LoadBalancer)
+  # -- Kubernetes Service type
+  # @section -- Networking
   type: ClusterIP
-  # -- Service port
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Service port. Paperless-ngx listens on port `8000` in the container, whatever this is
+  # @section -- Networking
   port: 8000
 
-# -- Ingress configuration
 ingress:
-  # -- Enable ingress
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
   enabled: false
   # -- Ingress class name
+  # @section -- Networking
   className: ""
-  # -- Ingress annotations
-  annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  # -- Ingress hostname
-  host: "{{ .Values.host }}"
-  # -- TLS configuration
-  tls: []
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:  # @schema itemAdditionalProperties: true
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
 
-# -- Gateway API HTTPRoute configuration (requires Gateway API CRDs installed)
 httpRoute:
-  # -- Enable HTTPRoute
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
   enabled: false
-  # -- HTTPRoute annotations
-  annotations: {}
-  # -- Parent gateway references to attach this route to
-  parentRefs:
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
-  # -- Hostnames for HTTP header matching
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
   hostnames:
     - chart-example.local
-  # -- Routing rules and filters
-  rules:
-    - matches:
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
@@ -121,345 +149,807 @@ httpRoute:
   #         value: this-is-the-only-value
   #       remove:
   #       - User-Agent
-  # - matches:
-  #   - path:
-  #       type: PathPrefix
-  #       value: /echo
-  #     headers:
-  #     - name: version
-  #       value: v2
 
-# -- Resource requests and limits for the paperless-ngx container. Sized for
-# the defaults (one web and one task worker, SQLite); raise the memory limit
-# for many OCR threads, large scans or `ai.llm.embedding.backend: huggingface`
-resources:
+## @section Resources
+
+# -- CPU and memory requests and limits of the container. Measured with Docker
+# under these settings (one web and one task worker): 0.55-0.58 GiB idle, a
+# start peak of 0.6 GiB and an OCR peak of 1.54 GiB (cgroup `memory.peak`,
+# a 10-page 300 dpi scan), with OCR using both CPUs. The chart sets
+# `PAPERLESS_THREADS_PER_WORKER` from the CPU limit. Raise the limits for
+# more task workers or threads, large scans or
+# `ai.llm.embedding.backend: huggingface`. See [Value shapes](#value-shapes)
+# @section -- Resources
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 250m
     memory: 1Gi
   limits:
+    cpu: "2"
     memory: 2Gi
 
-# -- Liveness probe configuration
-livenessProbe:
-  # -- HTTP GET configuration for liveness probe
+# -- Startup probe configuration. `null` disables the probe. The port opens
+# after the database migrations: 33-47 s measured, longer after an upgrade
+# with migrations, so the probe allows up to 10 minutes. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
-    path: /
+    path: /accounts/login/
     port: http
-  # -- Timeout in seconds for the probe
   timeoutSeconds: 5
-  # -- Initial delay before starting probes
-  initialDelaySeconds: 30
+  periodSeconds: 10
+  failureThreshold: 60
 
-# -- Readiness probe configuration
-readinessProbe:
-  # -- HTTP GET configuration for readiness probe
+# -- Liveness probe configuration. `null` disables the probe. Paperless-ngx
+# has no health endpoint: the probe requests the login page, which answers
+# `200` without authentication. See [Value shapes](#value-shapes)
+# @section -- Resources
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
-    path: /
+    path: /accounts/login/
     port: http
-  # -- Timeout in seconds for the probe
   timeoutSeconds: 5
-  # -- Initial delay before starting probes
-  initialDelaySeconds: 30
 
-# -- Node selector for pod assignment
-nodeSelector: {}
+# -- Readiness probe configuration. `null` disables the probe. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /accounts/login/
+    port: http
+  timeoutSeconds: 5
+
+## @section Environment
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. An entry replaces the chart's variable of the
+# same name. See the
+# [Paperless-ngx configuration](https://docs.paperless-ngx.com/configuration/)
+# @section -- Environment
+env: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+## @section Storage
+
+persistence:
+  data:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. Mounted at
+    # `/volumes/data`, it holds the search index, the classification model,
+    # the settings and, with `postgres.enabled: false` and no `postgres.host`,
+    # the SQLite database
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim. Never `ReadWriteMany`
+    # with SQLite
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "1Gi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 1Gi
+  media:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used. Mounted at
+    # `/volumes/media`, it holds the original and archived documents and
+    # their thumbnails
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "8Gi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 8Gi
+  consumption:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used; with
+    # `webdav.enabled`, rendering fails instead, because WebDAV mounts the
+    # same volume. Mounted at `/volumes/consumption`, it holds the documents
+    # waiting to be consumed
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim. Use `ReadWriteMany` when
+    # `webdav.enabled` and the WebDAV and Paperless-ngx pods may run on
+    # different nodes
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: "512Mi"
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 512Mi
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. It
+# holds the scratch files of the consumer and OCR (138 MiB measured for a
+# 10-page scan) and, with `ai.llm.embedding.backend: huggingface`, the
+# downloaded embedding model (`HF_HOME`). Raise it for large scans
+# @section -- Storage
+tmpSizeLimit: 2Gi
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+## @section Database
+
+# By default the chart deploys a CloudNativePG `Cluster`, which requires the
+# CloudNativePG operator. `postgres.enabled: false` without `postgres.host`
+# uses SQLite on the data volume instead.
+postgres:
+  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external
+  # database configured with the keys below is used, or SQLite on the data
+  # volume if `host` is empty
+  # @section -- Database
+  enabled: true
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
+  # @section -- Database
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
+  # @section -- Database
+  inheritedMetadata: {}  # @schema additionalProperties: true; skipProperties
+  # -- Host of the external database (`PAPERLESS_DBHOST`). Ignored if
+  # `enabled` is `true`. If `enabled` is `false`, empty uses SQLite on the
+  # data volume
+  # @section -- Database
+  host: ""
+  # -- Port of the external database
+  # @section -- Database
+  port: 5432
+  # -- Database user (`PAPERLESS_DBUSER`). Owns the database in the CNPG
+  # cluster, so only `value` is supported with the bundled `Cluster`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `paperless`
+  # @section -- Database
+  username:
+    value: paperless
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Name of the database
+  # @section -- Database
+  database: paperless
+  # -- Database password (`PAPERLESS_DBPASS`). Required for an external
+  # database; optional for the bundled `Cluster`, which generates one if not
+  # set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret).
+  # With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the
+  # database: it must be of type `kubernetes.io/basic-auth` with the keys
+  # `username` (equal to `postgres.username.value`) and `password`, so `key`
+  # must be `password`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Database
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- TLS mode of the database connection (`PAPERLESS_DBSSLMODE`), one of
+  # the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`,
+  # `verify-ca` and `verify-full`. Empty uses `verify-full` with the bundled
+  # cluster and `require` with an external database. Set `disable` for an
+  # external database without TLS
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
+  # `verify-ca` with an external database; `verify-full` without it needs a
+  # publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
+  # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
+  # `username` and `password` keys, used to bootstrap the CNPG cluster and as
+  # the Paperless-ngx database password. Takes precedence over `password`
+  # @section -- Database
+  bootstrapSecretOverride: ""
+  image:
+    # -- PostgreSQL image repository of the CNPG cluster instances
+    # @section -- Database
+    repository: ghcr.io/cloudnative-pg/postgresql
+    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+    # -- PostgreSQL image tag. Changing the major version triggers a CNPG major
+    # upgrade
+    # @section -- Database
+    tag: "18.7-standard-trixie"
+  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
+  # created if greater than 1. Use 2+ for high availability
+  # @section -- Database
+  instances: 1
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
+  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
+  # @section -- Database
+  initdb: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the PostgreSQL instances. See
+  # [Value shapes](#value-shapes)
+  # @section -- Database
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)
+  # @section -- Database
+  podSecurityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)
+  # @section -- Database
+  securityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  storage:
+    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
+    # @section -- Database
+    storageClass: ""
+    # -- Storage size of each instance of the bundled `Cluster`
+    # @section -- Database
+    size: 8Gi
+  backup:
+    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
+    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
+    # @section -- Database
+    enabled: false
+    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
+    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
+    # @section -- Database
+    method: plugin
+    # -- Backup schedule as a six-field cron expression including seconds
+    # (e.g. `0 0 3 * * *` = daily at 03:00)
+    # @section -- Database
+    schedule: "0 0 3 * * *"
+    # -- Take a backup immediately when the `ScheduledBackup` is created
+    # @section -- Database
+    immediate: false
+    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
+    # @section -- Database
+    target: ""
+    objectStore:
+      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
+      # `configuration`. Set to `false` to reference an existing one via `name`
+      # @section -- Database
+      create: true
+      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
+      # @section -- Database
+      name: ""
+      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
+      # `s3Credentials`, `wal`, `data`, ...). See the
+      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
+      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
+      # @section -- Database
+      configuration: {}  # @schema additionalProperties: true; skipProperties
+      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
+      # @section -- Database
+      retentionPolicy: 30d
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`. The
+      # default resources are not measured: the plugin documents no numbers,
+      # so they are sized for reported backup peaks. An OOM-killed sidecar
+      # stops WAL archiving
+      # @section -- Database
+      instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+      # -- Folder name of this cluster inside the object store. Defaults to the
+      # Cluster name. Must differ from `recovery.serverName` when restoring
+      # from the same object store
+      # @section -- Database
+      serverName: ""
+    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
+    # @section -- Database
+    volumeSnapshot: {}  # @schema additionalProperties: true; skipProperties
+  recovery:
+    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
+    # Only applies when the Cluster is created
+    # @section -- Database
+    enabled: false
+    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
+    # @section -- Database
+    objectStoreName: ""
+    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
+    # @section -- Database
+    serverName: ""
+    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
+    # `bootstrap.recovery.volumeSnapshots` format
+    # @section -- Database
+    volumeSnapshots: {}  # @schema additionalProperties: true; skipProperties
+    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
+    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
+    # @section -- Database
+    recoveryTarget: {}  # @schema additionalProperties: true; skipProperties
+  podMonitor:
+    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # (replaces the deprecated CNPG `enablePodMonitor`)
+    # @section -- Database
+    enabled: false
+    # -- Extra labels to add to the PodMonitor
+    # @section -- Database
+    labels: {}  # @schema additionalProperties: true; skipProperties
+
+## @section Cache
+
+redis:
+  # -- Host of the Redis-compatible server. Empty uses the bundled Valkey
+  # @section -- Cache
+  host: ""
+  # -- Port of the Redis-compatible server
+  # @section -- Cache
+  port: 6379
+  # -- Database index of the Redis-compatible server
+  # @section -- Cache
+  dbindex: 0
+  # -- Redis user (`REDIS_USERNAME`, composed into `PAPERLESS_REDIS`). Not set
+  # uses the `default` user. The bundled Valkey only has the user `default`
+  # unless you add the user under `valkey.auth.aclUsers`. Must be URL-safe.
+  # See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Cache
+  username:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Redis password (`REDIS_PASSWORD`, composed into `PAPERLESS_REDIS`). The
+  # bundled Valkey reads the same Secret (`valkey.auth`) but is not restarted
+  # when it changes: after changing it, restart Valkey (`kubectl rollout
+  # restart deployment <release>-valkey`). Not generated for an external
+  # server (`host` set). Must be URL-safe. A generated password is created
+  # once and kept; delete its Secret to rotate it, then restart Valkey. See
+  # [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Cache
+  password:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+# The bundled Valkey subchart. See the
+# [Valkey chart](https://github.com/valkey-io/valkey-helm/blob/main/valkey/README.md)
+# for all keys.
+valkey:  # @schema additionalProperties: true
+  # -- Deploy the bundled Valkey subchart. If `false`, set `redis.host`
+  # @section -- Cache
+  enabled: true
+  # -- Valkey ACL authentication. The `default` user reads its password from
+  # the Secret of `redis.password`: `usersExistingSecret` (rendered with
+  # `tpl`) and `aclUsers.default.passwordKey` must name it. The default names
+  # the generated Secret `<fullname>-redis-password-generated` (key
+  # `password`); rendering fails with the values to set if they do not match
+  # `redis.password`
+  # @default -- on, `default` user with the key `password` of `<fullname>-redis-password-generated`
+  # @section -- Cache
+  auth:  # @schema additionalProperties: true; skipProperties
+    enabled: true
+    usersExistingSecret: '{{ if contains "paperless-ngx" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-paperless-ngx{{ end }}-redis-password-generated'
+    aclUsers:
+      default:
+        permissions: "~* &* +@all"
+        passwordKey: password
+  # -- CPU and memory requests and limits of the Valkey container. Idle
+  # Valkey used 6 MiB (measured with Docker); the task queue stays small, so
+  # raise the memory limit only for very large consumption runs. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+  # -- CPU and memory requests and limits of the Valkey init container. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  initResources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: "1"
+      memory: 32Mi
+  # -- Pod-level security context of Valkey. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container-level security context of the Valkey container and its init
+  # container. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
+## @section Scheduling
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
-tolerations: []
+# @section -- Scheduling
+tolerations: []  # @schema itemAdditionalProperties: true
 
 # -- Affinity rules for pod assignment
-affinity: {}
+# @section -- Scheduling
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []  # @schema itemAdditionalProperties: true
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+## @section Extras
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []  # @schema itemAdditionalProperties: true
 
 # -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
 # string or a map and is rendered with `tpl`
+# @section -- Extras
 extraManifests: []
 
-# -- Hostname for the paperless-ngx instance
-host: chart-example.local
+## @section Application
 
-# -- URL for the paperless-ngx instance
-url: "https://{{ .Values.host }}"
+# -- Public URL of Paperless-ngx (`PAPERLESS_URL`), e.g.
+# `https://paperless.example.com`. Required. Django checks the origin of form
+# submissions against it, so it must match the Ingress or HTTPRoute host.
+# Rendered with `tpl`
+# @section -- Application
+url: ""
 
-# -- Django secret key (`PAPERLESS_SECRET_KEY`) used to sign sessions and tokens. Required: set
-# `value` or `secretKeyRef`, otherwise rendering fails. Use a long random string and keep it stable,
-# changing it signs out all users
+# -- Django secret key (`PAPERLESS_SECRET_KEY`) that signs sessions and
+# tokens; changing it signs every user out. `value` is rendered with `tpl`.
+# A generated secret is created once and kept; delete its Secret to rotate
+# it. See [Value shapes](#value-shapes)
+# @default -- generated
+# @section -- Application
 secretKey:
-  # -- Plain-text secret key. Ignored if `secretKeyRef.name` and `secretKeyRef.key` are set. Prefer `secretKeyRef`
+  generate: true
   value: ""
-  # -- Reference to existing secret containing the secret key
   secretKeyRef:
-    # -- Name of the secret
     name: ""
-    # -- Key within the secret
     key: ""
 
-# -- Additional environment variables as a map of variable name to value. Values are rendered with `tpl`
-env: {}
+# -- (int) Celery task hard time limit in seconds (`PAPERLESS_WORKER_TIMEOUT`).
+# Paperless defaults to 1800 s. It also limits the LLM index build
+# (`llmindex_index`); large embedding models on CPU can exceed it on the
+# first build. Unset or `0` keeps the default
+# @default -- not set
+# @section -- Application
+workerTimeout: null  # @schema type:[integer, null]
 
-# -- Additional environment variables as a map of variable name to a Kubernetes `valueFrom` object,
-# e.g. `MY_VAR: {secretKeyRef: {name: my-secret, key: my-key}}`
-envFrom: {}
+## @section SMTP
 
-# -- (int) Celery task hard time limit in seconds (`PAPERLESS_WORKER_TIMEOUT`). Paperless defaults to 1800 s. It also limits
-# the LLM index build (`llmindex_index`); large embedding models on CPU can exceed it on the first build. Unset or `0` keeps the default
-workerTimeout: null
+smtp:
+  # -- Send email, e.g. for password resets and workflow notifications
+  # @section -- SMTP
+  enabled: false
+  # -- SMTP server host name (`PAPERLESS_EMAIL_HOST`). Required if `enabled` is `true`
+  # @section -- SMTP
+  host: ""
+  # -- SMTP server port (`PAPERLESS_EMAIL_PORT`)
+  # @section -- SMTP
+  port: 25
+  # -- Use STARTTLS (`PAPERLESS_EMAIL_USE_TLS`)
+  # @section -- SMTP
+  useTLS: false
+  # -- Use implicit TLS (`PAPERLESS_EMAIL_USE_SSL`)
+  # @section -- SMTP
+  useSSL: false
+  # -- Sender address (`PAPERLESS_EMAIL_FROM`)
+  # @section -- SMTP
+  emailFrom: ""
+  # -- SMTP user (`PAPERLESS_EMAIL_HOST_USER`). Not set sends without
+  # authentication. `value` is rendered with `tpl`. See
+  # [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- SMTP
+  username:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- SMTP password (`PAPERLESS_EMAIL_HOST_PASSWORD`). `value` is rendered
+  # with `tpl`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- SMTP
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
 
-# -- Persistence configuration for paperless-ngx volumes
-persistence:
-  # -- Data directory persistence configuration
-  data:
-    # -- Keep the data PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # search index, classification model and settings. Delete it manually with
-    # `kubectl delete pvc <fullname>-data`
-    keep: true
-    # -- Annotations for the data PVC
-    annotations: {}
-    # -- Storage class for data PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the data PVC
-    size: "1Gi"
-    # -- Access modes for data PVC
-    accessModes:
-      - ReadWriteOnce
-  # -- Media directory persistence configuration
-  media:
-    # -- Keep the media PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # archived documents and thumbnails. Delete it manually with
-    # `kubectl delete pvc <fullname>-media`
-    keep: true
-    # -- Annotations for the media PVC
-    annotations: {}
-    # -- Storage class for media PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the media PVC
-    size: "8Gi"
-    # -- Access modes for media PVC
-    accessModes:
-      - ReadWriteOnce
-  # -- Consumption directory persistence configuration
-  consumption:
-    # -- Keep the consumption PVC when the release is uninstalled or the Argo CD
-    # Application is deleted (`helm.sh/resource-policy: keep`). It holds the
-    # documents waiting to be consumed. Delete it manually with
-    # `kubectl delete pvc <fullname>-consumption`
-    keep: true
-    # -- Annotations for the consumption PVC
-    annotations: {}
-    # -- Storage class for consumption PVC. Empty uses the cluster's default StorageClass; `-` sets `storageClassName: ""`, which disables dynamic provisioning
-    storageClass: ""
-    # -- Size of the consumption PVC
-    size: "512Mi"
-    # -- Access modes for consumption PVC. Use `ReadWriteMany` when
-    # `webdav.enabled` and the webdav and paperless-ngx pods may run on
-    # different nodes
-    accessModes:
-      - ReadWriteOnce
+## @section OIDC
 
-# -- OCR (Optical Character Recognition) configuration
+sso:
+  # -- Enable single sign-on with OpenID Connect. Sets `PAPERLESS_APPS` to
+  # the OpenID Connect provider app unless `env` sets `PAPERLESS_APPS`.
+  # Requires `providers`
+  # @section -- OIDC
+  enabled: false
+  # -- Create user accounts on the first SSO login (`PAPERLESS_SOCIAL_AUTO_SIGNUP`)
+  # @section -- OIDC
+  autoSignup: false
+  # -- Provider configuration (`PAPERLESS_SOCIALACCOUNT_PROVIDERS`) as a JSON
+  # string, including the client secrets. See the README for an example and
+  # the [django-allauth documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html).
+  # See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- OIDC
+  providers:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+## @section Documents
+
 ocr:
-  # -- OCR languages to use (`PAPERLESS_OCR_LANGUAGE`, Tesseract codes such as
+  # -- OCR languages (`PAPERLESS_OCR_LANGUAGE`, Tesseract codes such as
   # `deu`). The image includes `eng`, `deu`, `fra`, `ita` and `spa`; other
   # languages need a custom image, as `PAPERLESS_OCR_LANGUAGES` cannot install
   # them in this rootless, read-only container. See
   # [Tesseract language data](https://tesseract-ocr.github.io/tessdoc/Data-Files-in-different-versions.html)
+  # @section -- Documents
   languages:
     - eng
 
-# -- Document parser configuration
 parser:
-  # -- Date/time parsing locales. See [dateparser supported locales](https://dateparser.readthedocs.io/en/latest/supported_locales.html)
+  # -- Date parsing locales (`PAPERLESS_DATE_PARSER_LANGUAGES`). See [dateparser supported locales](https://dateparser.readthedocs.io/en/latest/supported_locales.html)
+  # @section -- Documents
   datetime:
     - en
 
-# -- Single Sign-On (SSO) configuration
-sso:
-  # -- Enable SSO authentication. Sets `PAPERLESS_APPS` to the OpenID Connect
-  # provider app unless `PAPERLESS_APPS` is set in `env` or `envFrom`
-  enabled: false
-  # -- Automatically create user accounts on first SSO login
-  autoSignup: false
-  # -- SSO provider configuration (OpenID Connect). See [django-allauth documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html)
-  config: {}
-
-# -- Valkey (Redis-compatible) key-value store configuration
-valkeyKV:
-  # -- Valkey connection URL configuration
-  url:
-    # -- Valkey URL value (note: paperless-ngx expects the redis:// scheme even when connecting to Valkey)
-    value: 'redis://{{ .Release.Name }}-valkey:6379'
-    # -- Reference to existing secret containing Valkey URL
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-
-# -- External database configuration
-database:
-  # -- Enable external database (if false, uses SQLite)
-  enabled: false
-  # -- Database host
-  host: ""
-  # -- Database engine (postgresql, mysql, mariadb)
-  engine: "postgresql"
-  # -- Database port
-  port: 5432
-  # -- Database name
-  name: paperless
-  # -- Database username configuration
-  username:
-    # -- Database username value
-    value: "paperless"
-    # -- Reference to existing secret containing database username
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-  # -- Database password configuration
-  password:
-    # -- Database password value (use secretKeyRef in production)
-    value: "paperless"
-    # -- Reference to existing secret containing database password
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-
-# -- SMTP email configuration
-smtp:
-  # -- Enable SMTP email functionality
-  enabled: false
-  # -- SMTP server hostname
-  host: ""
-  # -- SMTP server port
-  port: 25
-  # -- Use TLS for SMTP connection
-  useTLS: false
-  # -- Use SSL for SMTP connection
-  useSSL: false
-  # -- Email address to use in 'From' field
-  emailFrom: ""
-  # -- SMTP username configuration
-  username:
-    # -- SMTP username value
-    value: ""
-    # -- Reference to existing secret containing SMTP username
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-  # -- SMTP password configuration
-  password:
-    # -- SMTP password value (use secretKeyRef in production)
-    value: ""
-    # -- Reference to existing secret containing SMTP password
-    secretKeyRef:
-      # -- Name of the secret
-      name: ""
-      # -- Key within the secret
-      key: ""
-
-# -- Valkey subchart configuration (Redis-compatible key-value store)
-valkey:
-  # -- Enable Valkey as a subchart
+# The Apache Tika subchart parses Office documents and emails. See the
+# [tika chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/tika)
+# for all keys.
+tika:  # @schema additionalProperties: true
+  # -- Deploy the Apache Tika subchart and parse Office documents and emails
+  # with it (`PAPERLESS_TIKA_ENABLED`). Office documents also need
+  # `gotenberg.enabled`
+  # @section -- Documents
   enabled: true
-  # -- Valkey authentication configuration
-  auth:
-    # -- Enable Valkey password authentication. Disabled by default; enable it for production and include the credentials in `valkeyKV.url`
-    enabled: false
-  # -- Resource limits/requests for the Valkey container
-  resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 256Mi
 
-# -- WebDAV configuration for document consumption
-# @default -- See the webdav.* rows
-webdav:
-  # -- Enable WebDAV integration
+# The Gotenberg subchart converts Office documents and emails to PDF. See the
+# [gotenberg chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg)
+# for all keys.
+gotenberg:  # @schema additionalProperties: true
+  # -- Deploy the Gotenberg subchart
+  # @section -- Documents
+  enabled: true
+
+## @section Consumption
+
+# The WebDAV subchart lets you drop documents into the consumption volume.
+# See the
+# [webdav chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav)
+# for all keys, e.g. `webdav.user.username` (default `admin`) and
+# `webdav.user.password` (generated by default).
+webdav:  # @schema additionalProperties: true
+  # -- Deploy the WebDAV subchart on the consumption volume. Its user is
+  # `webdav.user.username` (default `admin`) with a generated password
+  # (`webdav.user.password`). Both pods mount the `ReadWriteOnce` consumption
+  # volume, so they must run on the same node, or the volume must be
+  # `ReadWriteMany`
+  # @section -- Consumption
   enabled: false
-  persistence:
-    data:
+  persistence:  # @schema additionalProperties: true
+    data:  # @schema additionalProperties: true
       # -- Name of the consumption PVC mounted into WebDAV. Rendered with
       # `tpl` in the webdav subchart, so it mirrors this chart's fullname
-      # (including its 63-character truncation) from the release name. Set it
-      # to `<fullname>-consumption` when `nameOverride` or `fullnameOverride`
-      # is set
+      # (including its 63-character truncation) from the release name.
+      # Rendering fails if it does not name the consumption volume of this
+      # chart: set it to `<fullname>-consumption` when `nameOverride` or
+      # `fullnameOverride` is set, or to `persistence.consumption.existingClaim`
       # @default -- `<fullname>-consumption`
+      # @section -- Consumption
       existingClaim: '{{ ternary .Release.Name (printf "%s-paperless-ngx" .Release.Name) (contains "paperless-ngx" .Release.Name) | trunc 63 | trimSuffix "-" }}-consumption'
 
-# -- Apache Tika subchart configuration (for document parsing)
-tika:
-  # -- Enable Apache Tika service
-  enabled: true
+## @section AI
 
-# -- Gotenberg subchart configuration (for document conversion)
-gotenberg:
-  # -- Enable Gotenberg service
-  enabled: true
-
-# -- Text Embeddings Inference subchart configuration (embeddings server for the AI features). Requires `ai.enabled`.
-# Wires the AI embeddings to this server through the `openai-like` backend, so the model stays out of the paperless
-# data volume and its backups and is not reloaded on every query. `embeddings.model.id` is the served model
-# (default `sentence-transformers/all-MiniLM-L6-v2`); for multilingual documents use e.g. `BAAI/bge-m3` with
-# `embeddings.extraArgs: [--max-batch-tokens=2048]` and about 4Gi memory (`embeddings.resources`). Without the batch
-# limit, the CPU warm-up of `BAAI/bge-m3` is OOM-killed even at 6Gi. The model is downloaded on start; enable
-# `embeddings.persistence.enabled` to cache it
-embeddings:
-  # -- Enable the Text Embeddings Inference server
-  enabled: false
-
-# -- AI features configuration (LLM-powered suggestions, RAG, and document chat)
 ai:
-  # -- Enable AI features (master switch)
+  # -- Enable the AI features: suggestions, document chat and the
+  # retrieval index (`PAPERLESS_AI_ENABLED`)
+  # @section -- AI
   enabled: false
   llm:
-    # -- LLM backend to use ("openai-like" or "ollama")
+    # -- LLM backend (`PAPERLESS_AI_LLM_BACKEND`), `openai-like` or `ollama`
+    # @section -- AI
     backend: ""
-    # -- LLM model to use (defaults to "gpt-3.5-turbo" for OpenAI-compatible or "llama3.1" for Ollama)
+    # -- LLM model (`PAPERLESS_AI_LLM_MODEL`). Empty uses the backend's
+    # default (`gpt-3.5-turbo` for OpenAI-compatible, `llama3.1` for Ollama)
+    # @section -- AI
     model: ""
-    # -- API key for the LLM backend (required for OpenAI-compatible backends)
+    # -- API key of the LLM backend (`PAPERLESS_AI_LLM_API_KEY`), required by
+    # OpenAI-compatible backends. `value` is rendered with `tpl`. See
+    # [Value shapes](#value-shapes)
+    # @default -- not set
+    # @section -- AI
     apiKey:
-      # -- API key value (use secretKeyRef in production)
       value: ""
-      # -- Reference to existing secret containing the API key
       secretKeyRef:
-        # -- Name of the secret
         name: ""
-        # -- Key within the secret
         key: ""
-    # -- Endpoint URL for the LLM backend (required for Ollama; optional for OpenAI-compatible)
+    # -- Endpoint URL of the LLM backend (`PAPERLESS_AI_LLM_ENDPOINT`).
+    # Required for Ollama, optional for OpenAI-compatible backends
+    # @section -- AI
     endpoint: ""
-    # -- Language for AI suggestions (defaults to user's UI language)
+    # -- Language of the AI suggestions (`PAPERLESS_AI_LLM_OUTPUT_LANGUAGE`).
+    # Empty uses the user's UI language
+    # @section -- AI
     outputLanguage: ""
-    # -- Context size for AI prompts and RAG retrieval
+    # -- Context size of the AI prompts and the retrieval
+    # (`PAPERLESS_AI_LLM_CONTEXT_SIZE`)
+    # @section -- AI
     contextSize: 8192
-    # -- Timeout in seconds for requests to the AI backend
+    # -- Timeout in seconds of requests to the AI backend
+    # (`PAPERLESS_AI_LLM_REQUEST_TIMEOUT`)
+    # @section -- AI
     requestTimeout: 120
-    # -- Allow AI endpoint URLs that resolve to private/loopback addresses. Must stay `true` when using `embeddings`
+    # -- Allow AI endpoint URLs that resolve to private or loopback addresses
+    # (`PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS`). Must stay `true` with
+    # `embeddings.enabled`
+    # @section -- AI
     allowInternalEndpoints: true
-    # -- Extra parameters passed to the LLM backend as JSON (`PAPERLESS_AI_LLM_EXTRA_PARAMS`), e.g. `{reasoning_effort: none}`
-    extraParams: {}
+    # -- Extra parameters passed to the LLM backend as JSON
+    # (`PAPERLESS_AI_LLM_EXTRA_PARAMS`), e.g. `{reasoning_effort: none}`
+    # @section -- AI
+    extraParams: {}  # @schema additionalProperties: true; skipProperties
     embedding:
-      # -- Embedding backend for RAG ("openai-like", "huggingface", or "ollama"). Instead of "huggingface", consider
-      # `embeddings.enabled`: the model stays out of the paperless data volume and backups and is not reloaded on
-      # every query. Must stay unset when `embeddings.enabled` is `true`
+      # -- Embedding backend of the retrieval index
+      # (`PAPERLESS_AI_LLM_EMBEDDING_BACKEND`): `openai-like`, `huggingface`
+      # or `ollama`. Instead of `huggingface`, consider `embeddings.enabled`:
+      # the model stays out of the pod and is not reloaded on every query.
+      # Must stay empty with `embeddings.enabled`
+      # @section -- AI
       backend: ""
-      # -- Embedding model (defaults depend on backend). With `embeddings.enabled`, defaults to `embeddings.model.id`;
-      # set it only to override the served-model name. Paperless rebuilds the LLM index when it changes
+      # -- Embedding model (`PAPERLESS_AI_LLM_EMBEDDING_MODEL`). Empty uses
+      # the backend's default, or `embeddings.model.id` with
+      # `embeddings.enabled`. Paperless rebuilds the index when it changes
+      # @section -- AI
       model: ""
-      # -- Embedding endpoint URL (defaults to LLM endpoint if not set). Must stay unset when `embeddings.enabled` is
-      # `true`; the chart sets it to the embeddings server
+      # -- Embedding endpoint URL (`PAPERLESS_AI_LLM_EMBEDDING_ENDPOINT`).
+      # Empty uses the LLM endpoint. Must stay empty with `embeddings.enabled`:
+      # the chart points it at the embeddings server
+      # @section -- AI
       endpoint: ""
-      # -- Chunk size when splitting document text for RAG embeddings
+      # -- Chunk size of the document text for the embeddings
+      # (`PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE`)
+      # @section -- AI
       chunkSize: 1024
-  # -- Cron schedule for updating AI embeddings index
+  # -- Cron schedule of the AI index update (`PAPERLESS_LLM_INDEX_TASK_CRON`)
+  # @section -- AI
   indexTaskCron: "10 2 * * *"
+
+# The Text Embeddings Inference subchart serves the embeddings of the AI
+# features. See the
+# [text-embeddings-inference chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/text-embeddings-inference)
+# for all keys.
+embeddings:  # @schema additionalProperties: true
+  # -- Deploy the Text Embeddings Inference subchart and use it for the AI
+  # embeddings (`openai-like` backend). Requires `ai.enabled`. The served
+  # model is `embeddings.model.id` (default
+  # `sentence-transformers/all-MiniLM-L6-v2`); for multilingual documents use
+  # e.g. `BAAI/bge-m3` with `embeddings.extraArgs: [--max-batch-tokens=2048]`
+  # and about `4Gi` memory (`embeddings.resources`). The model is cached on
+  # the PVC `<release>-embeddings-data`. With `embeddings.auth.enabled`, the
+  # chart passes the API key the subchart uses to Paperless-ngx
+  # @section -- AI
+  enabled: false

@@ -1,0 +1,391 @@
+suite: database
+release:
+  name: test
+set:
+  url: https://paperless.example.test
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - postgres-cluster.yaml
+tests:
+  - it: bundled default verifies the server against the CNPG CA
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBENGINE
+            value: postgresql
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBHOST
+            value: test-paperless-ngx-postgresql-rw
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBPORT
+            value: "5432"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBNAME
+            value: paperless
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=verify-full,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBUSER
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-postgresql-app
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBPASS
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-postgresql-app
+                key: password
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-paperless-ngx-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/paperless-ngx/db-ca
+            readOnly: true
+
+  - it: bundled with a password reads user and password from the chart-managed Secret
+    set:
+      postgres.password.value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBUSER
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-postgresql-credentials
+                key: username
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBPASS
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-postgresql-credentials
+                key: password
+        template: deployment.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: test-paperless-ngx-postgresql-credentials
+        template: postgres-cluster.yaml
+      - equal:
+          path: type
+          value: kubernetes.io/basic-auth
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-paperless-ngx-postgresql-credentials
+      - equal:
+          path: data
+          value:
+            username: cGFwZXJsZXNz
+            password: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-paperless-ngx-postgresql-credentials
+
+  - it: SQLite without a host renders no database settings and no Cluster
+    set:
+      postgres.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name =~ /^PAPERLESS_DB/)]
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+        template: deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: postgres-cluster.yaml
+
+  - it: SQLite with a password but no host fails instead of ignoring the password
+    set:
+      postgres.enabled: false
+      postgres.password.value: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.host is required for an external database: postgres.password or postgres.bootstrapSecretOverride is set, but postgres.host is empty (leave both unset to use SQLite)"
+
+  - it: external database requires TLS without verifying by default
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBHOST
+            value: db
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=require
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBUSER
+            valueFrom:
+              secretKeyRef:
+                name: test-paperless-ngx-postgresql-credentials
+                key: username
+        template: deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: postgres-cluster.yaml
+
+  - it: external database requires a password
+    set:
+      postgres.enabled: false
+      postgres.host: db
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.host is set"
+
+  - it: external user name from a Secret
+    set:
+      postgres:
+        enabled: false
+        host: db
+        port: 5433
+        sslMode: disable
+        username:
+          value: ""
+          secretKeyRef: {name: db, key: user}
+        password:
+          secretKeyRef: {name: db, key: pass}
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBUSER
+            valueFrom:
+              secretKeyRef:
+                name: db
+                key: user
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBPASS
+            valueFrom:
+              secretKeyRef:
+                name: db
+                key: pass
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBPORT
+            value: "5433"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=disable
+
+  - it: verify-full with an external database and no CA uses the system certificates
+    set:
+      postgres:
+        enabled: false
+        host: db
+        sslMode: verify-full
+        password:
+          value: pw
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=verify-full,sslrootcert=system
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: verify-ca with an external CA
+    set:
+      postgres:
+        enabled: false
+        host: db
+        sslMode: verify-ca
+        caSecretKeyRef: {name: ca, key: root.pem}
+        password:
+          value: pw
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: root.pem
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=verify-ca,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt
+
+  - it: verify-ca with an external database requires a CA
+    set:
+      postgres:
+        enabled: false
+        host: db
+        sslMode: verify-ca
+        password:
+          value: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database"
+
+  - it: bundled require has no CA
+    set:
+      postgres.sslMode: require
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DB_OPTIONS
+            value: sslmode=require
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: an unknown sslMode fails
+    set:
+      postgres.sslMode: strict
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got "strict"'
+
+  - it: env replaces a database variable
+    set:
+      env.PAPERLESS_DBHOST: other
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBHOST
+            value: other
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DBHOST
+            value: test-paperless-ngx-postgresql-rw
+
+  - it: the bundled cluster takes the user name only as value
+    set:
+      postgres.username.secretKeyRef: {name: db, key: user}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)"
+
+  - it: the bundled cluster needs the key password
+    set:
+      postgres.password.secretKeyRef: {name: db, key: pass}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'postgres.password.secretKeyRef.key must be "password" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password'
+
+  - it: cluster name, storage, resources and owner
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-paperless-ngx-postgresql
+      - equal:
+          path: spec.storage.size
+          value: 8Gi
+      - equal:
+          path: spec.enablePDB
+          value: false
+      - equal:
+          path: spec.bootstrap.initdb
+          value:
+            database: paperless
+            owner: paperless
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      - notExists:
+          path: metadata.annotations
+
+  - it: cluster annotations and inheritedMetadata
+    set:
+      postgres.annotations:
+        helm.sh/resource-policy: keep
+      postgres.inheritedMetadata:
+        labels: {a: b}
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.inheritedMetadata.labels.a
+          value: b
+
+  - it: postgres nodeSelector and affinity.nodeSelector conflict
+    set:
+      postgres.nodeSelector: {a: b}
+      postgres.affinity:
+        nodeSelector: {c: d}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.nodeSelector and postgres.affinity.nodeSelector are both set: set only one. postgres.nodeSelector is merged into the CloudNativePG spec.affinity"

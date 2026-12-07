@@ -24,14 +24,20 @@ spec:
     {{- end }}
   {{- end }}
   rules:
-    - host: {{ (tpl .Values.ingress.host .) | quote }}
+    {{- range .Values.ingress.hosts }}
+    - host: {{ .host | quote }}
       http:
         paths:
-          - path: /
-            pathType: ImplementationSpecific
+          {{- range .paths }}
+          - path: {{ .path }}
+            {{- with .pathType }}
+            pathType: {{ . }}
+            {{- end }}
             backend:
               service:
                 name: {{ include "paperless-ngx.fullname" $ }}
                 port:
                   number: {{ $.Values.service.port }}
+          {{- end }}
+    {{- end }}
 {{- end }}

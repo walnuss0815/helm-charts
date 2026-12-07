@@ -1,13 +1,9 @@
+url: http://paperless.example.test
+
 persistence:
   consumption:
-    keep: false
     annotations:
       example.com/ci: "true"
-
-secretKey:
-  secretKeyRef:
-    name: "secret-key"
-    key: "secretKey"
 
 ocr:
   languages:
@@ -18,14 +14,3 @@ parser:
   datetime:
     - de
     - en
-
-extraManifests:
-  - |
-    kind: Secret
-    apiVersion: v1
-    metadata:
-      name: secret-key
-      labels:
-        {{- include "paperless-ngx.labels" . | nindent 4 }}
-    stringData:
-      secretKey: KuUXqzP7kP5MTgfwyBbLkmucBDf8pbdK

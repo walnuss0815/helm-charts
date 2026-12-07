@@ -13,6 +13,343 @@
 
 {{ template "chart.requirementsSection" . }}
 
+Paperless-ngx scans, indexes and archives your paper documents. The chart runs it as a single pod with a bundled CloudNativePG database and Valkey, and the subcharts Apache Tika and Gotenberg for Office documents and emails. WebDAV for dropping documents into the consumption folder and a Text Embeddings Inference server for the AI features are optional subcharts.
+
+## Prerequisites
+
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [CloudNativePG](https://cloudnative-pg.io/) | the bundled PostgreSQL `Cluster` | `postgres.enabled: false` (SQLite on the data volume, or an external PostgreSQL with `postgres.host`) |
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `secretKey` and `redis.password`, and, if enabled, the generated `webdav.user.password` and `embeddings.auth.apiKey` | `secretKey.value` or `secretKey.secretKeyRef` and `redis.password.value` or `redis.password.secretKeyRef` (or `generate: false` together with one of them), or an external `redis.host`; for the subcharts their `value` or `secretKeyRef` |
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `postgres.podMonitor.enabled` |
+| [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) | `postgres.backup` with `method: plugin` and recovery from an object store |
+| [VolumeSnapshot](https://kubernetes-csi.github.io/docs/snapshot-controller.html) CRDs | `postgres.backup` with `method: volumeSnapshot` and `postgres.recovery.volumeSnapshots` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `httpRoute.enabled` |
+
+Other requirements:
+
+- `url`: the public URL of Paperless-ngx, e.g. `https://paperless.example.com`. It is required: Django checks the origin of every form submission against it, so it must match the Ingress or HTTPRoute host.
+
+## Value shapes
+
+### Secret objects
+
+A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-secret-key-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and limits, with a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+## Quick start
+
+Only `url` is required. The External Secrets Operator generates `PAPERLESS_SECRET_KEY` and the Valkey password, and CloudNativePG creates the database and its password:
+
+```yaml
+url: https://paperless.example.com
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: paperless.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: paperless-example-com-tls
+      hosts:
+        - paperless.example.com
+```
+
+Paperless-ngx has no default user. Create the first one after the pod is ready:
+
+```bash
+kubectl exec -it deployment/<fullname> -- createsuperuser
+```
+
+## Running Paperless-ngx
+
+- One pod only: `replicaCount` above `1` fails rendering. The consumer watches the consumption folder, the task scheduler runs its schedules and SQLite (if used) locks its file once per pod. The volumes are `ReadWriteOnce`, so the Deployment uses the `Recreate` strategy.
+- The root filesystem is read-only. Paperless-ngx writes to the volumes below `/volumes` and to two `emptyDir` volumes: `/run` (s6-overlay, `64Mi`) and `/tmp` (scratch files of the consumer and OCR, and the model of `ai.llm.embedding.backend: huggingface`, limited by `tmpSizeLimit`). A pod that exceeds an `emptyDir` limit is evicted.
+- The container runs as UID `1000` without root, so `PAPERLESS_OCR_LANGUAGES` cannot install OCR languages at start. The image includes `eng`, `deu`, `fra`, `ita` and `spa`; for other languages build an image on top of it.
+- OCR threads: Python counts the CPUs of the node, not the CPU limit of the container, so Paperless-ngx would start as many OCR threads as the node has cores. The chart sets `PAPERLESS_THREADS_PER_WORKER` from `resources.limits.cpu`. Set it in `env` to override it, together with `PAPERLESS_TASK_WORKERS` and `PAPERLESS_WEBSERVER_WORKERS` (both default to `1`); keep task workers × threads at or below the CPU limit.
+- Paperless-ngx has no health endpoint. The probes request the login page `/accounts/login/`, which answers `200` without authentication. The port opens only after the database migrations ran (33-47 s measured), so the `startupProbe` allows up to 10 minutes for upgrades with long migrations.
+- The app always listens on port `8000`; `service.port` is only the port of the Service.
+- Every setting of the [Paperless-ngx configuration](https://docs.paperless-ngx.com/configuration/) that is not a chart key goes into `env`, with `valueFrom` for credentials, or into `envFrom`. An `env` entry replaces the chart's variable of the same name.
+
+## Database
+
+Paperless-ngx uses one of three databases:
+
+| `postgres.enabled` | `postgres.host` | Database |
+|--------------------|-----------------|----------|
+| `true` (default) | ignored | the bundled CloudNativePG `Cluster` `<fullname>-postgresql` |
+| `false` | set | an external PostgreSQL |
+| `false` | empty | SQLite in the data volume (`/volumes/data/db.sqlite3`) |
+
+SQLite needs no operator and suits small single-user installations. Its data volume must never be `ReadWriteMany`: rendering fails for that, because SQLite locks do not work across nodes. Setting `postgres.password` or `postgres.bootstrapSecretOverride` without `postgres.host` fails too, so a forgotten host does not silently switch to SQLite. MariaDB is not a chart option: with `postgres.enabled: false` and no host, set `PAPERLESS_DBENGINE: mariadb` and the other `PAPERLESS_DB*` variables in `env`.
+
+The chart sets `PAPERLESS_DBENGINE`, `PAPERLESS_DBHOST`, `PAPERLESS_DBPORT`, `PAPERLESS_DBNAME`, `PAPERLESS_DBUSER`, `PAPERLESS_DBPASS` and `PAPERLESS_DB_OPTIONS` for PostgreSQL. Paperless-ngx waits for the database at start, so there is no init container.
+
+### Bundled CloudNativePG cluster
+
+By default the chart creates the CloudNativePG `Cluster` `<fullname>-postgresql`, and Paperless-ngx connects to its read-write Service `<fullname>-postgresql-rw`. The connection is encrypted and the server certificate is verified against the CNPG CA (Secret `<fullname>-postgresql-ca`, mounted at `/etc/paperless-ngx/db-ca`; `postgres.sslMode` empty, i.e. `verify-full`). The database user `postgres.username` owns the database, so only `value` is supported.
+
+The database password comes from, in this order:
+
+1. `postgres.bootstrapSecretOverride`: an existing Secret with `username` and `password`,
+2. `postgres.password.secretKeyRef`: an existing Secret with `username` and `password` (`key` must be `password`),
+3. `postgres.password.value`: stored in the Secret `<fullname>-postgresql-credentials`,
+4. otherwise the Secret `<fullname>-postgresql-app` generated by CloudNativePG.
+
+The PostgreSQL major version is pinned by `postgres.image.tag`. Changing it starts a CNPG major upgrade.
+
+### External database
+
+```yaml
+postgres:
+  enabled: false
+  host: postgres.example.com
+  database: paperless
+  username:
+    value: paperless
+  password:
+    secretKeyRef:
+      name: paperless-db
+      key: password
+  sslMode: verify-full
+  caSecretKeyRef:
+    name: postgres-ca
+    key: ca.crt
+```
+
+`postgres.username` is a secret object too: with an external database, `secretKeyRef` reads the user name from a Secret, independently of the source of the password.
+
+### TLS
+
+`postgres.sslMode` takes the libpq `sslmode` values; Paperless-ngx uses psycopg on libpq, which supports all six. The chart passes them as `PAPERLESS_DB_OPTIONS` (the `PAPERLESS_DBSSLMODE` and `PAPERLESS_DBSSLROOTCERT` variables are deprecated since Paperless-ngx 3.0):
+
+| `postgres.sslMode` | `PAPERLESS_DB_OPTIONS` |
+|--------------------|------------------------|
+| empty, bundled `Cluster` | `sslmode=verify-full,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt` |
+| empty, external database | `sslmode=require` |
+| `disable`, `allow`, `prefer`, `require` | `sslmode=<mode>` |
+| `verify-ca`, `verify-full` with a CA (bundled, or `caSecretKeyRef`) | `sslmode=<mode>,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt` |
+| `verify-full` external without `caSecretKeyRef` | `sslmode=verify-full,sslrootcert=system` (the public CAs of the image) |
+
+`verify-ca` with an external database requires `caSecretKeyRef`. An external database without TLS needs `postgres.sslMode: disable`. To add other options, e.g. a connection pool, set `PAPERLESS_DB_OPTIONS` in `env` with the TLS options included, e.g. `sslmode=verify-full,sslrootcert=/etc/paperless-ngx/db-ca/ca.crt,pool.max_size=10`.
+
+### Retention
+
+The chart sets no retention policy: deleting the release or the `Cluster` deletes the PVCs of the database. To keep the `Cluster` when the release is uninstalled, annotate it through `postgres.annotations`:
+
+```yaml
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+The PVCs belong to the Cluster and stay with it. Reinstalling under the same release name and namespace adopts the Cluster again. GitOps tools have their own annotations for the same purpose, e.g. Argo CD's `argocd.argoproj.io/sync-options: Delete=false`. The same holds for the volumes (`persistence.<name>.annotations`).
+
+- The annotation does not protect against auto-prune when the Cluster disappears from the rendered manifests (e.g. `postgres.enabled: false`). Add the prune protection of your GitOps tool (for Argo CD `argocd.argoproj.io/sync-options: Prune=false`) through `postgres.annotations`.
+- A kept `Cluster` keeps running, but the `ScheduledBackup` is deleted with the release, and so is the `ObjectStore` if the chart created it (`postgres.backup.objectStore.create`). While WAL archiving is enabled (`postgres.backup.enabled` with `method: plugin`, or with an object store for `method: volumeSnapshot`), the kept `Cluster` still archives into that deleted `ObjectStore`. Every attempt fails, and PostgreSQL keeps the WAL files on the database volume until it is full. To avoid this, set `postgres.backup.enabled: false` and upgrade before uninstalling, or archive into an `ObjectStore` managed outside the release (`postgres.backup.objectStore.create: false` and `postgres.backup.objectStore.name`). Otherwise reinstall or delete the kept `Cluster` promptly.
+- Delete the Cluster manually when it is no longer needed: `kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`.
+
+### Backups and recovery
+
+Physical backups use the CNPG `ScheduledBackup`:
+
+- `postgres.backup.method: plugin` stores base backups and the WAL archive in object storage through the Barman Cloud Plugin, which enables point-in-time recovery. The chart creates the `ObjectStore` from `postgres.backup.objectStore.configuration`.
+- `postgres.backup.method: volumeSnapshot` uses CSI volume snapshots (`postgres.backup.volumeSnapshot.className`). Add an `ObjectStore` configuration to archive WAL files as well.
+
+Example with S3-compatible storage:
+
+```yaml
+postgres:
+  backup:
+    enabled: true
+    objectStore:
+      configuration:
+        destinationPath: s3://backups/paperless
+        endpointURL: https://s3.example.com
+        s3Credentials:
+          accessKeyId:
+            name: paperless-backup-s3
+            key: ACCESS_KEY_ID
+          secretAccessKey:
+            name: paperless-backup-s3
+            key: ACCESS_SECRET_KEY
+        wal:
+          compression: gzip
+```
+
+To restore, the CNPG cluster must be created again: delete the existing `Cluster` (`kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`; its PVCs go with it), which an uninstall alone does not do if it is annotated with `helm.sh/resource-policy: keep` (see [Retention](#retention)). Then install with `postgres.recovery` enabled. A WAL archive must start empty, so the restored cluster has to archive into a new folder:
+
+```yaml
+postgres:
+  backup:
+    objectStore:
+      # Folder the restored cluster archives to
+      serverName: <fullname>-postgresql-2
+  recovery:
+    enabled: true
+    # Folder of the backup to restore, defaults to <fullname>-postgresql
+    serverName: <fullname>-postgresql
+    # Optional point-in-time recovery
+    recoveryTarget:
+      targetTime: "2026-01-01 00:00:00+00"
+```
+
+The database holds the metadata (tags, correspondents, users, settings); the documents are in the media volume (`persistence.media`) and need their own backup. The [document exporter](https://docs.paperless-ngx.com/administration/#exporter) writes both into one folder. Test the restore regularly.
+
+## Redis
+
+The bundled Valkey requires a password: `redis.password` is generated by default, and Valkey reads the same Secret. Paperless-ngx only takes a URL, so the chart sets `REDIS_USERNAME` (if `redis.username` is set) and `REDIS_PASSWORD` from their Secrets and composes `PAPERLESS_REDIS` as `redis://$(REDIS_USERNAME):$(REDIS_PASSWORD)@<host>:<port>/<dbindex>`. Kubernetes cannot percent-encode these values, so the user name and the password must be URL-safe: use letters and digits. The generated password has no symbols. For an external server set `valkey.enabled: false` and `redis.host`; nothing is generated then, and without a password the URL has no credentials.
+
+## Single sign-on
+
+`sso.providers` holds the JSON of `PAPERLESS_SOCIALACCOUNT_PROVIDERS`, which contains the client secret, so it is a secret object. Store the JSON in a Secret:
+
+```yaml
+sso:
+  enabled: true
+  providers:
+    secretKeyRef:
+      name: paperless-sso
+      key: providers
+```
+
+```bash
+kubectl create secret generic paperless-sso --from-literal=providers='{"openid_connect": {"APPS": [{"provider_id": "keycloak", "name": "Keycloak", "client_id": "paperless", "secret": "<client secret>", "settings": {"server_url": "https://sso.example.com/realms/example"}}]}}'
+```
+
+See the [Paperless-ngx docs](https://docs.paperless-ngx.com/advanced_usage/#openid-connect-and-social-authentication) for the provider settings.
+
+## WebDAV
+
+`webdav.enabled` deploys a WebDAV server on the consumption volume: documents dropped there are consumed. Its user is `webdav.user.username` (default `admin`), and its password `webdav.user.password` is generated by default (read it with the command in the notes of `helm install`, from the Secret `<release>-webdav-password-generated`). Both pods mount the `ReadWriteOnce` consumption volume, so they must run on the same node, or `persistence.consumption.accessModes` must be `ReadWriteMany`. `webdav.persistence.data.existingClaim` must name the consumption volume: rendering fails otherwise, e.g. with `nameOverride`, `fullnameOverride` or `persistence.consumption.existingClaim`, and names the value to set.
+
+## AI features
+
+`ai.enabled` turns on suggestions, document chat and the retrieval index. `embeddings.enabled` deploys a [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference) server for the embeddings and points Paperless-ngx at it. With `embeddings.auth.enabled`, the subchart requires an API key (generated by default), and the chart passes the same key to Paperless-ngx as `PAPERLESS_AI_LLM_EMBEDDING_API_KEY`: from `embeddings.auth.apiKey.secretKeyRef`, the Secret `<release>-embeddings` (with `value`) or `<release>-embeddings-api-key-generated`. If you set the key with `embeddings.env.API_KEY` instead, set `PAPERLESS_AI_LLM_EMBEDDING_API_KEY` in `env` as well.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v5.0.0
+
+Before upgrading, keep the volumes. `persistence.<name>.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the three PersistentVolumeClaims. The keys are removed, so the next upgrade drops the annotations, and `helm uninstall` (or an Argo CD prune) would delete your documents. To keep the old behaviour, set them in your values before you upgrade, and keep the new database `Cluster` the same way:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+  media:
+    annotations:
+      helm.sh/resource-policy: keep
+  consumption:
+    annotations:
+      helm.sh/resource-policy: keep
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+### Your existing data is in SQLite
+
+Unless you used an external database (`database.enabled: true`), version 4 stored everything except the files in SQLite on the data volume. Version 5 uses a new, empty CloudNativePG database by default. **Without one of the two paths below, Paperless-ngx starts with an empty database**: no documents, users or settings are shown. Nothing is deleted: the SQLite file stays on the data volume and the documents stay on the media volume, so you can still take one of the paths afterwards.
+
+**(a) Stay on SQLite.** Set this before upgrading; no CloudNativePG is needed:
+
+```yaml
+postgres:
+  enabled: false
+```
+
+**(b) Move to the bundled PostgreSQL.** Export the database (not the files, which stay on the media volume) before upgrading, upgrade, then import it into the new database:
+
+```bash
+# 1. Before upgrading: export the database into the data volume
+kubectl exec -n <namespace> deployment/<fullname> -- sh -c 'mkdir -p /volumes/data/export && document_exporter /volumes/data/export --data-only'
+# 2. Upgrade to version 5 with postgres.enabled: true (the default) and wait until the pod is ready
+# 3. Import into the new database
+kubectl exec -n <namespace> deployment/<fullname> -- document_importer /volumes/data/export --data-only
+```
+
+Do not upload or consume documents between steps 1 and 3; the importer needs an empty database. Check the result with `kubectl exec -n <namespace> deployment/<fullname> -- document_sanity_checker`. The export stays in `/volumes/data/export` until you delete it. If the import fails, set `postgres.enabled: false` to get back to SQLite.
+
+If you used an external database, move its keys as the table below shows and set `postgres.enabled: false`.
+
+### Keys
+
+| Old key | New key |
+|---------|---------|
+| `persistence.<name>.keep: true` | `persistence.<name>.annotations: {helm.sh/resource-policy: keep}` |
+| `database.enabled: false` (SQLite) | `postgres.enabled: false` (see above) |
+| `database.enabled: true` | `postgres.enabled: false` with `postgres.host` |
+| `database.host` / `database.port` | `postgres.host` / `postgres.port` |
+| `database.name` | `postgres.database` |
+| `database.username` / `database.password` | `postgres.username` / `postgres.password` (secret objects; the password has no default any more, it was `paperless`) |
+| `database.engine` | removed: PostgreSQL only; for MariaDB set the `PAPERLESS_DB*` variables in `env` with SQLite's `postgres.enabled: false` |
+| `valkeyKV.url` | `redis.host`, `redis.port`, `redis.dbindex`, `redis.username`, `redis.password` |
+| `host` and `ingress.host` | `ingress.hosts` (a list with `host` and `paths`) and `url` |
+| `url` (defaulted to `https://{{ "{{ .Values.host }}" }}`) | `url`, required |
+| `envFrom` (a map of name to `valueFrom`) | `env` (same entries); `envFrom` is now the Kubernetes `envFrom` list |
+| `sso.config` (a map) | `sso.providers`, a secret object holding the JSON string: paste the old map as JSON, e.g. into a Secret (see [Single sign-on](#single-sign-on)) |
+| `embeddings.apiKey` | `embeddings.auth.enabled: true` and `embeddings.auth.apiKey` |
+| `embeddings.persistence.enabled` | `embeddings.persistence.data.enabled` (on by default) |
+
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, `database` or `valkeyKV`, for unknown keys and for wrong types, for example `envFrom` as a map. The subcharts validate their own keys, e.g. `embeddings.apiKey` fails. Quote numbers in string fields, e.g. a secret `value: "12345"`. The PVC names `<fullname>-data`, `<fullname>-media` and `<fullname>-consumption`, their sizes and access modes, the Service names and the subchart Secrets are unchanged. Names of resources new in this version: the CloudNativePG `Cluster` `<fullname>-postgresql` (`8Gi`), the Secrets `<fullname>` (with `secretKey.value`), `<fullname>-postgresql-credentials`, `<fullname>-redis-password`, `<fullname>-smtp`, `<fullname>-sso` and `<fullname>-ai` (each only with a `value`), and `<fullname>-secret-key-generated` and `<fullname>-redis-password-generated` (`Password`, `ExternalSecret` and the generated Secret).
+
+### Behaviour changes
+
+- The bundled CloudNativePG `Cluster` is the default database (see above); the CloudNativePG operator is required unless `postgres.enabled: false`. With an external database, `postgres.sslMode` empty means `require`, which fails if the server has no TLS: set `postgres.sslMode: disable` for it.
+- `secretKey.generate` is `true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates `PAPERLESS_SECRET_KEY`. The key was required before, so existing releases set one and nothing changes for them. Its `value` is stored in the Secret `<fullname>` and no longer written into the pod spec; so are the SMTP credentials, the AI API key and the database credentials (in their own Secrets, see above). A `secretKeyRef.name` without `key` fails rendering instead of falling back to `value`.
+- Valkey requires a password now: `redis.password` is generated and Valkey reads the same Secret. The External Secrets Operator is required unless you set `redis.password.value` or `secretKeyRef` (with `valkey.auth.usersExistingSecret` naming its Secret) or use an external `redis.host`. Valkey and Paperless-ngx restart; queued tasks in Valkey are lost.
+- `url` is required and `host` is gone: set `url` to the public URL.
+- `sso.enabled` requires `sso.providers`; `embeddings.enabled` requires `ai.enabled`; `smtp.enabled` requires `smtp.host`. The SMTP user and password are set only if configured (they were always set, possibly empty).
+- `replicaCount` above `1` fails rendering (see [Running Paperless-ngx](#running-paperless-ngx)).
+- `resources.limits.cpu` is `2` (there was no CPU limit), and `PAPERLESS_THREADS_PER_WORKER` follows it: OCR used as many threads as the node has cores before. Raise the limit for faster OCR on large nodes.
+- The probes request `/accounts/login/` instead of `/`; a `startupProbe` replaces `initialDelaySeconds`, and `null` (not `{}`) disables a probe.
+- `/run` is limited to `64Mi` and `/tmp` to `tmpSizeLimit` (`2Gi`); a pod that exceeds an `emptyDir` limit is evicted.
+- The container port is always `8000`; `service.port` only changes the port of the Service (before, a `service.port` other than `8000` broke the pod).
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount`, which is now `false`.
+- `persistence.<name>.enabled: false` mounts an `emptyDir`; `existingClaim` mounts an existing PVC. With `webdav.enabled`, the consumption volume cannot be an `emptyDir`, and `webdav.persistence.data.existingClaim` must match it, also for `persistence.consumption.existingClaim`.
+- `env` entries may be `valueFrom` objects, and an entry replaces the chart's variable of the same name instead of adding a duplicate.
+- `httpRoute.hostnames` are rendered with `tpl`; the Ingress takes `ingress.hosts` with paths.
+- A test pod requests the login page.
+- New keys: `startupProbe`, `tmpSizeLimit`, `volumes`, `volumeMounts`, `service.annotations`, `persistence.<name>.{enabled,existingClaim,labels,sizeLimit}`, `initContainers`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds`, `postgres.*`, `redis.*`, `valkey.auth`, `valkey.initResources`, `valkey.podSecurityContext`, `valkey.securityContext`.
+
+### Subcharts
+
+The subcharts move to new major versions. Their changes apply to your release; read their upgrade notes:
+
+- Apache Tika 1.0.0 ([upgrade note](https://github.com/walnuss0815/helm-charts/tree/main/charts/tika#upgrading-to-v100)): the memory request equals the limit of `2Gi` (it was `512Mi`), with a CPU limit of `2`, a read-only root filesystem and a startup probe. With Tika, Gotenberg, Valkey, PostgreSQL and Paperless-ngx, the default install now requests about 4.6 GiB of memory (3.6 GiB without PostgreSQL).
+- Gotenberg 1.0.0 ([upgrade note](https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg#upgrading-to-v100)): a CPU limit of `2`, a read-only root filesystem and a grace period of 60 s.
+- WebDAV 3.0.2 ([upgrade note](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav#upgrading-to-v300)), if `webdav.enabled`: `webdav.user.password` is generated if not set (External Secrets Operator), `webdav.user.username` defaults to `admin`, TCP probes and a CPU limit of `1`. `webdav.persistence.data.keep` is gone; the chart mounts the consumption volume of Paperless-ngx, whose `keep` step is above.
+- Text Embeddings Inference 2.0.0 ([upgrade note v2](https://github.com/walnuss0815/helm-charts/tree/main/charts/text-embeddings-inference#upgrading-to-v200), [v1](https://github.com/walnuss0815/helm-charts/tree/main/charts/text-embeddings-inference#upgrading-to-v100)), if `embeddings.enabled`: `embeddings.apiKey` becomes `embeddings.auth`, the model cache PVC `<release>-embeddings-data` (`5Gi`) is created by default, and the memory limit is `512Mi` (it was `1Gi`): larger models such as `BAAI/bge-m3` need `embeddings.resources` with about `4Gi`.
+
 ## Upgrading to v4.0.0
 
 The optional webdav subchart moves to 2.x.
@@ -28,4 +365,4 @@ Rendering fails if the old key is set. Only values that override the key (e.g. t
 
 See the webdav chart's own upgrade note for details.
 
-{{ template "chart.valuesSection" . }}
+{{ template "helm-docs.versionFooter" . }}

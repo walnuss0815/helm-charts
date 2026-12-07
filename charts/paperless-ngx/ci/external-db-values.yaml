@@ -1,0 +1,98 @@
+# Install test with an external database: the chart creates no CNPG Cluster,
+# and the user name and the password come from a secretKeyRef. The
+# throw-away PostgreSQL below is bootstrapped with the credentials
+# Paperless-ngx expects.
+url: http://paperless.example.test
+
+postgres:
+  enabled: false
+  host: paperless-ci-db
+  port: 5432
+  # The fixture has no TLS
+  sslMode: disable
+  username:
+    value: ""
+    secretKeyRef:
+      name: paperless-ci-db
+      key: POSTGRES_USER
+  password:
+    secretKeyRef:
+      name: paperless-ci-db
+      key: POSTGRES_PASSWORD
+
+extraManifests:
+  - |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: paperless-ci-db
+    stringData:
+      POSTGRES_USER: paperless
+      POSTGRES_PASSWORD: paperless-ci-password
+  - |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: paperless-ci-db
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: paperless-ci-db
+      template:
+        metadata:
+          labels:
+            app: paperless-ci-db
+        spec:
+          # restricted Pod Security; 70 is postgres in the Alpine image
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70
+            runAsGroup: 70
+            fsGroup: 70
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: postgres
+              image: postgres:18.1-alpine
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              env:
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: paperless-ci-db
+                      key: POSTGRES_PASSWORD
+                - name: POSTGRES_USER
+                  value: paperless
+                - name: POSTGRES_DB
+                  value: paperless
+              ports:
+                - name: postgres
+                  containerPort: 5432
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql
+              readinessProbe:
+                exec:
+                  command: ["pg_isready", "-U", "paperless"]
+                initialDelaySeconds: 5
+                periodSeconds: 5
+          volumes:
+            - name: data
+              emptyDir: {}
+  - |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: paperless-ci-db
+    spec:
+      selector:
+        app: paperless-ci-db
+      ports:
+        - name: postgres
+          port: 5432
+          targetPort: postgres

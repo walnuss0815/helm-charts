@@ -1,0 +1,619 @@
+suite: chart
+release:
+  name: test
+set:
+  url: https://paperless.example.test
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - secret.yaml
+  - service.yaml
+  - ingress.yaml
+  - httproute.yaml
+  - tests/test-connection.yaml
+tests:
+  - it: replicaCount above 1 fails
+    set:
+      replicaCount: 2
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: the consumer, the task scheduler and a SQLite database run once per pod"
+
+  - it: url is required
+    set:
+      url: ""
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "url is required: set the public URL of Paperless-ngx, e.g. https://paperless.example.com"
+
+  - it: url is rendered with tpl
+    set:
+      url: "https://{{ .Release.Name }}.example.test"
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_URL
+            value: https://test.example.test
+
+  - it: env.PAPERLESS_URL replaces url
+    set:
+      url: ""
+      env.PAPERLESS_URL: https://other.example.test
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_URL')].value
+          value: https://other.example.test
+
+  - it: persistence keep keys are rejected by the schema
+    set:
+      persistence.media.keep: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: the top-level host is rejected by the schema
+    set:
+      host: paperless.example.test
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'host' not allowed"
+
+  - it: ingress.host is rejected by the schema
+    set:
+      ingress.host: paperless.example.test
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'host' not allowed"
+
+  - it: the map-typed envFrom is rejected by the schema
+    set:
+      envFrom:
+        MY_VAR:
+          secretKeyRef: {name: s, key: k}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got object, want array"
+
+  - it: valkeyKV is rejected by the schema
+    set:
+      valkeyKV.url.value: redis://x:6379
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'valkeyKV' not allowed"
+
+  - it: database is rejected by the schema
+    set:
+      database.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'database' not allowed"
+
+  - it: sso.config is rejected by the schema
+    set:
+      sso.config: {openid_connect: {}}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'config' not allowed"
+
+  - it: the string secretKey of no version is rejected by the schema
+    set:
+      secretKey: abc
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: embeddings.apiKey is rejected by the embeddings schema
+    set:
+      embeddings.enabled: true
+      embeddings.apiKey.value: x
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'apiKey' not allowed"
+
+  - it: webdav.persistence.data.claimName is rejected by the webdav schema
+    set:
+      webdav.enabled: true
+      webdav.persistence.data.claimName: x
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'claimName' not allowed"
+
+  - it: the PVCs keep their names, sizes and access modes
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: metadata.name
+          value: test-paperless-ngx-consumption
+        documentIndex: 0
+      - equal:
+          path: spec.resources.requests.storage
+          value: 512Mi
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: test-paperless-ngx-data
+        documentIndex: 1
+      - equal:
+          path: spec.resources.requests.storage
+          value: 1Gi
+        documentIndex: 1
+      - equal:
+          path: metadata.name
+          value: test-paperless-ngx-media
+        documentIndex: 2
+      - equal:
+          path: spec.resources.requests.storage
+          value: 8Gi
+        documentIndex: 2
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - notExists:
+          path: metadata.annotations
+
+  - it: pvc labels, annotations and storage class
+    set:
+      persistence.media.labels: {backup: daily}
+      persistence.media.annotations: {helm.sh/resource-policy: keep}
+      persistence.media.storageClass: "-"
+    template: pvc.yaml
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.storageClassName
+          value: ""
+
+  - it: a disabled volume uses a limited emptyDir and no pvc
+    set:
+      persistence.data.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            emptyDir:
+              sizeLimit: 1Gi
+        template: deployment.yaml
+      - hasDocuments:
+          count: 2
+        template: pvc.yaml
+
+  - it: existingClaim is rendered with tpl and creates no pvc
+    set:
+      persistence.media.existingClaim: "{{ .Release.Name }}-my-media"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: test-my-media
+        template: deployment.yaml
+      - hasDocuments:
+          count: 2
+        template: pvc.yaml
+
+  - it: the consumption volume shared with WebDAV cannot fall back to an emptyDir
+    set:
+      webdav.enabled: true
+      persistence.consumption.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "persistence.consumption needs enabled: true or existingClaim: the volume is shared by several pods"
+
+  - it: SQLite on a ReadWriteMany data volume fails
+    set:
+      postgres.enabled: false
+      persistence.data.accessModes: [ReadWriteMany]
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "persistence.data.accessModes must not contain ReadWriteMany while SQLite is used (postgres.enabled: false without postgres.host): SQLite locks do not work across nodes"
+
+  - it: a ReadWriteMany data volume is fine with PostgreSQL
+    set:
+      persistence.data.accessModes: [ReadWriteMany]
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 250m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8000
+      - exists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: probes request the login page, the startup probe allows 10 minutes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /accounts/login/
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /accounts/login/
+            port: http
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /accounts/login/
+              port: http
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 60
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.initialDelaySeconds
+
+  - it: a probe set to null is removed, one set to an empty object keeps its default
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /accounts/login/
+
+  - it: the container port is fixed and independent of service.port
+    set:
+      service.port: 80
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8000
+        template: deployment.yaml
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+        template: service.yaml
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+        template: service.yaml
+
+  - it: /run and /tmp are limited emptyDirs, the volumes are mounted below /volumes
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: run
+            emptyDir:
+              sizeLimit: 64Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 2Gi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: run
+            mountPath: /run
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /volumes/data
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: media
+            mountPath: /volumes/media
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: consumption
+            mountPath: /volumes/consumption
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            persistentVolumeClaim:
+              claimName: test-paperless-ngx-data
+
+  - it: an empty tmpSizeLimit gives an unlimited /tmp
+    set:
+      tmpSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: the chart variables
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_DATA_DIR
+            value: /volumes/data
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_OCR_LANGUAGE
+            value: eng
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_TIKA_ENDPOINT
+            value: http://test-tika:9998
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_TIKA_GOTENBERG_ENDPOINT
+            value: http://test-gotenberg:3000
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S6_READ_ONLY_ROOT
+            value: "1"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_WORKER_TIMEOUT')]
+
+  - it: PAPERLESS_THREADS_PER_WORKER comes from the CPU limit
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_THREADS_PER_WORKER
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+
+  - it: env replaces a chart variable instead of adding a duplicate
+    set:
+      env:
+        PAPERLESS_THREADS_PER_WORKER: 4
+        PAPERLESS_OCR_LANGUAGE: deu
+        MY_SECRET:
+          secretKeyRef: {name: s, key: k}
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_THREADS_PER_WORKER
+            value: "4"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_OCR_LANGUAGE
+            value: deu
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MY_SECRET
+            valueFrom:
+              secretKeyRef: {name: s, key: k}
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_OCR_LANGUAGE
+            value: eng
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_THREADS_PER_WORKER
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+
+  - it: envFrom, volumes and volumeMounts pass through
+    set:
+      envFrom:
+        - secretRef: {name: extra}
+      volumes:
+        - name: extra
+          emptyDir: {}
+      volumeMounts:
+        - name: extra
+          mountPath: /extra
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - secretRef: {name: extra}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: extra
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: extra
+            mountPath: /extra
+
+  - it: workerTimeout
+    set:
+      workerTimeout: 3600
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_WORKER_TIMEOUT
+            value: "3600"
+
+  - it: tika and gotenberg disabled
+    set:
+      tika.enabled: false
+      gotenberg.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_TIKA_ENABLED
+            value: "false"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_TIKA_ENDPOINT')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_TIKA_GOTENBERG_ENDPOINT')]
+
+  - it: initContainers are rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: pod spec keys
+    set:
+      priorityClassName: high
+      terminationGracePeriodSeconds: 90
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 90
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: ingress hosts and paths
+    set:
+      ingress.enabled: true
+      ingress.className: nginx
+      ingress.hosts:
+        - host: paperless.example.test
+          paths:
+            - path: /
+              pathType: Prefix
+    template: ingress.yaml
+    asserts:
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules[0].host
+          value: paperless.example.test
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service
+          value:
+            name: test-paperless-ngx
+            port:
+              number: 8000
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.test"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.test
+
+  - it: the test pod requests the login page with limits
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].args
+          value:
+            - -q
+            - -O
+            - /dev/null
+            - -T
+            - "10"
+            - test-paperless-ngx:8000/accounts/login/
+      - equal:
+          path: spec.containers[0].resources.limits
+          value:
+            cpu: "1"
+            memory: 32Mi
+      - equal:
+          path: spec.automountServiceAccountToken
+          value: false

@@ -2,6 +2,10 @@ apiVersion: v2
 name: gotenberg
 description: Gotenberg API for converting documents to PDF
 type: application
+home: https://github.com/gotenberg/gotenberg
+sources:
+  - https://github.com/gotenberg/gotenberg
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg
 version: 0.3.0
 # renovate: image=gotenberg/gotenberg
 appVersion: "8.40"

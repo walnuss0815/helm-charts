@@ -1,0 +1,4 @@
+# Readiness waits for a started Chromium and LibreOffice on the read-only root
+env:
+  CHROMIUM_AUTO_START: true
+  LIBREOFFICE_AUTO_START: true

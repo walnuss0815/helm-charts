@@ -16,4 +16,51 @@
 Gotenberg API that converts documents to PDF with Chromium and
 LibreOffice. The paperless-ngx chart uses it as a subchart.
 
-{{ template "chart.valuesSection" . }}
+The root filesystem is read-only. Gotenberg writes only to two `emptyDir` volumes: `/tmp` (uploads, the Chromium and LibreOffice profiles and the converted files, limited by `tmpSizeLimit`) and `/home/gotenberg` (font and browser caches, limited to `64Mi`). Scratch space counts against the ephemeral storage of the node, and a pod that exceeds a limit is evicted. Chromium and LibreOffice start with the first conversion. Set `CHROMIUM_AUTO_START` and `LIBREOFFICE_AUTO_START` to `true` in `env` to start them with the API: the `startupProbe` waits for them.
+
+## Prerequisites
+
+None are required with the default values.
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `httpRoute.enabled` |
+
+## Value shapes
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. An empty object (`{}`) disables the probe. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and a memory limit, plus a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+{{ template "chart.valuesSectionMd" . }}
+
+## Upgrading to v1.0.0
+
+No key was removed, renamed or retyped, and the Service (`<release>-gotenberg`, port `3000`), the Deployment selector and the ServiceAccount keep their names. There is no data to keep: the chart has no volume or database.
+
+The values are now validated by `values.schema.json`: rendering fails for unknown keys and for wrong types. Quote numbers in string fields.
+
+Behaviour changes:
+
+- `securityContext.readOnlyRootFilesystem` is `true`. `/tmp` and `/home/gotenberg` are `emptyDir` volumes: `/tmp` is limited by the new key `tmpSizeLimit` (default `1Gi`, empty for no limit), `/home/gotenberg` to `64Mi`. A conversion that needs more scratch space than `tmpSizeLimit` evicts the pod.
+- `resources.limits.cpu` is `"2"`. There was no CPU limit before, so parallel conversions can be throttled.
+- `startupProbe` is new: it checks `/health` every 2 seconds for up to 60 seconds, so `CHROMIUM_AUTO_START` and `LIBREOFFICE_AUTO_START` no longer risk a liveness kill while the browsers start.
+- `terminationGracePeriodSeconds` is `60` (it was the Kubernetes default of `30`): Gotenberg drains requests for up to 30 seconds after `SIGTERM`.
+- The chart no longer sets `API_DISABLE_HEALTH_CHECK_LOGGING`. It is deprecated since Gotenberg 8.40 and its replacement, `API_DISABLE_HEALTH_CHECK_ROUTE_TELEMETRY`, is already `true` by default, so the logs do not change.
+- The pod sets `automountServiceAccountToken` from `serviceAccount.automount` (default `false`). With `serviceAccount.create: false` the pod no longer mounts the token of the `default` service account.
+- `httpRoute.hostnames` are rendered with `tpl`.
+- `serviceMonitor.interval` is `30s` (it was empty, the Prometheus default) and `serviceMonitor.scrapeTimeout` is `10s`.
+- `autoscaling.targetMemoryUtilizationPercentage` is now a documented key (empty by default, the memory metric stays off).
+- A parent chart can set `enabled`, which the chart ignores.
+- New keys: `tmpSizeLimit`, `startupProbe`, `service.annotations`, `serviceMonitor.annotations`, `serviceMonitor.scrapeTimeout`, `serviceMonitor.relabelings`, `serviceMonitor.metricRelabelings`, `topologySpreadConstraints`, `priorityClassName`, `terminationGracePeriodSeconds` and `initContainers`.

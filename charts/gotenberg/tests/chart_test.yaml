@@ -1,0 +1,318 @@
+suite: chart
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+  - servicemonitor.yaml
+  - hpa.yaml
+tests:
+  - it: unknown keys are rejected by the schema
+    set:
+      bogus: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'bogus' not allowed"
+
+  - it: a parent chart can set enabled to false
+    set:
+      enabled: false
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: a parent chart can set enabled to true
+    set:
+      enabled: true
+    template: deployment.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: pod spec defaults
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+
+  - it: probes
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+
+  - it: a null startupProbe removes it
+    set:
+      startupProbe: null
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
+
+  - it: /tmp and the home directory are limited emptyDirs
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: home
+            mountPath: /home/gotenberg
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 1Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home
+            emptyDir:
+              sizeLimit: 64Mi
+
+  - it: tmpSizeLimit sets the limit of /tmp
+    set:
+      tmpSizeLimit: 4Gi
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 4Gi
+
+  - it: an empty tmpSizeLimit removes the limit
+    set:
+      tmpSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: user volumes and mounts come after the chart's
+    set:
+      volumes:
+        - name: fonts
+          emptyDir: {}
+      volumeMounts:
+        - name: fonts
+          mountPath: /usr/local/share/fonts
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[2].name
+          value: fonts
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[2].name
+          value: fonts
+
+  - it: no chart variable is set without env
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env
+
+  - it: env entries are rendered
+    set:
+      env:
+        CHROMIUM_AUTO_START: true
+        NAME: "{{ .Release.Name }}"
+        SECRET:
+          secretKeyRef:
+            name: s
+            key: k
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CHROMIUM_AUTO_START
+            value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: NAME
+            value: test
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECRET
+            valueFrom:
+              secretKeyRef:
+                name: s
+                key: k
+
+  - it: priorityClassName and topologySpreadConstraints
+    set:
+      priorityClassName: high
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: initContainers rendered with tpl
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: test
+
+  - it: terminationGracePeriodSeconds can be changed
+    set:
+      terminationGracePeriodSeconds: 120
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 120
+
+  - it: service name and port are unchanged
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-gotenberg
+      - equal:
+          path: spec.ports[0].port
+          value: 3000
+      - notExists:
+          path: metadata.annotations
+
+  - it: service annotations
+    set:
+      service.annotations: {a: b}
+    template: service.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: httpRoute hostnames are rendered with tpl
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.com"
+    template: httproute.yaml
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+
+  - it: autoscaling replaces replicas and takes a memory target
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetMemoryUtilizationPercentage: 70
+    asserts:
+      - notExists:
+          path: spec.replicas
+        template: deployment.yaml
+      - contains:
+          path: spec.metrics
+          content:
+            type: Resource
+            resource:
+              name: memory
+              target:
+                type: Utilization
+                averageUtilization: 70
+        template: hpa.yaml
+
+  - it: autoscaling targets accept strings
+    set:
+      autoscaling.enabled: true
+      autoscaling.targetCPUUtilizationPercentage: "75"
+    template: hpa.yaml
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: serviceMonitor defaults
+    set:
+      serviceMonitor.enabled: true
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.endpoints[0]
+          value:
+            port: http
+            path: /prometheus/metrics
+            interval: 30s
+            scrapeTimeout: 10s
+      - notExists:
+          path: metadata.annotations
+
+  - it: serviceMonitor annotations, labels and relabelings
+    set:
+      serviceMonitor.enabled: true
+      serviceMonitor.annotations: {a: b}
+      serviceMonitor.labels: {release: prometheus}
+      serviceMonitor.relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_name]
+          targetLabel: pod
+      serviceMonitor.metricRelabelings:
+        - sourceLabels: [__name__]
+          action: drop
+          regex: go_.*
+    template: servicemonitor.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: spec.endpoints[0].relabelings[0].targetLabel
+          value: pod
+      - equal:
+          path: spec.endpoints[0].metricRelabelings[0].action
+          value: drop

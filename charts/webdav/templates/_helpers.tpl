@@ -79,14 +79,35 @@ Usage: include "webdav.env" (dict "env" .Values.env "root" $)
 {{- end }}
 {{- end }}
 
+{{/*
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "webdav.secretConfigured" .Values.x
+*/}}
 {{- define "webdav.secretConfigured" -}}
-{{- if or .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
 {{- end }}
 
 {{/*
-valueFrom.secretKeyRef for a {value, secretKeyRef: {name, key}} object.
-"key" is the key of the value in the chart-managed Secret.
-Usage: include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x")
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "webdav.secretGenerated" .Values.x
+*/}}
+{{- define "webdav.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose.
+Usage: include "webdav.generatedSecretName" (dict "root" $ "purpose" "password")
+*/}}
+{{- define "webdav.generatedSecretName" -}}
+{{ include "webdav.fullname" .root }}-{{ .purpose }}-generated
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret (value is set), else the generated Secret.
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "webdav.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "generatedName" (include "webdav.generatedSecretName" (dict "root" $ "purpose" "x")))
 */}}
 {{- define "webdav.secretKeyRef" -}}
 {{- $ref := .secret.secretKeyRef | default dict -}}
@@ -94,10 +115,21 @@ secretKeyRef:
   {{- if $ref.name }}
   name: {{ tpl (toString $ref.name) .root | quote }}
   key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
-  {{- else }}
+  {{- else if .secret.value }}
   name: {{ include "webdav.fullname" .root }}
   key: {{ .key | quote }}
+  {{- else }}
+  name: {{ .generatedName }}
+  key: {{ .key | quote }}
   {{- end }}
+{{- end }}
+
+{{/*
+"true" if config.users references {env}<var> and env does not set <var>.
+Usage: include "webdav.credentialNeeded" (dict "root" $ "var" "USER_PASSWORD")
+*/}}
+{{- define "webdav.credentialNeeded" -}}
+{{- if and (contains (printf "{env}%s" .var) (toYaml .root.Values.config.users)) (not (hasKey (.root.Values.env | default dict) .var)) }}true{{ end }}
 {{- end }}
 
 {{/*

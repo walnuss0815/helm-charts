@@ -287,6 +287,61 @@ tests:
             emptyDir:
               sizeLimit: 3Gi
 
+  - it: the home emptyDir limits can be raised
+    set:
+      cacheSizeLimit: 10Gi
+      npmCacheSizeLimit: 8Gi
+      npmGlobalSizeLimit: 3Gi
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-cache
+            emptyDir:
+              sizeLimit: 10Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm
+            emptyDir:
+              sizeLimit: 8Gi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm-global
+            emptyDir:
+              sizeLimit: 3Gi
+
+  - it: an empty limit removes the sizeLimit of each emptyDir
+    set:
+      tmpSizeLimit: ""
+      cacheSizeLimit: ""
+      npmCacheSizeLimit: ""
+      npmGlobalSizeLimit: ""
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-cache
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm
+            emptyDir: {}
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: home-npm-global
+            emptyDir: {}
+
   - it: git config --global is stored on the data volume
     template: deployment.yaml
     asserts:

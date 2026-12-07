@@ -85,6 +85,10 @@
             },
             "additionalProperties": false
         },
+        "cacheSizeLimit": {
+            "description": "Size limit of the `emptyDir` mounted at `~/.cache`, where tools such as Bun, Go and Playwright keep their caches. Not the cache of OpenCode, which is `persistence.cache` at `~/.cache/opencode`. Empty for no limit. A pod that exceeds the limit is evicted",
+            "type": "string"
+        },
         "enterprise": {
             "type": "object",
             "properties": {
@@ -311,6 +315,14 @@
             "description": "Node labels for pod assignment",
             "type": "object",
             "additionalProperties": true
+        },
+        "npmCacheSizeLimit": {
+            "description": "Size limit of the `emptyDir` mounted at `~/.npm`, the npm cache. Empty for no limit. A pod that exceeds the limit is evicted",
+            "type": "string"
+        },
+        "npmGlobalSizeLimit": {
+            "description": "Size limit of the `emptyDir` mounted at `~/.npm-global`, the prefix of `npm install -g`. Empty for no limit. A pod that exceeds the limit is evicted",
+            "type": "string"
         },
         "openchamber": {
             "type": "object",
@@ -639,7 +651,7 @@
             "type": "integer"
         },
         "tmpSizeLimit": {
-            "description": "Size limit of the `emptyDir` mounted at `/tmp`, where tools and builds write temporary files. A pod that exceeds it is evicted",
+            "description": "Size limit of the `emptyDir` mounted at `/tmp`, where tools and builds write temporary files. Empty for no limit. A pod that exceeds the limit is evicted",
             "type": "string"
         },
         "tolerations": {

@@ -223,12 +223,16 @@ External URL used for pairing links (OPENCHAMBER_LAN_URL)
 {{- end }}
 
 {{/*
-`emptyDir` volume source with a size limit.
+`emptyDir` volume source with an optional size limit.
 Usage: include "openchamber.emptyDir" "1Gi"
 */}}
 {{- define "openchamber.emptyDir" -}}
+{{- if . -}}
 emptyDir:
   sizeLimit: {{ . }}
+{{- else -}}
+emptyDir: {}
+{{- end -}}
 {{- end }}
 
 {{/*

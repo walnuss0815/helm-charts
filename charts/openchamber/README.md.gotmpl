@@ -125,16 +125,16 @@ several places in the home directory, so these paths are volumes:
 | Path | Volume | Limit |
 |------|--------|-------|
 | `/tmp` | `emptyDir` | `tmpSizeLimit` (`1Gi`) |
-| `~/.cache` | `emptyDir`, e.g. for Bun and tool caches | `2Gi` |
-| `~/.npm` | `emptyDir`, the npm cache | `2Gi` |
-| `~/.npm-global` | `emptyDir`, the prefix of `npm install -g` | `1Gi` |
+| `~/.cache` | `emptyDir`, e.g. for Bun, Go and Playwright caches | `cacheSizeLimit` (`2Gi`) |
+| `~/.npm` | `emptyDir`, the npm cache | `npmCacheSizeLimit` (`2Gi`) |
+| `~/.npm-global` | `emptyDir`, the prefix of `npm install -g` | `npmGlobalSizeLimit` (`1Gi`) |
 | the paths of [Persistence](#persistence) | PersistentVolumeClaims | their size |
 
-The content of the `emptyDir`s is lost when the pod restarts, and the kubelet evicts a pod that exceeds a limit. Git writes its global config (`git config --global`) to `~/.config/openchamber/gitconfig` on the `data` volume: the chart sets `GIT_CONFIG_GLOBAL` to that file, unless `env` sets it.
+The content of the `emptyDir`s is lost when the pod restarts, and the kubelet evicts a pod that exceeds a limit. Raise a limit if your workloads need more (several npm projects, browsers downloaded by Playwright, Go build caches); an empty value removes it. `cacheSizeLimit` is for `~/.cache` as a whole and has nothing to do with `persistence.cache`, which holds `~/.cache/opencode`. Git writes its global config (`git config --global`) to `~/.config/openchamber/gitconfig` on the `data` volume: the chart sets `GIT_CONFIG_GLOBAL` to that file, unless `env` sets it.
 
 Checked with the image under these settings: OpenChamber and OpenCode start, `npm i`, `npm i -g`, `bun add`, `git config --global` and a commit work.
 
-Everything else stays read-only, for example `pip install --user` (`~/.local/bin`, `~/.local/lib`), `~/.bun`, `~/.bash_history`, `~/.gitconfig` and other directories in `~/.config`. Add a volume for what your tools need:
+Everything else stays read-only, for example `pip install --user` (`~/.local/bin`, `~/.local/lib`), `~/.bun`, `~/.bash_history`, `~/.gitconfig`, `~/.git-credentials`, `~/.config/git` and `~/.config/gh` (so `gh auth login` fails) and other directories in `~/.config`. Add a volume for what your tools need:
 
 ```yaml
 volumes:
@@ -145,6 +145,8 @@ volumeMounts:
   - name: bun
     mountPath: /home/openchamber/.bun
 ```
+
+An `emptyDir` is lost with the pod. To keep a login such as `gh auth`, mount a PersistentVolumeClaim you created (`persistentVolumeClaim.claimName`) or a Secret instead, at `/home/openchamber/.config/gh`. For the Git credential store, point it to a writable path, e.g. on the `data` volume: `git config --global credential.helper "store --file ~/.config/openchamber/git-credentials"`.
 
 ## Reverse proxy requirements
 
@@ -275,13 +277,13 @@ Behaviour changes:
 - `auth.uiPassword.value` or `secretKeyRef` set together with `auth.enabled: false` fails rendering. The same holds for `auth.jwt.secret` without `auth.jwt.enabled`.
 - The root filesystem is read-only (`securityContext.readOnlyRootFilesystem: true`). Paths other than the ones in [Read-only root filesystem](#read-only-root-filesystem) are no longer writable. The global Git config is read from `~/.config/openchamber/gitconfig` on the `data` volume (`GIT_CONFIG_GLOBAL`); a Git config you created by hand in `~/.gitconfig` was lost with the pod before.
 - `persistence.cache.enabled` is `true`: `~/.cache/opencode` now lives in the `data` volume by default and survives restarts. It was in the container before and was downloaded again after each restart. With `false`, an `emptyDir` limited by `persistence.cache.sizeLimit` (`1Gi`) is used.
-- `/tmp`, `~/.cache`, `~/.npm` and `~/.npm-global` are `emptyDir`s with a size limit (`tmpSizeLimit` for `/tmp`). The pod is evicted above the limit; there was none before.
+- `/tmp`, `~/.cache`, `~/.npm` and `~/.npm-global` are `emptyDir`s with a size limit (`tmpSizeLimit`, `cacheSizeLimit`, `npmCacheSizeLimit` and `npmGlobalSizeLimit`; an empty value removes the limit). The pod is evicted above the limit; there was none before.
 - `{}` no longer disables a probe: Helm merges it into the default. Use `null`.
 - `replicaCount` above `1` fails rendering. OpenChamber keeps SQLite databases and settings on local disk.
 - `resources` now requests `1Gi` of memory (was `512Mi`) with limits of `2` CPUs (none before) and `4Gi` memory (was `2Gi`). The `ssh-key` init container has a CPU limit of `1` and a memory limit of `32Mi` (was `64Mi`).
 - `initContainers` and `httpRoute.hostnames` are rendered with `tpl`.
 - The pod sets `terminationGracePeriodSeconds` from the new key (default `30`).
-- New keys: `replicaCount`, `tmpSizeLimit`, `service.annotations`, `persistence.<name>.labels`, `persistence.<name>.sizeLimit`, `persistence.cache.sizeLimit`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
+- New keys: `replicaCount`, `tmpSizeLimit`, `cacheSizeLimit`, `npmCacheSizeLimit`, `npmGlobalSizeLimit`, `service.annotations`, `persistence.<name>.labels`, `persistence.<name>.sizeLimit`, `persistence.cache.sizeLimit`, `topologySpreadConstraints`, `priorityClassName` and `terminationGracePeriodSeconds`.
 
 ## Upgrading to v1.0.0
 

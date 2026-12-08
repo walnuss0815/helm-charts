@@ -132,7 +132,6 @@
         "ghcr.io/thenickoftime/handbrake-web-server",
         "ghcr.io/paperless-ngx/paperless-ngx",
         "ghcr.io/immich-app/immich-server",
-        "ghcr.io/miguelangel-nubla/immich-upload-optimizer",
         "quay.io/keycloak/keycloak"
       ],
       "overrideDatasource": "github-releases",
@@ -191,13 +190,6 @@
         "ghcr.io/immich-app/immich-server"
       ],
       "overridePackageName": "immich-app/immich"
-    },
-    {
-      "description": "GitHub repository of this image",
-      "matchDepNames": [
-        "ghcr.io/miguelangel-nubla/immich-upload-optimizer"
-      ],
-      "overridePackageName": "miguelangel-nubla/immich-upload-optimizer"
     },
     {
       "description": "GitHub repository of this image",

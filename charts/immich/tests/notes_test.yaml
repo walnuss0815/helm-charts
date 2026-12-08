@@ -10,7 +10,7 @@ tests:
       - matchRegexRaw:
           pattern: "http://test-immich.photos.svc:2283 \\(inside the cluster\\)"
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace photos test-immich-redis-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace photos test-immich-valkey-password -o jsonpath='\\{.data.password\\}' \\| base64 -d"
       - matchRegexRaw:
           pattern: "CloudNativePG generated the database password in the Secret test-immich-postgresql-app"
 
@@ -22,7 +22,7 @@ tests:
       server.httpRoute.hostnames: ["{{ .Release.Name }}.example.com"]
     asserts:
       - notMatchRegexRaw:
-          pattern: "redis-password-generated"
+          pattern: "valkey-password"
       - notMatchRegexRaw:
           pattern: "postgresql-app"
       - matchRegexRaw:

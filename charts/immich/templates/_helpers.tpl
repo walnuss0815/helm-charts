@@ -118,11 +118,12 @@ Usage: include "immich.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
-Usage: include "immich.generatedSecretName" (dict "root" $ "purpose" "redis-password")
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
+Usage: include "immich.generatedSecretName" (dict "root" $ "purpose" "valkey-password")
 */}}
 {{- define "immich.generatedSecretName" -}}
-{{ include "immich.fullname" .root }}-{{ .purpose }}-generated
+{{ include "immich.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*
@@ -433,7 +434,7 @@ Name of the chart-managed Secret with the Redis `password` and `username`.
 valueFrom.secretKeyRef of REDIS_PASSWORD and REDIS_USERNAME.
 */}}
 {{- define "immich.redisPasswordRef" -}}
-{{- include "immich.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "immich.redisPasswordName" .) "generatedName" (include "immich.generatedSecretName" (dict "root" . "purpose" "redis-password"))) }}
+{{- include "immich.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "immich.redisPasswordName" .) "generatedName" (include "immich.generatedSecretName" (dict "root" . "purpose" "valkey-password"))) }}
 {{- end }}
 
 {{- define "immich.redisUsernameRef" -}}

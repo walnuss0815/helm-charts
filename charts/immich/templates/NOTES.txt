@@ -15,7 +15,7 @@ Open the web UI and create the admin account (there are no default credentials).
 {{- if include "immich.redisPasswordGenerated" . }}
 
 The Redis password was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "immich.generatedSecretName" (dict "root" $ "purpose" "redis-password") }} -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "immich.generatedSecretName" (dict "root" $ "purpose" "valkey-password") }} -o jsonpath='{.data.password}' | base64 -d
 {{- end }}
 {{- if and .Values.postgres.enabled (not (include "immich.databasePasswordProvided" .)) }}
 

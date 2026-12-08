@@ -95,11 +95,12 @@ Usage: include "immich-kiosk.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
-Usage: include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "password")
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
+Usage: include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "auth-password")
 */}}
 {{- define "immich-kiosk.generatedSecretName" -}}
-{{ include "immich-kiosk.fullname" .root }}-{{ .purpose }}-generated
+{{ include "immich-kiosk.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*
@@ -136,11 +137,11 @@ Usage: include "immich-kiosk.secretFiles" . | fromJsonArray
 {{- $fullname := include "immich-kiosk.fullname" . -}}
 {{- $files := list -}}
 {{- range $f := list
-  (dict "name" "immich-api-key" "var" "KIOSK_IMMICH_API_KEY_FILE" "path" "immich.apiKey" "secret" .Values.immich.apiKey "on" true)
-  (dict "name" "password" "var" "KIOSK_PASSWORD_FILE" "path" "auth.password" "secret" .Values.auth.password "on" .Values.auth.enabled)
-  (dict "name" "weather-api-key" "var" "KIOSK_WEATHER_API_KEY_FILE" "path" "weather.apiKey" "secret" .Values.weather.apiKey "on" true) -}}
+  (dict "name" "immich-api-key" "purpose" "immich-api-key" "var" "KIOSK_IMMICH_API_KEY_FILE" "path" "immich.apiKey" "secret" .Values.immich.apiKey "on" true)
+  (dict "name" "password" "purpose" "auth-password" "var" "KIOSK_PASSWORD_FILE" "path" "auth.password" "secret" .Values.auth.password "on" .Values.auth.enabled)
+  (dict "name" "weather-api-key" "purpose" "weather-api-key" "var" "KIOSK_WEATHER_API_KEY_FILE" "path" "weather.apiKey" "secret" .Values.weather.apiKey "on" true) -}}
 {{- if and $f.on (include "immich-kiosk.secretConfigured" $f.secret) (not (hasKey $env $f.var)) -}}
-{{- $ref := (include "immich-kiosk.secretKeyRef" (dict "root" $ "secret" $f.secret "path" $f.path "key" $f.name "managedName" (printf "%s-%s" $fullname $f.name) "generatedName" (include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" $f.name))) | fromYaml).secretKeyRef -}}
+{{- $ref := (include "immich-kiosk.secretKeyRef" (dict "root" $ "secret" $f.secret "path" $f.path "key" $f.name "managedName" (printf "%s-%s" $fullname $f.name) "generatedName" (include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" $f.purpose))) | fromYaml).secretKeyRef -}}
 {{- $files = append $files (dict "name" $f.name "var" $f.var "secretName" $ref.name "key" $ref.key) -}}
 {{- end -}}
 {{- end -}}

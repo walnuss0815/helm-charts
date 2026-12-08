@@ -13,7 +13,9 @@
 
 {{ template "chart.requirementsSection" . }}
 
-An upload proxy in front of an [Immich](https://immich.app) server. It optimizes images and transcodes videos before they reach Immich. The upstream project is retired: v0.5.6 is its last release. The immich chart uses this chart as a subchart.
+An upload proxy in front of an [Immich](https://immich.app) server. It optimizes images and transcodes videos before they reach Immich.
+
+> **Deprecated:** the upstream project is retired (v0.5.6 is its last release) and replaced by [immich-optimizer](https://github.com/miguelangel-nubla/immich-optimizer), which is not a drop-in replacement (see its [migration guide](https://github.com/miguelangel-nubla/immich-optimizer/blob/main/docs/migration.md)). This chart gets no further updates and is removed in a later release. The immich chart no longer bundles it since its 2.0.0 release.
 
 ## Prerequisites
 

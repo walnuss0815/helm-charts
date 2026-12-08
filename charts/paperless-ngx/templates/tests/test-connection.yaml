@@ -21,6 +21,8 @@ spec:
       command: ['wget']
       args:
         - '-q'
+        - '--header'
+        - 'Host: localhost'
         - '-O'
         - '/dev/null'
         - '-T'

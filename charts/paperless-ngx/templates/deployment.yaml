@@ -2,6 +2,7 @@
 {{- $env := .Values.env | default dict }}
 {{- $chartEnv := dict
   "PAPERLESS_URL" (tpl (toString .Values.url) .)
+  "PAPERLESS_ALLOWED_HOSTS" (include "paperless-ngx.allowedHosts" .)
   "PAPERLESS_DATA_DIR" "/volumes/data"
   "PAPERLESS_MEDIA_ROOT" "/volumes/media"
   "PAPERLESS_CONSUMPTION_DIR" "/volumes/consumption"

@@ -79,6 +79,27 @@ Usage: include "paperless-ngx.env" (dict "env" .Values.env "root" $)
 {{- end }}
 
 {{/*
+Comma-separated PAPERLESS_ALLOWED_HOSTS: the Service names, the Ingress hosts
+and the HTTPRoute hostnames. Paperless-ngx adds localhost and the host of `url`.
+*/}}
+{{- define "paperless-ngx.allowedHosts" -}}
+{{- $name := include "paperless-ngx.fullname" . -}}
+{{- $svc := printf "%s.%s" $name .Release.Namespace -}}
+{{- $hosts := list $name $svc (printf "%s.svc" $svc) (printf "%s.svc.cluster.local" $svc) -}}
+{{- if .Values.ingress.enabled -}}
+{{- range .Values.ingress.hosts -}}
+{{- $hosts = append $hosts .host -}}
+{{- end -}}
+{{- end -}}
+{{- if .Values.httpRoute.enabled -}}
+{{- range .Values.httpRoute.hostnames -}}
+{{- $hosts = append $hosts (tpl . $) -}}
+{{- end -}}
+{{- end -}}
+{{- join "," (uniq $hosts) -}}
+{{- end }}
+
+{{/*
 "true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
 Usage: include "paperless-ngx.secretConfigured" .Values.x
 */}}

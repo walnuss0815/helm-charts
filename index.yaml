@@ -3510,6 +3510,47 @@ entries:
   paperless-ngx:
   - apiVersion: v2
     appVersion: 3.5.1
+    created: "2026-12-08T16:19:26.623428141Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.0
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.2
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.0
+    description: A Helm chart for Paperless-ngx, the document management system that
+      scans, indexes and archives your paper documents
+    digest: 908fa64a62ff33c4432d5583882c35fe63bac52a789989efc83a07602aa4c33b
+    home: https://docs.paperless-ngx.com
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    sources:
+    - https://github.com/paperless-ngx/paperless-ngx
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-6.0.2/paperless-ngx-6.0.2.tgz
+    version: 6.0.2
+  - apiVersion: v2
+    appVersion: 3.5.1
     created: "2026-12-08T15:23:54.256137976Z"
     dependencies:
     - condition: valkey.enabled
@@ -6861,4 +6902,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-08T15:23:54.256481621Z"
+generated: "2026-12-08T16:19:26.623884174Z"

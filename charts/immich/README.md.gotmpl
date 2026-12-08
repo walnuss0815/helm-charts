@@ -47,7 +47,7 @@ A secret setting has the keys `generate` (only where the values table shows a ge
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
-3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-redis-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-valkey-password`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
 
 If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
@@ -546,7 +546,7 @@ Restore the media volume from the same point in time. If they differ, a database
 
 ## Redis
 
-Immich keeps its job queues in Redis. By default the chart deploys the bundled [Valkey subchart](https://github.com/valkey-io/valkey-helm) with authentication: the External Secrets Operator generates the password into the Secret `<fullname>-redis-password-generated`, Immich reads it as `REDIS_PASSWORD`, and Valkey reads the same Secret through `valkey.auth.usersExistingSecret` and `valkey.auth.aclUsers.default.passwordKey`. The subchart cannot see `redis.password`, so these two values name the Secret themselves; rendering fails with the values to set if they do not match `redis.password`. The default of `usersExistingSecret` assumes the default `nameOverride`/`fullnameOverride`.
+Immich keeps its job queues in Redis. By default the chart deploys the bundled [Valkey subchart](https://github.com/valkey-io/valkey-helm) with authentication: the External Secrets Operator generates the password into the Secret `<fullname>-valkey-password`, Immich reads it as `REDIS_PASSWORD`, and Valkey reads the same Secret through `valkey.auth.usersExistingSecret` and `valkey.auth.aclUsers.default.passwordKey`. The subchart cannot see `redis.password`, so these two values name the Secret themselves; rendering fails with the values to set if they do not match `redis.password`. The default of `usersExistingSecret` assumes the default `nameOverride`/`fullnameOverride`.
 
 With your own password, point Valkey at the same Secret:
 
@@ -566,7 +566,7 @@ valkey:
 
 With `redis.password.value`, the Secret is `<fullname>-redis-password` with the key `password`. The Valkey data lives on an `emptyDir`: a restarted Valkey loses the queued jobs, which Immich queues again with its nightly jobs or *Administration > Jobs*.
 
-Valkey reads its password only when it starts, and its pod is not restarted when the Secret changes. After changing `redis.password`, or after rotating the generated password by deleting the Secret `<fullname>-redis-password-generated` (the External Secrets Operator creates a new one), restart Valkey and Immich:
+Valkey reads its password only when it starts, and its pod is not restarted when the Secret changes. After changing `redis.password`, or after rotating the generated password by deleting the Secret `<fullname>-valkey-password` (the External Secrets Operator creates a new one), restart Valkey and Immich:
 
 ```sh
 kubectl rollout restart deployment <release>-valkey
@@ -615,7 +615,7 @@ The `Cluster` spec changes (resources, roles), so CloudNativePG restarts the dat
 | `redis.username: <user>` | `redis.username.value: <user>` (a secret setting) |
 | `upload-optimizer.*` | removed, see below |
 
-The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.media.keep`, for the keys removed in v1 (`jwtSecret`, `server.transcodingDevice`, `postgres.extensions`, `postgres.sharedPreloadLibraries`, `postgres.backup.barmanObjectStore`), for unknown keys and for wrong types, for example `postgres.username: immich` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. Values under `valkey` go to the subchart unchecked. The PVC names `<fullname>-media` and `<fullname>-machine-learning-cache` with their sizes and access modes, the Secret names `<fullname>-postgresql-credentials` (still of type `Opaque`) and `<fullname>-redis-password`, the Service names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-redis-password-generated` (`Password`, `ExternalSecret` and the generated Secret) and `<fullname>-config-env` (Secret with the `config.env` values).
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.media.keep`, for the keys removed in v1 (`jwtSecret`, `server.transcodingDevice`, `postgres.extensions`, `postgres.sharedPreloadLibraries`, `postgres.backup.barmanObjectStore`), for unknown keys and for wrong types, for example `postgres.username: immich` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. Values under `valkey` go to the subchart unchecked. The PVC names `<fullname>-media` and `<fullname>-machine-learning-cache` with their sizes and access modes, the Secret names `<fullname>-postgresql-credentials` (still of type `Opaque`) and `<fullname>-redis-password`, the Service names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-valkey-password` (`Password`, `ExternalSecret` and the generated Secret) and `<fullname>-config-env` (Secret with the `config.env` values).
 
 **The upload optimizer is removed.** The `immich-upload-optimizer` subchart (`upload-optimizer.enabled`) is no longer bundled; its upstream project is retired. If you used it, deploy the [immich-upload-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer) (or its successor immich-optimizer) as its own release in front of Immich, with the values your `upload-optimizer` block had (immich-upload-optimizer v2 renamed some of them, see its [Upgrading to v2.0.0](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer#upgrading-to-v200)), and `upstream` set to the server Service, e.g. `http://<fullname>:2283`. Point your Ingress or HTTPRoute at it as before.
 

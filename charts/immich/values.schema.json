@@ -1283,7 +1283,7 @@
             "type": "object",
             "properties": {
                 "auth": {
-                    "description": "Valkey ACL authentication. The `default` user reads its password from the Secret of `redis.password`: `usersExistingSecret` (rendered with `tpl`) and `aclUsers.default.passwordKey` must name it. The default names the generated Secret `\u003cfullname\u003e-redis-password-generated` (key `password`); rendering fails with the values to set if they do not match `redis.password`",
+                    "description": "Valkey ACL authentication. The `default` user reads its password from the Secret of `redis.password`: `usersExistingSecret` (rendered with `tpl`) and `aclUsers.default.passwordKey` must name it. The default names the generated Secret `\u003cfullname\u003e-valkey-password` (key `password`); rendering fails with the values to set if they do not match `redis.password`",
                     "type": "object",
                     "additionalProperties": true
                 },

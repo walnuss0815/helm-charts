@@ -96,7 +96,7 @@ Deployment, which is always rendered.
 {{- if $auth.enabled -}}
 {{- $pw := .Values.redis.password -}}
 {{- $ref := $pw.secretKeyRef | default dict -}}
-{{- $wantName := include "immich.generatedSecretName" (dict "root" . "purpose" "redis-password") -}}
+{{- $wantName := include "immich.generatedSecretName" (dict "root" . "purpose" "valkey-password") -}}
 {{- $wantKey := "password" -}}
 {{- if $ref.name -}}
 {{- $wantName = tpl (toString $ref.name) . -}}

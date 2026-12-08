@@ -10,9 +10,9 @@ dependencies:
   version: 1.0.0
 - name: gotenberg
   repository: https://walnuss0815.github.io/helm-charts
-  version: 1.0.0
+  version: 1.0.1
 - name: text-embeddings-inference
   repository: https://walnuss0815.github.io/helm-charts
   version: 2.0.0
-digest: sha256:477657ff38cb3d36c0a242a24181315c92b886c060a5c47e08535a8ac8b4ed97
-generated: "2026-12-08T09:26:09.165112704Z"
+digest: sha256:702ed3f2e8e265748f24d93b443d4425a32eb2ea8f497ba1d584de4b16f92712
+generated: "2026-12-08T12:14:30.703263354Z"

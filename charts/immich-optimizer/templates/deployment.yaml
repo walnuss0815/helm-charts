@@ -1,5 +1,11 @@
 {{- include "immich-optimizer.validateValues" . }}
 {{- $proxy := include "immich-optimizer.hasMode" (dict "root" $ "mode" "proxy") }}
+{{- $watcher := include "immich-optimizer.hasMode" (dict "root" $ "mode" "watcher") }}
+{{- $keys := include "immich-optimizer.apiKeysMounted" . }}
+{{- $ref := dict }}
+{{- if $keys }}
+{{- $ref = (include "immich-optimizer.secretKeyRef" (dict "root" $ "secret" .Values.immich.apiKeys "path" "immich.apiKeys" "key" "api-keys") | fromYaml).secretKeyRef }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -16,10 +22,12 @@ spec:
       {{- include "immich-optimizer.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-tasks.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "immich-optimizer.labels" . | nindent 8 }}
         {{- with .Values.podLabels }}
@@ -67,6 +75,14 @@ spec:
             - name: IO_IMMICH_URL
               value: {{ tpl .Values.immich.url $ | quote }}
             {{- end }}
+            {{- if $keys }}
+            - name: IO_IMMICH_API_KEY_FILE
+              value: /etc/immich-optimizer/secrets/api-keys
+            {{- end }}
+            {{- if not (hasKey (.Values.env | default dict) "IO_SHUTDOWN_TIMEOUT") }}
+            - name: IO_SHUTDOWN_TIMEOUT
+              value: {{ printf "%ds" (sub (int .Values.terminationGracePeriodSeconds) 15) | quote }}
+            {{- end }}
             {{- with .Values.env }}
             {{- include "immich-optimizer.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
@@ -88,14 +104,64 @@ spec:
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- with .Values.volumeMounts }}
           volumeMounts:
+            - name: undone
+              mountPath: /undone
+            {{- if $watcher }}
+            - name: watch
+              mountPath: /watch
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+            {{- if $keys }}
+            - name: api-keys
+              mountPath: /etc/immich-optimizer/secrets/api-keys
+              subPath: api-keys
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tasks }}
+            - name: config
+              mountPath: /etc/immich-optimizer/config
+              readOnly: true
+            {{- end }}
+            {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
-          {{- end }}
-      {{- with .Values.volumes }}
+            {{- end }}
       volumes:
+        - name: undone
+          {{- include "immich-optimizer.volumeSource" (dict "root" $ "name" "undone" "shared" false) | nindent 10 }}
+        {{- if $watcher }}
+        - name: watch
+          {{- include "immich-optimizer.volumeSource" (dict "root" $ "name" "watch" "shared" false) | nindent 10 }}
+        {{- end }}
+        - name: tmp
+          ephemeral:
+            volumeClaimTemplate:
+              spec:
+                accessModes:
+                  - ReadWriteOnce
+                {{- with .Values.tmpVolume.storageClass }}
+                storageClassName: {{ ternary "" . (eq . "-") | quote }}
+                {{- end }}
+                resources:
+                  requests:
+                    storage: {{ .Values.tmpVolume.size | quote }}
+        {{- if $keys }}
+        - name: api-keys
+          secret:
+            secretName: {{ $ref.name | quote }}
+            items:
+              - key: {{ $ref.key | quote }}
+                path: api-keys
+        {{- end }}
+        {{- if .Values.tasks }}
+        - name: config
+          configMap:
+            name: {{ include "immich-optimizer.fullname" . }}-tasks
+        {{- end }}
+        {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -1,0 +1,10 @@
+{{- with .Values.tasks }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "immich-optimizer.fullname" $ }}-tasks
+  labels:
+    {{- include "immich-optimizer.labels" $ | nindent 4 }}
+data:
+  tasks.yaml: {{ . | quote }}
+{{- end }}

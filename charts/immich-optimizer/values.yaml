@@ -196,7 +196,8 @@ readinessProbe:
 
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
-# my-secret, key: my-key}}`. The chart sets `IO_MODE` and `IO_IMMICH_URL`; an
+# my-secret, key: my-key}}`. The chart sets `IO_MODE`, `IO_IMMICH_URL`,
+# `IO_IMMICH_API_KEY_FILE` and `IO_SHUTDOWN_TIMEOUT`; an
 # entry of the same name replaces them
 # @section -- Environment
 env: {}
@@ -205,6 +206,88 @@ env: {}
 # Kubernetes `envFrom` list syntax
 # @section -- Environment
 envFrom: []
+
+persistence:
+  undone:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim. The undone folder at `/undone`
+    # keeps the originals of failed conversions and the audit log, in every
+    # mode
+    # @section -- Storage
+    size: 5Gi
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 5Gi
+  watch:
+    # -- Create a PersistentVolumeClaim for this volume. Off by default: the
+    # watch folder at `/watch` is an input buffer, mounted only with `watcher`
+    # in `modes`, which then needs this or `existingClaim`. The claim follows
+    # this key only, never `modes`
+    # @section -- Storage
+    enabled: false
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: 10Gi
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set. Unused: without a volume `watcher` in
+    # `modes` fails rendering
+    # @section -- Storage
+    sizeLimit: 10Gi
+
+tmpVolume:
+  # -- Size of the per-pod volume at `/tmp`, where conversions are staged. A
+  # generic ephemeral volume instead of an `emptyDir`: video conversions need
+  # more scratch space than a node's ephemeral storage should hold
+  # @section -- Storage
+  size: 20Gi
+  # -- Storage class of the `/tmp` volume. Empty omits the field, `-` sets
+  # `storageClassName: ""`
+  # @section -- Storage
+  storageClass: ""
 
 # -- Additional volumes, using the Kubernetes `volumes` syntax
 # @section -- Storage
@@ -234,7 +317,10 @@ topologySpreadConstraints: []
 # @section -- Scheduling
 priorityClassName: ""
 
-# -- Seconds the pod gets to shut down before it is killed
+# -- Seconds the pod gets to shut down before it is killed. The chart sets
+# `IO_SHUTDOWN_TIMEOUT` to this minus 15 seconds, so running conversions can
+# finish; an entry of the same name in `env` replaces it. Must be greater
+# than `15` unless `env` sets it
 # @section -- Scheduling
 terminationGracePeriodSeconds: 120
 
@@ -260,3 +346,22 @@ immich:
   # with `tpl` and exposed as `IO_IMMICH_URL`. Required
   # @section -- Application
   url: ""
+  # -- Immich API keys, one per line, exposed as a file through
+  # `IO_IMMICH_API_KEY_FILE`. Library mode needs one key per user, watcher
+  # mode uploads as the user of the first key. Required with `library` or
+  # `watcher` in `modes`, ignored otherwise. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Application
+  apiKeys:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+# -- Content of the tasks file (YAML), mounted at
+# `/etc/immich-optimizer/config/tasks.yaml` in place of the bundled `lossless`
+# profile. Empty uses the image default. The mount hides everything else in
+# that folder: put scripts the tasks call into `volumes` and `volumeMounts`
+# at another path
+# @section -- Application
+tasks: ""

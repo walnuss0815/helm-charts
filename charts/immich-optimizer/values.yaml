@@ -45,7 +45,7 @@ serviceAccount:
   automount: false
   # -- Annotations to add to the service account
   # @section -- General
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Name of the service account to use. If not set and `create` is `true`,
   # a name is generated using the fullname template
   # @section -- General
@@ -53,25 +53,25 @@ serviceAccount:
 
 # -- Annotations to add to the pod
 # @section -- General
-podAnnotations: {}
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Labels to add to the pod
 # @section -- General
-podLabels: {}
+podLabels: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Pod-level security context. Runs as UID and GID `1001`, the user of the
 # image; `fsGroup` makes the volumes writable for that user. Helm merges
 # maps: set a key to `null` to remove it, or the whole value to `null`. See
 # [Value shapes](#value-shapes)
 # @section -- Security
-podSecurityContext:
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
   fsGroup: 1001
   fsGroupChangePolicy: OnRootMismatch
 
 # -- Container-level security context. The root filesystem is read-only; every
 # path the optimizer writes to is a volume. See [Value shapes](#value-shapes)
 # @section -- Security
-securityContext:
+securityContext:  # @schema additionalProperties: true; skipProperties
   capabilities:
     drop:
       - ALL
@@ -93,7 +93,7 @@ service:
   port: 2283
   # -- Annotations to add to the Service
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
 
 ingress:
   # -- Specifies whether an Ingress should be created. Needs `proxy` in `modes`
@@ -104,17 +104,17 @@ ingress:
   className: ""
   # -- Annotations to add to the Ingress
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Ingress hosts and their paths
   # @section -- Networking
-  hosts:
+  hosts:  # @schema itemAdditionalProperties: true
     - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
   # -- Ingress TLS configuration
   # @section -- Networking
-  tls: []
+  tls: []  # @schema itemAdditionalProperties: true
   #  - secretName: chart-example-tls
   #    hosts:
   #      - chart-example.local
@@ -126,10 +126,10 @@ httpRoute:
   enabled: false
   # -- Annotations to add to the HTTPRoute
   # @section -- Networking
-  annotations: {}
+  annotations: {}  # @schema additionalProperties: true; skipProperties
   # -- Gateways the HTTPRoute attaches to
   # @section -- Networking
-  parentRefs:
+  parentRefs:  # @schema itemAdditionalProperties: true
     - name: gateway
       sectionName: http
       # namespace: default
@@ -139,8 +139,8 @@ httpRoute:
     - chart-example.local
   # -- HTTPRoute rules, e.g. path matches and filters
   # @section -- Networking
-  rules:
-    - matches:
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
         - path:
             type: PathPrefix
             value: /
@@ -160,25 +160,33 @@ httpRoute:
   #     - name: version
   #       value: v2
 
-# -- CPU and memory requests and limits of the container. The values are a
-# first estimate, not measured. The Go runtime (1.25 or newer) sizes its
-# threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes)
+# -- CPU and memory requests and limits of the container, measured with Docker
+# under the chart's security settings and the default `lossless` profile. Idle
+# uses 4 MiB. One 12 MP JPEG to JPEG XL conversion peaks at 314 MiB and 1.9
+# cores, one 48 MP JPEG at 1.2 GiB and 2.6 cores. Ten at once (upstream's
+# default `IO_TASKS_CONCURRENCY`) peak at 3.0 GiB and saturate 4 cores. The
+# memory limit is 1.33 times that peak and the request a quarter of the limit.
+# Five 48 MP photos at once exceed it. A video profile needs more, see the
+# README. The Go runtime sizes its threads from the CPU limit; HandBrake sizes
+# its threads from the node and is throttled by it. See [Value
+# shapes](#value-shapes)
 # @section -- Resources
-resources:
+resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
-    memory: 128Mi
+    memory: 1Gi
   limits:
-    cpu: "2"
-    memory: 512Mi
+    cpu: "4"
+    memory: 4Gi
 
 # -- Liveness probe configuration. `null` disables the probe. The default is
 # an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
 # replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only
-# confirms that the process runs, and keeps the other keys. See
-# [Value shapes](#value-shapes)
+# confirms that the process runs, and keeps the other keys. With `proxy`, set
+# `httpGet: null` together with your own `exec` or `tcpSocket`, or both
+# render. See [Value shapes](#value-shapes)
 # @section -- Resources
-livenessProbe:
+livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /_immich-optimizer/health
     port: http
@@ -186,10 +194,11 @@ livenessProbe:
 # -- Readiness probe configuration. `null` disables the probe. The default is
 # an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
 # replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only
-# confirms that the process runs, and keeps the other keys. See
-# [Value shapes](#value-shapes)
+# confirms that the process runs, and keeps the other keys. With `proxy`, set
+# `httpGet: null` together with your own `exec` or `tcpSocket`, or both
+# render. See [Value shapes](#value-shapes)
 # @section -- Resources
-readinessProbe:
+readinessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /_immich-optimizer/health
     port: http
@@ -197,10 +206,10 @@ readinessProbe:
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`. The chart sets `IO_MODE`, `IO_IMMICH_URL`,
-# `IO_IMMICH_API_KEY_FILE` and `IO_SHUTDOWN_TIMEOUT`; an
-# entry of the same name replaces them
+# `IO_IMMICH_API_KEY_FILE` and `IO_SHUTDOWN_TIMEOUT`; an entry of the same
+# name replaces them
 # @section -- Environment
-env: {}
+env: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Additional environment variables from ConfigMaps or Secrets, using the
 # Kubernetes `envFrom` list syntax
@@ -221,10 +230,10 @@ persistence:
     # `helm.sh/resource-policy: keep` to keep it when the release is
     # uninstalled
     # @section -- Storage
-    annotations: {}
+    annotations: {}  # @schema additionalProperties: true; skipProperties
     # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    labels: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -235,7 +244,9 @@ persistence:
       - ReadWriteOnce
     # -- Size of the PersistentVolumeClaim. The undone folder at `/undone`
     # keeps the originals of failed conversions and the audit log, in every
-    # mode
+    # mode. The audit log grows by about 330 bytes per converted file
+    # (measured), so it stays small; the size is an estimate for the failed
+    # originals, about a hundred 45 MB videos or a thousand 4 MB photos
     # @section -- Storage
     size: 5Gi
     # -- Size limit of the `emptyDir` used if `enabled` is `false` and
@@ -257,10 +268,10 @@ persistence:
     # `helm.sh/resource-policy: keep` to keep it when the release is
     # uninstalled
     # @section -- Storage
-    annotations: {}
+    annotations: {}  # @schema additionalProperties: true; skipProperties
     # -- Labels to add to the PersistentVolumeClaim
     # @section -- Storage
-    labels: {}
+    labels: {}  # @schema additionalProperties: true; skipProperties
     # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
     # `-` sets `storageClassName: ""`
     # @section -- Storage
@@ -269,7 +280,10 @@ persistence:
     # @section -- Storage
     accessModes:
       - ReadWriteOnce
-    # -- Size of the PersistentVolumeClaim
+    # -- Size of the PersistentVolumeClaim. The folder only holds files that
+    # wait to be converted (each is deleted after its upload), so the size is
+    # an estimate for one import batch: about 2,500 photos of 4 MB or 200
+    # videos of 45 MB
     # @section -- Storage
     size: 10Gi
     # -- Size limit of the `emptyDir` used if `enabled` is `false` and
@@ -299,7 +313,7 @@ volumeMounts: []
 
 # -- Node labels for pod assignment
 # @section -- Scheduling
-nodeSelector: {}
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Tolerations for pod assignment
 # @section -- Scheduling
@@ -307,7 +321,7 @@ tolerations: []
 
 # -- Affinity rules for pod assignment
 # @section -- Scheduling
-affinity: {}
+affinity: {}  # @schema additionalProperties: true; skipProperties
 
 # -- Topology spread constraints for pod assignment
 # @section -- Scheduling
@@ -338,7 +352,7 @@ extraManifests: []
 # `IO_MODE`, joined with commas. Only `proxy` listens on a port: the Service,
 # Ingress, HTTPRoute and test pod exist only with it
 # @section -- Application
-modes:
+modes:  # @schema minItems: 1; uniqueItems: true; itemEnum: [proxy, library, watcher]
   - proxy
 
 immich:
@@ -346,10 +360,12 @@ immich:
   # with `tpl` and exposed as `IO_IMMICH_URL`. Required
   # @section -- Application
   url: ""
-  # -- Immich API keys, one per line, exposed as a file through
-  # `IO_IMMICH_API_KEY_FILE`. Library mode needs one key per user, watcher
-  # mode uploads as the user of the first key. Required with `library` or
-  # `watcher` in `modes`, ignored otherwise. See [Value shapes](#value-shapes)
+  # -- Immich API keys, one per line (at least 10 characters each), exposed as
+  # a file through `IO_IMMICH_API_KEY_FILE`, which wins over
+  # `env.IO_IMMICH_API_KEY`. Library mode needs one key per user, watcher
+  # mode uploads as the user of the first key and takes only one key unless
+  # `library` is also in `modes`. Required with `library` or `watcher` in
+  # `modes`, ignored otherwise. See [Value shapes](#value-shapes)
   # @default -- not set
   # @section -- Application
   apiKeys:

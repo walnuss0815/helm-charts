@@ -1,0 +1,12 @@
+modes:
+  - proxy
+  - watcher
+
+immich:
+  url: http://immich-server:2283
+  apiKeys:
+    value: ci-api-key-0123456789
+
+persistence:
+  watch:
+    enabled: true

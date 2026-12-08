@@ -60,7 +60,16 @@ tests:
       modes: []
     asserts:
       - failedTemplate:
-          errorMessage: "modes must list at least one of proxy, library, watcher"
+          errorPattern: "at '/modes': minItems: got 0, want 1"
+
+  - it: duplicate modes fail
+    template: deployment.yaml
+    set:
+      modes: [library, library]
+      immich.apiKeys.value: k1234567890
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/modes': items at 0 and 1 are equal"
 
   - it: ingress renders with proxy
     template: ingress.yaml
@@ -79,7 +88,7 @@ tests:
       modes: [proxi]
     asserts:
       - failedTemplate:
-          errorPattern: proxi
+          errorPattern: "at '/modes/0': value must be one of 'proxy', 'library', 'watcher'"
 
   - it: no proxy, no network
     set:
@@ -298,3 +307,58 @@ tests:
       - equal:
           path: spec.template.spec.initContainers[0].image
           value: test
+
+  - it: unknown keys are rejected by the schema
+    template: deployment.yaml
+    set:
+      persistence.undone.keep: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'keep' not allowed"
+
+  - it: retyped api keys are rejected by the schema
+    template: deployment.yaml
+    set:
+      immich.apiKeys: k1234567890
+    asserts:
+      - failedTemplate:
+          errorPattern: "got string, want object"
+
+  - it: a custom probe replaces the proxy health check
+    template: deployment.yaml
+    set:
+      livenessProbe:
+        httpGet: null
+        tcpSocket:
+          port: http
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            tcpSocket:
+              port: http
+
+  - it: a custom probe without httpGet null renders both
+    template: deployment.yaml
+    set:
+      livenessProbe:
+        tcpSocket:
+          port: http
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+      - exists:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket
+
+  - it: resources have requests and limits
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "4"
+              memory: 4Gi

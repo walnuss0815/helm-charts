@@ -1,0 +1,8 @@
+immich:
+  url: http://immich-server:2283
+
+tasks: |
+  tasks:
+    - name: passthrough
+      command: ""
+      extensions: [jpg, jpeg, png, mp4]

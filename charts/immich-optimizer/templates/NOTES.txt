@@ -16,5 +16,9 @@ The Immich Optimizer proxy is served at:
 
 Point every client (web and phones) at this address instead of Immich, otherwise uploads bypass the optimizer.
 {{- else }}
-Immich Optimizer runs in {{ join ", " .Values.modes }} mode and does not listen on a port.
+Immich Optimizer runs in {{ join ", " .Values.modes }} mode and does not listen on a port, so there is no Service in this mode.
+{{- if has "library" .Values.modes }}
+
+Clients that back up with the Immich app must reach Immich through the proxy, otherwise converted photos are uploaded again: add proxy to modes.
+{{- end }}
 {{- end }}

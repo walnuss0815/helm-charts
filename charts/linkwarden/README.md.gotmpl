@@ -45,7 +45,7 @@ A secret setting has the keys `generate` (only where the values table shows a ge
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
-3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-nextauth-secret-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-nextauth-secret`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
 
 If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
@@ -263,7 +263,7 @@ The `Cluster` spec changes (resources, see below), so CloudNativePG restarts the
 | `postgres.keep: true` | `postgres.annotations: {helm.sh/resource-policy: keep}` |
 | `postgres.username: linkwarden` | `postgres.username.value: linkwarden` (a secret setting; with the bundled `Cluster` only `value`) |
 
-The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for the keys of version 1 (`database`, `postgres.secret`, `postgres.persistence`, `postgres.service`), for unknown keys and for wrong types, for example `postgres.username: linkwarden` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`; `postgres.port` must be a number. The PVC name `<fullname>-data`, its size and access modes, the Secret names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-nextauth-secret-generated` (`Password`, `ExternalSecret` and the generated Secret, only if you set neither `value` nor `secretKeyRef`).
+The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.data.keep`, for the keys of version 1 (`database`, `postgres.secret`, `postgres.persistence`, `postgres.service`), for unknown keys and for wrong types, for example `postgres.username: linkwarden` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`; `postgres.port` must be a number. The PVC name `<fullname>-data`, its size and access modes, the Secret names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-nextauth-secret` (`Password`, `ExternalSecret` and the generated Secret, only if you set neither `value` nor `secretKeyRef`).
 
 Behaviour changes:
 

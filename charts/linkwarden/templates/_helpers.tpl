@@ -95,11 +95,12 @@ Usage: include "linkwarden.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
 Usage: include "linkwarden.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin")
 */}}
 {{- define "linkwarden.generatedSecretName" -}}
-{{ include "linkwarden.fullname" .root }}-{{ .purpose }}-generated
+{{ include "linkwarden.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*

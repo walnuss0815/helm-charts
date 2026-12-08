@@ -1,5 +1,7 @@
 {{- include "paperless-ngx.validateValues" . }}
 {{- $env := .Values.env | default dict }}
+{{- /* User env entries that the SSO JSON references with $(VAR): rendered before it */}}
+{{- $ssoEnv := dict }}
 {{- $chartEnv := dict
   "PAPERLESS_URL" (tpl (toString .Values.url) .)
   "PAPERLESS_ALLOWED_HOSTS" (include "paperless-ngx.allowedHosts" .)
@@ -176,9 +178,27 @@ spec:
                 {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.smtp.password "path" "smtp.password" "key" "password" "managedName" (printf "%s-smtp" (include "paperless-ngx.fullname" $))) | nindent 16 }}
             {{- end }}
             {{- if and .Values.sso.enabled (not (hasKey $env "PAPERLESS_SOCIALACCOUNT_PROVIDERS")) }}
-            - name: PAPERLESS_SOCIALACCOUNT_PROVIDERS
+            {{- $apps := list }}
+            {{- range $i, $id := keys .Values.sso.providers | sortAlpha }}
+            {{- $p := index $.Values.sso.providers $id }}
+            {{- range $field := list "clientId" "clientSecret" }}
+            {{- $var := printf "SSO_%d_%s" $i (snakecase $field | upper) }}
+            {{- if hasKey $env $var }}
+            {{- $_ := set $ssoEnv $var (index $env $var) }}
+            {{- else }}
+            - name: {{ $var }}
               valueFrom:
-                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" .Values.sso.providers "path" "sso.providers" "key" "providers" "managedName" (printf "%s-sso" (include "paperless-ngx.fullname" $))) | nindent 16 }}
+                {{- include "paperless-ngx.secretKeyRef" (dict "root" $ "secret" (index $p $field) "path" (printf "sso.providers.%s.%s" $id $field) "key" (printf "%s-%s" $id (kebabcase $field)) "managedName" (printf "%s-sso" (include "paperless-ngx.fullname" $))) | nindent 16 }}
+            {{- end }}
+            {{- end }}
+            {{- $apps = append $apps (dict "provider_id" $id "name" ($p.name | default $id) "client_id" (printf "$(SSO_%d_CLIENT_ID)" $i) "secret" (printf "$(SSO_%d_CLIENT_SECRET)" $i) "settings" (merge (dict "server_url" $p.serverUrl) ($p.settings | default dict))) }}
+            {{- end }}
+            {{- with $ssoEnv }}
+            {{- include "paperless-ngx.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+            # Kubernetes expands $(VAR) only for variables defined above
+            - name: PAPERLESS_SOCIALACCOUNT_PROVIDERS
+              value: {{ dict "openid_connect" (dict "APPS" $apps) | mustToJson | quote }}
             {{- end }}
             {{- if and .Values.ai.enabled (include "paperless-ngx.secretConfigured" .Values.ai.llm.apiKey) (not (hasKey $env "PAPERLESS_AI_LLM_API_KEY")) }}
             - name: PAPERLESS_AI_LLM_API_KEY
@@ -199,7 +219,11 @@ spec:
                   resource: limits.cpu
                   divisor: "1"
             {{- end }}
-            {{- with omit $env "REDIS_USERNAME" "REDIS_PASSWORD" }}
+            {{- $userEnv := omit $env "REDIS_USERNAME" "REDIS_PASSWORD" }}
+            {{- range $name := keys $ssoEnv }}
+            {{- $_ := unset $userEnv $name }}
+            {{- end }}
+            {{- with $userEnv }}
             {{- include "paperless-ngx.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
           {{- with .Values.envFrom }}

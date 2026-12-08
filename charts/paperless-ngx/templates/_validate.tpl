@@ -13,7 +13,7 @@ workload template.
 {{- fail "url is required: set the public URL of Paperless-ngx, e.g. https://paperless.example.com" -}}
 {{- end -}}
 
-{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" $pg.username "postgres.password" $pg.password "redis.username" .Values.redis.username "redis.password" .Values.redis.password "smtp.username" .Values.smtp.username "smtp.password" .Values.smtp.password "sso.providers" .Values.sso.providers "ai.llm.apiKey" .Values.ai.llm.apiKey -}}
+{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" $pg.username "postgres.password" $pg.password "redis.username" .Values.redis.username "redis.password" .Values.redis.password "smtp.username" .Values.smtp.username "smtp.password" .Values.smtp.password "ai.llm.apiKey" .Values.ai.llm.apiKey -}}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict -}}
 {{- if and $ref.name (not $ref.key) -}}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) -}}
@@ -28,8 +28,40 @@ workload template.
 {{- if and .Values.smtp.enabled (not .Values.smtp.host) -}}
 {{- fail "smtp.host is required when smtp.enabled is true" -}}
 {{- end -}}
-{{- if and .Values.sso.enabled (not (include "paperless-ngx.secretConfigured" .Values.sso.providers)) -}}
-{{- fail "sso.providers is required when sso.enabled is true: set sso.providers.value or sso.providers.secretKeyRef.name and .key" -}}
+{{- /* Single sign-on: the chart builds PAPERLESS_SOCIALACCOUNT_PROVIDERS unless env sets it */ -}}
+{{- if and .Values.sso.enabled (not (hasKey $env "PAPERLESS_SOCIALACCOUNT_PROVIDERS")) -}}
+{{- if not .Values.sso.providers -}}
+{{- fail "sso.providers is required when sso.enabled is true: add a provider, e.g. sso.providers.keycloak with serverUrl, clientId and clientSecret, or set env.PAPERLESS_SOCIALACCOUNT_PROVIDERS" -}}
+{{- end -}}
+{{- range $id, $p := .Values.sso.providers -}}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" $id) -}}
+{{- fail (printf "sso.providers key %q must match ^[A-Za-z0-9._-]+$: it is the allauth provider_id and part of Secret keys" $id) -}}
+{{- end -}}
+{{- $path := printf "sso.providers.%s" $id -}}
+{{- if not $p.serverUrl -}}
+{{- fail (printf "%s.serverUrl is required, e.g. https://sso.example.com/realms/example" $path) -}}
+{{- end -}}
+{{- if hasKey ($p.settings | default dict) "server_url" -}}
+{{- fail (printf "%s.settings.server_url is not allowed: set %s.serverUrl" $path $path) -}}
+{{- end -}}
+{{- range $field := list "clientId" "clientSecret" -}}
+{{- $secret := index $p $field | default dict -}}
+{{- $ref := $secret.secretKeyRef | default dict -}}
+{{- if and $ref.name (not $ref.key) -}}
+{{- fail (printf "%s.%s.secretKeyRef.key is required when %s.%s.secretKeyRef.name is set" $path $field $path $field) -}}
+{{- end -}}
+{{- if and $ref.key (not $ref.name) -}}
+{{- fail (printf "%s.%s.secretKeyRef.name is required when %s.%s.secretKeyRef.key is set" $path $field $path $field) -}}
+{{- end -}}
+{{- if not (include "paperless-ngx.secretConfigured" $secret) -}}
+{{- fail (printf "%s.%s is required: set %s.%s.value or %s.%s.secretKeyRef.name and .key" $path $field $path $field $path $field) -}}
+{{- end -}}
+{{- /* Kubernetes inserts the value into the JSON with $(VAR), without escaping */ -}}
+{{- if and $secret.value (not $ref.name) (regexMatch `["\\]` (toString $secret.value)) -}}
+{{- fail (printf `%s.%s.value must not contain " or \: it is inserted into JSON unescaped` $path $field) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if and .Values.embeddings.enabled (not .Values.ai.enabled) -}}
 {{- fail "embeddings.enabled requires ai.enabled: true (the embeddings server is only used by the AI features)" -}}

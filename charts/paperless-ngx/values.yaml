@@ -790,24 +790,21 @@ smtp:
 
 sso:
   # -- Enable single sign-on with OpenID Connect. Sets `PAPERLESS_APPS` to
-  # the OpenID Connect provider app unless `env` sets `PAPERLESS_APPS`.
-  # Requires `providers`
+  # the OpenID Connect provider app and builds
+  # `PAPERLESS_SOCIALACCOUNT_PROVIDERS` from `providers`, unless `env` sets
+  # them. Requires `providers` or `env.PAPERLESS_SOCIALACCOUNT_PROVIDERS`
   # @section -- SSO
   enabled: false
   # -- Create user accounts on the first SSO login (`PAPERLESS_SOCIAL_AUTO_SIGNUP`)
   # @section -- SSO
   autoSignup: false
-  # -- Provider configuration (`PAPERLESS_SOCIALACCOUNT_PROVIDERS`) as a JSON
-  # string, including the client secrets. See the README for an example and
-  # the [django-allauth documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html).
-  # See [Value shapes](#value-shapes)
-  # @default -- not set
+  # -- OpenID Connect providers, keyed by their allauth `provider_id`. Each
+  # has `serverUrl` (the issuer URL), `clientId` and `clientSecret` (secret
+  # settings without `generate`), and optionally `name` (the button label,
+  # default the key) and `settings` (further allauth app settings, e.g.
+  # `scope`). See [Single sign-on](#single-sign-on)
   # @section -- SSO
-  providers:
-    value: ""
-    secretKeyRef:
-      name: ""
-      key: ""
+  providers: {}  # @schema additionalProperties: {type: object, additionalProperties: false, properties: {name: {type: string}, serverUrl: {type: string}, settings: {type: object, additionalProperties: true}, clientId: {type: object, additionalProperties: false, properties: {value: {type: string}, secretKeyRef: {type: object, additionalProperties: false, properties: {name: {type: string}, key: {type: string}}}}}, clientSecret: {type: object, additionalProperties: false, properties: {value: {type: string}, secretKeyRef: {type: object, additionalProperties: false, properties: {name: {type: string}, key: {type: string}}}}}}}
 
 ## @section Documents
 

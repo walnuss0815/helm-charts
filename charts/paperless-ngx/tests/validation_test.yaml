@@ -65,3 +65,91 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "redis.username.secretKeyRef.key is required when redis.username.secretKeyRef.name is set"
+
+  - it: SSO without providers fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers is required when sso.enabled is true: add a provider, e.g. sso.providers.keycloak with serverUrl, clientId and clientSecret, or set env.PAPERLESS_SOCIALACCOUNT_PROVIDERS"
+
+  - it: invalid provider key fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        bad/id: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'sso.providers key "bad/id" must match ^[A-Za-z0-9._-]+$: it is the allauth provider_id and part of Secret keys'
+
+  - it: serverUrl is required
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.serverUrl is required, e.g. https://sso.example.com/realms/example"
+
+  - it: clientId is required
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId is required: set sso.providers.keycloak.clientId.value or sso.providers.keycloak.clientId.secretKeyRef.name and .key"
+
+  - it: clientSecret is required
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret is required: set sso.providers.keycloak.clientSecret.value or sso.providers.keycloak.clientSecret.secretKeyRef.name and .key"
+
+  - it: server_url in settings fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, settings: {server_url: x}, clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.settings.server_url is not allowed: set sso.providers.keycloak.serverUrl"
+
+  - it: quote in a client secret value fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: 'a"b'}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'sso.providers.keycloak.clientSecret.value must not contain " or \: it is inserted into JSON unescaped'
+
+  - it: backslash in a client ID value fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: 'a\b'}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'sso.providers.keycloak.clientId.value must not contain " or \: it is inserted into JSON unescaped'
+
+  - it: secretKeyRef.name without key fails for a provider
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {secretKeyRef: {name: x}}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId.secretKeyRef.key is required when sso.providers.keycloak.clientId.secretKeyRef.name is set"

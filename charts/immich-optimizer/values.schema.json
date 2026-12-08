@@ -1,0 +1,437 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+        "affinity": {
+            "description": "Affinity rules for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "enabled": {
+            "description": "Lets a parent chart's `condition` set `\u003calias\u003e.enabled`. Ignored by this chart",
+            "type": "boolean"
+        },
+        "env": {
+            "description": "Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. The chart sets `IO_MODE`, `IO_IMMICH_URL`, `IO_IMMICH_API_KEY_FILE` and `IO_SHUTDOWN_TIMEOUT`; an entry of the same name replaces them",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "envFrom": {
+            "description": "Additional environment variables from ConfigMaps or Secrets, using the Kubernetes `envFrom` list syntax",
+            "type": "array"
+        },
+        "extraManifests": {
+            "description": "Extra Kubernetes manifests to deploy alongside the chart. Each entry is a string or a map and is rendered with `tpl`",
+            "type": "array"
+        },
+        "fullnameOverride": {
+            "description": "Override the full resource name",
+            "type": "string"
+        },
+        "global": {
+            "description": "Global values shared between all subcharts",
+            "$comment": "Added automatically by 'helm schema' to allow this chart to be used as a Helm dependency, as this schema would otherwise not allow Helm's special 'global' values key.",
+            "type": [
+                "object",
+                "null"
+            ]
+        },
+        "httpRoute": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the HTTPRoute",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Gateway API HTTPRoute should be created. Needs `proxy` in `modes`",
+                    "type": "boolean"
+                },
+                "hostnames": {
+                    "description": "Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "parentRefs": {
+                    "description": "Gateways the HTTPRoute attaches to",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "sectionName": {
+                                "type": "string"
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "rules": {
+                    "description": "HTTPRoute rules, e.g. path matches and filters",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "image": {
+            "type": "object",
+            "properties": {
+                "pullPolicy": {
+                    "description": "Image pull policy",
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Container image repository",
+                    "type": "string"
+                },
+                "tag": {
+                    "description": "Image tag. Defaults to the chart's `appVersion` if not set, which is prefixed with `v`",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "imagePullSecrets": {
+            "description": "Secrets for pulling images from a private registry",
+            "type": "array"
+        },
+        "immich": {
+            "type": "object",
+            "properties": {
+                "apiKeys": {
+                    "description": "Immich API keys, one per line (at least 10 characters each), exposed as a file through `IO_IMMICH_API_KEY_FILE`, which wins over `env.IO_IMMICH_API_KEY`. Library mode needs one key per user, watcher mode uploads as the user of the first key and takes only one key unless `library` is also in `modes`. Required with `library` or `watcher` in `modes`, ignored otherwise. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "url": {
+                    "description": "URL of the Immich server, e.g. `http://immich-server:2283`, rendered with `tpl` and exposed as `IO_IMMICH_URL`. Required",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "ingress": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Ingress",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "className": {
+                    "description": "Ingress class name",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Specifies whether an Ingress should be created. Needs `proxy` in `modes`",
+                    "type": "boolean"
+                },
+                "hosts": {
+                    "description": "Ingress hosts and their paths",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "host": {
+                                "type": "string"
+                            },
+                            "paths": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "path": {
+                                            "type": "string"
+                                        },
+                                        "pathType": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "additionalProperties": false
+                                }
+                            }
+                        },
+                        "additionalProperties": true
+                    }
+                },
+                "tls": {
+                    "description": "Ingress TLS configuration",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
+        "initContainers": {
+            "description": "Additional init containers, using the Kubernetes `initContainers` syntax. The list is rendered with `tpl`",
+            "type": "array"
+        },
+        "livenessProbe": {
+            "description": "Liveness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. With `proxy`, set `httpGet: null` together with your own `exec` or `tcpSocket`, or both render. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "modes": {
+            "description": "Modes to run, any of `proxy`, `library` and `watcher`; rendered as `IO_MODE`, joined with commas. Only `proxy` listens on a port: the Service, Ingress, HTTPRoute and test pod exist only with it",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "enum": [
+                    "proxy",
+                    "library",
+                    "watcher"
+                ]
+            }
+        },
+        "nameOverride": {
+            "description": "Override the chart name",
+            "type": "string"
+        },
+        "nodeSelector": {
+            "description": "Node labels for pod assignment",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "persistence": {
+            "type": "object",
+            "properties": {
+                "undone": {
+                    "type": "object",
+                    "properties": {
+                        "accessModes": {
+                            "description": "Access modes of the PersistentVolumeClaim",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": {
+                            "description": "Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "enabled": {
+                            "description": "Create a PersistentVolumeClaim for this volume. If `false` and `existingClaim` is not set, an `emptyDir` is used",
+                            "type": "boolean"
+                        },
+                        "existingClaim": {
+                            "description": "Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl`",
+                            "type": "string"
+                        },
+                        "labels": {
+                            "description": "Labels to add to the PersistentVolumeClaim",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "size": {
+                            "description": "Size of the PersistentVolumeClaim. The undone folder at `/undone` keeps the originals of failed conversions and the audit log, in every mode. The audit log grows by about 330 bytes per converted file (measured), so it stays small; the size is an estimate for the failed originals, about a hundred 45 MB videos or a thousand 4 MB photos",
+                            "type": "string"
+                        },
+                        "sizeLimit": {
+                            "description": "Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "watch": {
+                    "type": "object",
+                    "properties": {
+                        "accessModes": {
+                            "description": "Access modes of the PersistentVolumeClaim",
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        },
+                        "annotations": {
+                            "description": "Annotations to add to the PersistentVolumeClaim, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "enabled": {
+                            "description": "Create a PersistentVolumeClaim for this volume. Off by default: the watch folder at `/watch` is an input buffer, mounted only with `watcher` in `modes`, which then needs this or `existingClaim`. The claim follows this key only, never `modes`",
+                            "type": "boolean"
+                        },
+                        "existingClaim": {
+                            "description": "Name of an existing PersistentVolumeClaim to use instead of creating one. Rendered with `tpl`",
+                            "type": "string"
+                        },
+                        "labels": {
+                            "description": "Labels to add to the PersistentVolumeClaim",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "size": {
+                            "description": "Size of the PersistentVolumeClaim. The folder only holds files that wait to be converted (each is deleted after its upload), so the size is an estimate for one import batch: about 2,500 photos of 4 MB or 200 videos of 45 MB",
+                            "type": "string"
+                        },
+                        "sizeLimit": {
+                            "description": "Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set. Unused: without a volume `watcher` in `modes` fails rendering",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PersistentVolumeClaim. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
+        "podAnnotations": {
+            "description": "Annotations to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podLabels": {
+            "description": "Labels to add to the pod",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "podSecurityContext": {
+            "description": "Pod-level security context. Runs as UID and GID `1001`, the user of the image; `fsGroup` makes the volumes writable for that user. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "priorityClassName": {
+            "description": "Priority class name of the pod",
+            "type": "string"
+        },
+        "readinessProbe": {
+            "description": "Readiness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. With `proxy`, set `httpGet: null` together with your own `exec` or `tcpSocket`, or both render. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "replicaCount": {
+            "description": "Number of pod replicas. Must be `1`: the undone folder and audit log live on one volume, and library mode must not run twice",
+            "type": "integer"
+        },
+        "resources": {
+            "description": "CPU and memory requests and limits of the container, measured with Docker under the chart's security settings and the default `lossless` profile. Idle uses 4 MiB. One 12 MP JPEG to JPEG XL conversion peaks at 314 MiB and 1.9 cores, one 48 MP JPEG at 1.2 GiB and 2.6 cores. Ten at once (upstream's default `IO_TASKS_CONCURRENCY`) peak at 3.0 GiB and saturate 4 cores. The memory limit is 1.33 times that peak and the request a quarter of the limit. Five 48 MP photos at once exceed it. A video profile needs more, see the README. The Go runtime sizes its threads from the CPU limit; HandBrake sizes its threads from the node and is throttled by it. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "securityContext": {
+            "description": "Container-level security context. The root filesystem is read-only; every path the optimizer writes to is a volume. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
+        "service": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the Service",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "port": {
+                    "description": "Service port. The proxy listens on `2283`. The Service is rendered only with `proxy` in `modes`",
+                    "type": "integer"
+                },
+                "type": {
+                    "description": "Kubernetes Service type",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "serviceAccount": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the service account",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "automount": {
+                    "description": "Automatically mount the service account's API credentials. The optimizer does not need access to the Kubernetes API",
+                    "type": "boolean"
+                },
+                "create": {
+                    "description": "Specifies whether a service account should be created",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "tasks": {
+            "description": "Content of the tasks file (YAML), mounted at `/etc/immich-optimizer/config/tasks.yaml` in place of the bundled `lossless` profile. Empty uses the image default. The mount hides everything else in that folder: put scripts the tasks call into `volumes` and `volumeMounts` at another path",
+            "type": "string"
+        },
+        "terminationGracePeriodSeconds": {
+            "description": "Seconds the pod gets to shut down before it is killed. The chart sets `IO_SHUTDOWN_TIMEOUT` to this minus 15 seconds, so running conversions can finish; an entry of the same name in `env` replaces it. Must be greater than `15` unless `env` sets it",
+            "type": "integer"
+        },
+        "tmpVolume": {
+            "type": "object",
+            "properties": {
+                "size": {
+                    "description": "Size of the per-pod volume at `/tmp`, where conversions are staged. A generic ephemeral volume instead of an `emptyDir`: video conversions need more scratch space than a node's ephemeral storage should hold",
+                    "type": "string"
+                },
+                "storageClass": {
+                    "description": "Storage class of the `/tmp` volume. Empty omits the field, `-` sets `storageClassName: \"\"`",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "tolerations": {
+            "description": "Tolerations for pod assignment",
+            "type": "array"
+        },
+        "topologySpreadConstraints": {
+            "description": "Topology spread constraints for pod assignment",
+            "type": "array"
+        },
+        "volumeMounts": {
+            "description": "Additional volume mounts, using the Kubernetes `volumeMounts` syntax",
+            "type": "array"
+        },
+        "volumes": {
+            "description": "Additional volumes, using the Kubernetes `volumes` syntax",
+            "type": "array"
+        }
+    },
+    "additionalProperties": false
+}

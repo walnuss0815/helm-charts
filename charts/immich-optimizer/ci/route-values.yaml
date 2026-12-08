@@ -1,0 +1,16 @@
+# The Gateway API CRDs are not installed in the test cluster: only the Ingress
+immich:
+  url: http://immich-server:2283
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: immich.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: immich-example-tls
+      hosts:
+        - immich.example.com

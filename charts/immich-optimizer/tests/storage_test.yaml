@@ -148,6 +148,17 @@ tests:
             persistentVolumeClaim:
               claimName: shared
 
+  - it: watch existingClaim creates no pvc
+    template: pvc.yaml
+    set:
+      persistence.watch.existingClaim: shared
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-immich-optimizer-undone
+
   - it: watch pvc is independent of modes
     set:
       modes: [proxy]

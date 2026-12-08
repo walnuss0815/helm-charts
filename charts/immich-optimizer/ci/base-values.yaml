@@ -1,0 +1,3 @@
+# The proxy starts without a reachable Immich: only immich.url is required
+immich:
+  url: http://immich-server:2283

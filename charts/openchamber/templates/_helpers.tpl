@@ -133,11 +133,12 @@ Usage: include "openchamber.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
 Usage: include "openchamber.generatedSecretName" (dict "root" $ "purpose" "ui-password")
 */}}
 {{- define "openchamber.generatedSecretName" -}}
-{{ include "openchamber.fullname" .root }}-{{ .purpose }}-generated
+{{ include "openchamber.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*

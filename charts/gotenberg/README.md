@@ -1,6 +1,6 @@
 # gotenberg
 
-![Version: 1.0.0](https://img.shields.io/badge/Version-1.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 8.40](https://img.shields.io/badge/AppVersion-8.40-informational?style=flat-square)
+![Version: 1.0.1](https://img.shields.io/badge/Version-1.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 8.40](https://img.shields.io/badge/AppVersion-8.40-informational?style=flat-square)
 
 Gotenberg API for converting documents to PDF
 

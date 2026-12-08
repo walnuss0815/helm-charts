@@ -692,6 +692,30 @@ entries:
   immich:
   - apiVersion: v2
     appVersion: v3.4.2
+    created: "2026-12-08T11:11:05.824462966Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.0
+    description: A Helm chart for Immich, the high performance self-hosted photo and
+      video management solution.
+    digest: 9ed63994838e401b90f3f165c9a70c2a3b99b07ed41cc52165a28bc507ef49ab
+    home: https://immich.app
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich
+    sources:
+    - https://github.com/immich-app/immich
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-2.0.1/immich-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
+    appVersion: v3.4.2
     created: "2026-12-07T19:37:11.403487539Z"
     dependencies:
     - condition: valkey.enabled
@@ -3463,6 +3487,47 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ai-0.1.0/paperless-ai-0.1.0.tgz
     version: 0.1.0
   paperless-ngx:
+  - apiVersion: v2
+    appVersion: 3.4.2
+    created: "2026-12-08T11:11:06.000590158Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.0
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.2
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.0
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.0
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.0
+    description: A Helm chart for Paperless-ngx, the document management system that
+      scans, indexes and archives your paper documents
+    digest: 889c155c4878831bae5b342b6cd534973e91c9999a2916e4717708aaf3093a8b
+    home: https://docs.paperless-ngx.com
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    sources:
+    - https://github.com/paperless-ngx/paperless-ngx
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-5.0.1/paperless-ngx-5.0.1.tgz
+    version: 5.0.1
   - apiVersion: v2
     appVersion: 3.4.2
     created: "2026-12-08T09:25:14.544330802Z"
@@ -6693,4 +6758,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-08T09:33:59.014428862Z"
+generated: "2026-12-08T11:11:06.000956335Z"

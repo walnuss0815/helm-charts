@@ -107,6 +107,22 @@ tests:
       - failedTemplate:
           errorPattern: "additional propert(y|ies) 'config' not allowed"
 
+  - it: old sso.providers secretKeyRef is rejected by the schema
+    set:
+      sso.providers.secretKeyRef: {name: x, key: y}
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/sso/providers/secretKeyRef': additional propert"
+
+  - it: old sso.providers value is rejected by the schema
+    set:
+      sso.providers.value: '{}'
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/sso/providers/value': got string, want object"
+
   - it: the string secretKey of no version is rejected by the schema
     set:
       secretKey: abc

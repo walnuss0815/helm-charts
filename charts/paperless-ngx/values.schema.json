@@ -982,30 +982,70 @@
                     "type": "boolean"
                 },
                 "enabled": {
-                    "description": "Enable single sign-on with OpenID Connect. Sets `PAPERLESS_APPS` to the OpenID Connect provider app unless `env` sets `PAPERLESS_APPS`. Requires `providers`",
+                    "description": "Enable single sign-on with OpenID Connect. Sets `PAPERLESS_APPS` to the OpenID Connect provider app and builds `PAPERLESS_SOCIALACCOUNT_PROVIDERS` from `providers`, unless `env` sets them. Requires `providers` or `env.PAPERLESS_SOCIALACCOUNT_PROVIDERS`",
                     "type": "boolean"
                 },
                 "providers": {
-                    "description": "Provider configuration (`PAPERLESS_SOCIALACCOUNT_PROVIDERS`) as a JSON string, including the client secrets. See the README for an example and the [django-allauth documentation](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html). See [Value shapes](#value-shapes)",
+                    "description": "OpenID Connect providers, keyed by their allauth `provider_id`. Each has `serverUrl` (the issuer URL), `clientId` and `clientSecret` (secret settings without `generate`), and optionally `name` (the button label, default the key) and `settings` (further allauth app settings, e.g. `scope`). See [Single sign-on](#single-sign-on)",
                     "type": "object",
-                    "properties": {
-                        "secretKeyRef": {
-                            "type": "object",
-                            "properties": {
-                                "key": {
-                                    "type": "string"
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "clientId": {
+                                "type": "object",
+                                "properties": {
+                                    "secretKeyRef": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "additionalProperties": false
+                                    },
+                                    "value": {
+                                        "type": "string"
+                                    }
                                 },
-                                "name": {
-                                    "type": "string"
-                                }
+                                "additionalProperties": false
                             },
-                            "additionalProperties": false
+                            "clientSecret": {
+                                "type": "object",
+                                "properties": {
+                                    "secretKeyRef": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "additionalProperties": false
+                                    },
+                                    "value": {
+                                        "type": "string"
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "serverUrl": {
+                                "type": "string"
+                            },
+                            "settings": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
                         },
-                        "value": {
-                            "type": "string"
-                        }
-                    },
-                    "additionalProperties": false
+                        "additionalProperties": false
+                    }
                 }
             },
             "additionalProperties": false

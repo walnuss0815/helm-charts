@@ -28,7 +28,7 @@ dependencies:
     repository: https://walnuss0815.github.io/helm-charts
     condition: tika.enabled
   - name: gotenberg
-    version: "1.0.0"
+    version: "1.0.1"
     repository: https://walnuss0815.github.io/helm-charts
     condition: gotenberg.enabled
   - name: text-embeddings-inference

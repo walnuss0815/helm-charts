@@ -1,0 +1,262 @@
+# Default values for immich-optimizer.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# @ignored
+# -- Lets a parent chart's `condition` set `<alias>.enabled`. Ignored by this chart
+enabled: true
+
+# -- Number of pod replicas. Must be `1`: the undone folder and audit log live
+# on one volume, and library mode must not run twice
+# @section -- General
+replicaCount: 1
+
+image:
+  # -- Container image repository
+  # @section -- General
+  repository: ghcr.io/miguelangel-nubla/immich-optimizer
+  # -- Image pull policy
+  # @section -- General
+  pullPolicy: IfNotPresent
+  # -- Image tag. Defaults to the chart's `appVersion` if not set, which is
+  # prefixed with `v`
+  # @section -- General
+  tag: ""
+
+# -- Secrets for pulling images from a private registry
+# @section -- General
+imagePullSecrets: []
+
+# -- Override the chart name
+# @section -- General
+nameOverride: ""
+
+# -- Override the full resource name
+# @section -- General
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  # @section -- General
+  create: true
+  # -- Automatically mount the service account's API credentials. The optimizer
+  # does not need access to the Kubernetes API
+  # @section -- General
+  automount: false
+  # -- Annotations to add to the service account
+  # @section -- General
+  annotations: {}
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
+  name: ""
+
+# -- Annotations to add to the pod
+# @section -- General
+podAnnotations: {}
+
+# -- Labels to add to the pod
+# @section -- General
+podLabels: {}
+
+# -- Pod-level security context. Runs as UID and GID `1001`, the user of the
+# image; `fsGroup` makes the volumes writable for that user. Helm merges
+# maps: set a key to `null` to remove it, or the whole value to `null`. See
+# [Value shapes](#value-shapes)
+# @section -- Security
+podSecurityContext:
+  fsGroup: 1001
+  fsGroupChangePolicy: OnRootMismatch
+
+# -- Container-level security context. The root filesystem is read-only; every
+# path the optimizer writes to is a volume. See [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  seccompProfile:
+    type: RuntimeDefault
+  allowPrivilegeEscalation: false
+
+service:
+  # -- Kubernetes Service type
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. The proxy listens on `2283`. The Service is rendered only
+  # with `proxy` in `modes`
+  # @section -- Networking
+  port: 2283
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}
+
+ingress:
+  # -- Specifies whether an Ingress should be created. Needs `proxy` in `modes`
+  # @section -- Networking
+  enabled: false
+  # -- Ingress class name
+  # @section -- Networking
+  className: ""
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+httpRoute:
+  # -- Specifies whether a Gateway API HTTPRoute should be created. Needs
+  # `proxy` in `modes`
+  # @section -- Networking
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
+  hostnames:
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+  #   filters:
+  #   - type: RequestHeaderModifier
+  #     requestHeaderModifier:
+  #       set:
+  #       - name: My-Overwrite-Header
+  #         value: this-is-the-only-value
+  #       remove:
+  #       - User-Agent
+  # - matches:
+  #   - path:
+  #       type: PathPrefix
+  #       value: /echo
+  #     headers:
+  #     - name: version
+  #       value: v2
+
+# -- CPU and memory requests and limits of the container. The values are a
+# first estimate, not measured. The Go runtime (1.25 or newer) sizes its
+# threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes)
+# @section -- Resources
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: "2"
+    memory: 512Mi
+
+# -- Liveness probe configuration. `null` disables the probe. The default is
+# an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
+# replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only
+# confirms that the process runs, and keeps the other keys. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+livenessProbe:
+  httpGet:
+    path: /_immich-optimizer/health
+    port: http
+
+# -- Readiness probe configuration. `null` disables the probe. The default is
+# an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
+# replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only
+# confirms that the process runs, and keeps the other keys. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:
+  httpGet:
+    path: /_immich-optimizer/health
+    port: http
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. The chart sets `IO_MODE` and `IO_IMMICH_URL`; an
+# entry of the same name replaces them
+# @section -- Environment
+env: {}
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []
+
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 120
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl`
+# @section -- Extras
+initContainers: []
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []
+
+# -- Modes to run, any of `proxy`, `library` and `watcher`; rendered as
+# `IO_MODE`, joined with commas. Only `proxy` listens on a port: the Service,
+# Ingress, HTTPRoute and test pod exist only with it
+# @section -- Application
+modes:
+  - proxy
+
+immich:
+  # -- URL of the Immich server, e.g. `http://immich-server:2283`, rendered
+  # with `tpl` and exposed as `IO_IMMICH_URL`. Required
+  # @section -- Application
+  url: ""

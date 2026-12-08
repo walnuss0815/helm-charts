@@ -77,6 +77,21 @@
       "automerge": false
     },
     {
+      "description": "These parents read the generated Secret names of their webdav and text-embeddings-inference subcharts: merge these updates manually, together with any change the parent needs",
+      "matchDatasources": [
+        "helm"
+      ],
+      "matchPackageNames": [
+        "webdav",
+        "text-embeddings-inference"
+      ],
+      "matchFileNames": [
+        "charts/handbrake-web/**",
+        "charts/paperless-ngx/**"
+      ],
+      "automerge": false
+    },
+    {
       "description": "Operator updates in ci/cluster.yaml only change CI and are tested by every chart that uses them",
       "matchFileNames": [
         "charts/*/ci/cluster.yaml"

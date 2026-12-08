@@ -96,11 +96,12 @@ Usage: include "webdav.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
 Usage: include "webdav.generatedSecretName" (dict "root" $ "purpose" "password")
 */}}
 {{- define "webdav.generatedSecretName" -}}
-{{ include "webdav.fullname" .root }}-{{ .purpose }}-generated
+{{ include "webdav.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*

@@ -192,6 +192,24 @@ entries:
   gotenberg:
   - apiVersion: v2
     appVersion: "8.40"
+    created: "2026-12-08T09:33:58.47011614Z"
+    description: Gotenberg API for converting documents to PDF
+    digest: f535c335d5ff9cf6d13662216cee7e215d2a4de7ab967acc252e64a8dd0272ce
+    home: https://github.com/gotenberg/gotenberg
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: gotenberg
+    sources:
+    - https://github.com/gotenberg/gotenberg
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/gotenberg-1.0.1/gotenberg-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
+    appVersion: "8.40"
     created: "2026-12-07T14:57:19.588064651Z"
     description: Gotenberg API for converting documents to PDF
     digest: 836414d6e6bed53f48b321e4a7331f12d47e1f097968df26cdec735c53aa2668
@@ -1788,6 +1806,26 @@ entries:
   immich-upload-optimizer:
   - apiVersion: v2
     appVersion: v0.5.6
+    created: "2026-12-08T09:33:58.644172043Z"
+    description: A Helm chart for Immich Upload Optimizer, the smart upload proxy
+      that optimizes images losslessly and transcodes videos with hardware acceleration
+      before they reach Immich
+    digest: a13061c001982d52ef9bd016af7234ed572f6871660fbeaa486bb2414d6c14d6
+    home: https://github.com/miguelangel-nubla/immich-upload-optimizer
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-upload-optimizer
+    sources:
+    - https://github.com/miguelangel-nubla/immich-upload-optimizer
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-upload-optimizer-2.0.1/immich-upload-optimizer-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
+    appVersion: v0.5.6
     created: "2026-12-07T14:55:48.531442605Z"
     description: A Helm chart for Immich Upload Optimizer, the smart upload proxy
       that optimizes images losslessly and transcodes videos with hardware acceleration
@@ -2062,6 +2100,24 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/kavita-0.1.0/kavita-0.1.0.tgz
     version: 0.1.0
   keycloak:
+  - apiVersion: v2
+    appVersion: 26.8.2
+    created: "2026-12-08T09:33:58.822041906Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: 8dacb0c59feb1c18458c7a35e93293bd3c378d7379291ead2e026576e74e1d18
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-2.0.2/keycloak-2.0.2.tgz
+    version: 2.0.2
   - apiVersion: v2
     appVersion: 26.8.2
     created: "2026-12-07T19:37:12.051473863Z"
@@ -6056,6 +6112,25 @@ entries:
   tika:
   - apiVersion: v2
     appVersion: 3.4.0.0-full
+    created: "2026-12-08T09:33:59.014026499Z"
+    description: Apache Tika server for extracting text and metadata from documents
+    digest: e53197319f1c0a655bd59f967e1ac14869ec5fd2299b699a7921f502e8b4e3dd
+    home: https://tika.apache.org/
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tika
+    sources:
+    - https://github.com/apache/tika-docker
+    - https://github.com/apache/tika
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tika
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tika-1.0.1/tika-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
+    appVersion: 3.4.0.0-full
     created: "2026-12-07T14:57:19.80078036Z"
     description: Apache Tika server for extracting text and metadata from documents
     digest: 7caff25fe468adade9af522983582c1e530319f3d37442876e4827a1f16c10b1
@@ -6618,4 +6693,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-08T09:25:14.544662012Z"
+generated: "2026-12-08T09:33:59.014428862Z"

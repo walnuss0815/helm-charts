@@ -195,7 +195,7 @@
             "type": "array"
         },
         "livenessProbe": {
-            "description": "Liveness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. With `proxy`, set `httpGet: null` together with your own `exec` or `tcpSocket`, or both render. See [Value shapes](#value-shapes)",
+            "description": "Liveness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. To use another probe type, set `httpGet: null` as well, or both render. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -334,7 +334,7 @@
             "type": "string"
         },
         "readinessProbe": {
-            "description": "Readiness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. With `proxy`, set `httpGet: null` together with your own `exec` or `tcpSocket`, or both render. See [Value shapes](#value-shapes)",
+            "description": "Readiness probe configuration. `null` disables the probe. The default is an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys. To use another probe type, set `httpGet: null` as well, or both render. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -343,7 +343,7 @@
             "type": "integer"
         },
         "resources": {
-            "description": "CPU and memory requests and limits of the container, measured with Docker under the chart's security settings and the default `lossless` profile. Idle uses 4 MiB. One 48 MP JPEG to JPEG XL conversion peaks at 1.2 GiB and 2.6 cores. The chart sets `IO_TASKS_CONCURRENCY` to the CPU limit (4), so four at once peak at 4.8 GiB and saturate 4 cores; six or eight at once queue behind them at the same peak. The memory limit is 1.25 times that peak and the request a quarter of the limit. With a 3 GiB limit the kernel ended `cjxl` processes, not the optimizer, and the next task of the file type ran. A higher concurrency or a video profile needs more memory, see the README. The Go runtime sizes its threads from the CPU limit; HandBrake sizes its threads from the node and is throttled by it. See [Value shapes](#value-shapes)",
+            "description": "CPU and memory requests and limits of the container, measured with Docker under the chart's security settings and the default `lossless` profile. Idle uses 4 MiB. One 48 MP JPEG to JPEG XL conversion peaks at 1.2 GiB and 2.6 cores. The chart sets `IO_TASKS_CONCURRENCY` to the CPU limit (4), so four at once peak at 4.7 GiB and saturate 4 cores; six or eight at once queue behind them at the same peak. The memory limit is about 1.3 times that peak and the request a quarter of the limit. With a 3 GiB limit the kernel ended `cjxl` processes, not the optimizer, and the next task of the file type ran. A higher concurrency or a video profile needs more memory, see the README. The Go runtime sizes its threads from the CPU limit; HandBrake sizes its threads from the node and is throttled by it. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },
@@ -406,7 +406,7 @@
             "type": "object",
             "properties": {
                 "size": {
-                    "description": "Size of the per-pod volume at `/tmp`, where conversions are staged. A generic ephemeral volume instead of an `emptyDir`: video conversions need more scratch space than a node's ephemeral storage should hold",
+                    "description": "Size of the per-pod volume at `/tmp`, where conversions are staged. A generic ephemeral volume instead of an `emptyDir`, so the proxy's free-space check sees this size, see [The `/tmp` volume](#the-tmp-volume)",
                     "type": "string"
                 },
                 "storageClass": {

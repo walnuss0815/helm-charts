@@ -213,11 +213,12 @@ Usage: include "keycloak.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
-Usage: include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin")
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
+Usage: include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin-password")
 */}}
 {{- define "keycloak.generatedSecretName" -}}
-{{ include "keycloak.fullname" .root }}-{{ .purpose }}-generated
+{{ include "keycloak.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*

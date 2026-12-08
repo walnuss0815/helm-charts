@@ -41,9 +41,9 @@ Other requirements:
 
 ## Value shapes
 
-### Secret objects
+### Secret settings
 
-A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
@@ -453,7 +453,7 @@ postgres:
     key: ca.crt
 ```
 
-Immich needs PostgreSQL 14 to 19 with the `vchord` extension; see the [Immich docs](https://docs.immich.app/administration/postgres-standalone/). `postgres.username` is a secret object too: with an external database, `secretKeyRef` reads the user name from a Secret, independently of the source of the password.
+Immich needs PostgreSQL 14 to 19 with the `vchord` extension; see the [Immich docs](https://docs.immich.app/administration/postgres-standalone/). `postgres.username` is a secret setting too: with an external database, `secretKeyRef` reads the user name from a Secret, independently of the source of the password.
 
 ### TLS
 
@@ -603,7 +603,7 @@ The `Cluster` spec changes (resources, roles), so CloudNativePG restarts the dat
 | `server.extraEnvFrom`, `microservices.extraEnvFrom`, `machineLearning.extraEnvFrom` (map of `valueFrom`) | `<component>.env` (a map value is a `valueFrom` object) |
 | `server.extraVolumes`, `microservices.extraVolumes`, `machineLearning.extraVolumes` | `<component>.volumes` |
 | `server.extraVolumeMounts`, `microservices.extraVolumeMounts`, `machineLearning.extraVolumeMounts` | `<component>.volumeMounts` |
-| `postgres.user: immich` | `postgres.username.value: immich` (a secret object; with the bundled `Cluster` only `value`) |
+| `postgres.user: immich` | `postgres.username.value: immich` (a secret setting; with the bundled `Cluster` only `value`) |
 | `postgres.keep: true` | `postgres.annotations: {helm.sh/resource-policy: keep}` |
 | `postgres.monitoring.enablePodMonitor` | `postgres.podMonitor.enabled` |
 | `persistence.media.keep: true` | `persistence.media.annotations: {helm.sh/resource-policy: keep}` |
@@ -612,7 +612,7 @@ The `Cluster` spec changes (resources, roles), so CloudNativePG restarts the dat
 | `monitoring.serviceMonitors.enabled`, `monitoring.interval`, `monitoring.scrapeTimeout`, `monitoring.annotations`, `monitoring.labels` | `serviceMonitor.enabled`, `.interval`, `.scrapeTimeout`, `.annotations`, `.labels` |
 | `monitoring.namespaceSelector`, `monitoring.honorLabels`, `monitoring.apiMetricsPort`, `monitoring.microservicesMetricsPort` | removed: the ServiceMonitors select their own namespace, `honorLabels` is always `true`, the ports are 8081 and 8082 |
 | `microservices.service.enabled` | removed: the microservices Service exists with `metrics.enabled` |
-| `redis.username: <user>` | `redis.username.value: <user>` (a secret object) |
+| `redis.username: <user>` | `redis.username.value: <user>` (a secret setting) |
 | `upload-optimizer.*` | removed, see below |
 
 The values are now validated by `values.schema.json`: rendering fails for removed keys such as `persistence.media.keep`, for the keys removed in v1 (`jwtSecret`, `server.transcodingDevice`, `postgres.extensions`, `postgres.sharedPreloadLibraries`, `postgres.backup.barmanObjectStore`), for unknown keys and for wrong types, for example `postgres.username: immich` (use `postgres.username.value`). Quote numbers in string fields, e.g. a secret `value: "12345"`. Values under `valkey` go to the subchart unchecked. The PVC names `<fullname>-media` and `<fullname>-machine-learning-cache` with their sizes and access modes, the Secret names `<fullname>-postgresql-credentials` (still of type `Opaque`) and `<fullname>-redis-password`, the Service names, the `Cluster` name `<fullname>-postgresql` and `postgres.storage.size` are unchanged. Names of resources new in this version: `<fullname>-redis-password-generated` (`Password`, `ExternalSecret` and the generated Secret) and `<fullname>-config-env` (Secret with the `config.env` values).

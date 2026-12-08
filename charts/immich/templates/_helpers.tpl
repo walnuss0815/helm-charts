@@ -268,7 +268,7 @@ valueFrom:
 {{/*
 valueFrom block of the database username. With the bundled cluster it comes
 from the Secret the password comes from. With an external database it comes
-from the username's own secret object.
+from the username's own secret setting.
 */}}
 {{- define "immich.databaseUsernameEnv" -}}
 {{- if not .Values.postgres.enabled -}}

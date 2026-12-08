@@ -33,7 +33,7 @@ tests:
       - failedTemplate:
           errorPattern: "additional propert(y|ies) 'password' not allowed"
 
-  - it: a retyped secret object is rejected
+  - it: a retyped secret setting is rejected
     set:
       immich:
         apiKey: abc

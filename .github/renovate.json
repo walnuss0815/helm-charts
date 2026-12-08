@@ -126,6 +126,7 @@
         "jpillora/chisel",
         "clusterzx/paperless-ai",
         "hacdias/webdav",
+        "ghcr.io/miguelangel-nubla/immich-optimizer",
         "ghcr.io/damongolding/immich-kiosk",
         "ghcr.io/linkwarden/linkwarden",
         "ghcr.io/thenickoftime/handbrake-web-server",
@@ -148,6 +149,13 @@
         "ghcr.io/paperless-ngx/paperless-ngx"
       ],
       "extractVersion": "^v(?<version>.+)$"
+    },
+    {
+      "description": "GitHub repository of this image",
+      "matchDepNames": [
+        "ghcr.io/miguelangel-nubla/immich-optimizer"
+      ],
+      "overridePackageName": "miguelangel-nubla/immich-optimizer"
     },
     {
       "description": "GitHub repository of this image",

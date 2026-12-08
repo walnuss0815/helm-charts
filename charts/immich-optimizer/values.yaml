@@ -162,22 +162,24 @@ httpRoute:
 
 # -- CPU and memory requests and limits of the container, measured with Docker
 # under the chart's security settings and the default `lossless` profile. Idle
-# uses 4 MiB. One 12 MP JPEG to JPEG XL conversion peaks at 314 MiB and 1.9
-# cores, one 48 MP JPEG at 1.2 GiB and 2.6 cores. Ten at once (upstream's
-# default `IO_TASKS_CONCURRENCY`) peak at 3.0 GiB and saturate 4 cores. The
-# memory limit is 1.33 times that peak and the request a quarter of the limit.
-# Five 48 MP photos at once exceed it. A video profile needs more, see the
-# README. The Go runtime sizes its threads from the CPU limit; HandBrake sizes
-# its threads from the node and is throttled by it. See [Value
+# uses 4 MiB. One 48 MP JPEG to JPEG XL conversion peaks at 1.2 GiB and 2.6
+# cores. The chart sets `IO_TASKS_CONCURRENCY` to the CPU limit (4), so four
+# at once peak at 4.8 GiB and saturate 4 cores; six or eight at once queue
+# behind them at the same peak. The memory limit is 1.25 times that peak and
+# the request a quarter of the limit. With a 3 GiB limit the kernel ended
+# `cjxl` processes, not the optimizer, and the next task of the file type ran.
+# A higher concurrency or a video profile needs more memory, see the README.
+# The Go runtime sizes its threads from the CPU limit; HandBrake sizes its
+# threads from the node and is throttled by it. See [Value
 # shapes](#value-shapes)
 # @section -- Resources
 resources:  # @schema additionalProperties: true; skipProperties
   requests:
     cpu: 100m
-    memory: 1Gi
+    memory: 1536Mi
   limits:
     cpu: "4"
-    memory: 4Gi
+    memory: 6Gi
 
 # -- Liveness probe configuration. `null` disables the probe. The default is
 # an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
@@ -206,8 +208,9 @@ readinessProbe:  # @schema additionalProperties: true; skipProperties
 # -- Additional environment variables as a map of variable name to a value, or
 # to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
 # my-secret, key: my-key}}`. The chart sets `IO_MODE`, `IO_IMMICH_URL`,
-# `IO_IMMICH_API_KEY_FILE` and `IO_SHUTDOWN_TIMEOUT`; an entry of the same
-# name replaces them
+# `IO_IMMICH_API_KEY_FILE`, `IO_SHUTDOWN_TIMEOUT` and
+# `IO_TASKS_CONCURRENCY` (from the CPU limit); an entry of the same name
+# replaces them
 # @section -- Environment
 env: {}  # @schema additionalProperties: true; skipProperties
 

@@ -184,6 +184,11 @@ tests:
               value: http://immich:2283
             - name: IO_SHUTDOWN_TIMEOUT
               value: 105s
+            - name: IO_TASKS_CONCURRENCY
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.cpu
+                  divisor: "1"
             - name: IO_MODE
               value: library
 
@@ -358,7 +363,44 @@ tests:
           value:
             requests:
               cpu: 100m
-              memory: 1Gi
+              memory: 1536Mi
             limits:
               cpu: "4"
-              memory: 4Gi
+              memory: 6Gi
+
+  - it: task concurrency follows the CPU limit
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_TASKS_CONCURRENCY
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+
+  - it: env replaces the task concurrency
+    template: deployment.yaml
+    set:
+      env.IO_TASKS_CONCURRENCY: "2"
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: IO_MODE
+              value: proxy
+            - name: IO_IMMICH_URL
+              value: http://immich:2283
+            - name: IO_SHUTDOWN_TIMEOUT
+              value: 105s
+            - name: IO_TASKS_CONCURRENCY
+              value: "2"
+
+  - it: no task concurrency without a CPU limit
+    template: deployment.yaml
+    set:
+      resources.limits.cpu: null
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "IO_TASKS_CONCURRENCY")]

@@ -83,6 +83,13 @@ spec:
             - name: IO_SHUTDOWN_TIMEOUT
               value: {{ printf "%ds" (sub (int .Values.terminationGracePeriodSeconds) 15) | quote }}
             {{- end }}
+            {{- if and (not (hasKey (.Values.env | default dict) "IO_TASKS_CONCURRENCY")) ((.Values.resources | default dict).limits | default dict).cpu }}
+            - name: IO_TASKS_CONCURRENCY
+              valueFrom:
+                resourceFieldRef:
+                  resource: limits.cpu
+                  divisor: "1"
+            {{- end }}
             {{- with .Values.env }}
             {{- include "immich-optimizer.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}

@@ -140,7 +140,7 @@ Converting a video takes minutes (HandBrake with `profile1` needed 80 seconds fo
 - **`terminationGracePeriodSeconds`** (default `120`): how long Kubernetes waits for the pod to stop.
 - **`IO_SHUTDOWN_TIMEOUT`**: how long the optimizer lets running conversions finish before it cancels them. The chart sets it to `terminationGracePeriodSeconds` minus 15 seconds, so the two always fit, unless `env` sets it. A conversion that does not finish is not lost: the proxy answers `503` and the client retries, the watcher keeps the file for the next start, and library mode undoes the asset.
 
-For video, raise `terminationGracePeriodSeconds` (upstream suggests 15 minutes, `900`). Also consider `env.IO_TASKS_TIMEOUT` (the longest one file may take, default no limit) and `env.IO_TASKS_CONCURRENCY` (default `10`: lower it to `1` or `2` for video, see [Resources](#resource-measurements)).
+For video, raise `terminationGracePeriodSeconds` (upstream suggests 15 minutes, `900`). Also consider `env.IO_TASKS_TIMEOUT` (the longest one file may take, default no limit) and `env.IO_TASKS_CONCURRENCY` (the chart sets it to the CPU limit; set `1` or `2` for video, see [Resource measurements](#resource-measurements)).
 
 ## The `/tmp` volume
 
@@ -154,19 +154,23 @@ An `emptyDir` with a `sizeLimit` does not give the proxy that free space. The fi
 
 ## Resource measurements
 
-The defaults come from measurements with Docker on `v0.4.3`, run with the chart's settings (`--read-only`, UID 1001, all capabilities dropped, `no-new-privileges`, `/tmp` and `/undone` as volumes), a fixture HTTP server in place of Immich, and the numbers are the peak of the container's cgroup:
+The chart sets `IO_TASKS_CONCURRENCY` (how many files are converted at the same time) to the CPU limit, `4` by default, through `resourceFieldRef`. Upstream's own default is a fixed `10`, which ignores the container's size. The measurements below use the chart's settings and the numbers are the peak of the container's cgroup:
 
 | Case | Peak memory | CPU |
 |------|-------------|-----|
 | Idle | 4 MiB | none |
 | One 12 MP JPEG (3.7 MB) converted to JPEG XL, `lossless` | 314 MiB | 1.9 cores |
 | One 48 MP JPEG (14 MB), `lossless` | 1.2 GiB | 2.6 cores |
-| Ten 12 MP JPEGs at once (the default `IO_TASKS_CONCURRENCY`) | 3.0 GiB | saturates 4 cores for 9 s |
-| Five 48 MP JPEGs at once | above 4 GiB: the kernel's out-of-memory killer ended processes | saturates 4 cores |
+| Four 48 MP JPEGs at once (the default concurrency of 4) | 4.8 GiB | saturates 4 cores for 9 s |
+| Six and eight 48 MP JPEGs at once (the proxy queues the extra ones) | 4.8 GiB | saturates 4 cores |
+| Ten 12 MP JPEGs at once with the default concurrency of 4 | 1.3 GiB | saturates 4 cores |
+| Ten 12 MP JPEGs at once with `env.IO_TASKS_CONCURRENCY: "10"` | 3.0 GiB | saturates 4 cores for 9 s |
 | 1080p video of 30 s (44 MB) through the proxy, `lossless` | 8 MiB (passed through unchanged) | 0.5 cores |
 | The same video with `profile1` (HandBrake, SVT-AV1) | 3.3 GiB | saturates 4 cores for 125 s |
 
-The CPU column is the highest use over one second. The memory limit of `4Gi` is 1.33 times the ten-photo peak and the request a quarter of the limit. Photos of 48 MP in parallel, 4K video (not measured) and every video profile need more memory: raise `resources.limits.memory`, or lower `env.IO_TASKS_CONCURRENCY`. One 1080p conversion with `profile1` already takes 3.3 of the 4 GiB, so with a video profile set `IO_TASKS_CONCURRENCY` to `1` or `2`.
+The CPU column is the highest use over one second. The memory limit of `6Gi` is 1.25 times the four-photo peak and the request a quarter of the limit. With a 3 GiB limit and four 48 MP photos at once the kernel's out-of-memory killer ended `cjxl` processes (exit status 137), not the optimizer: the container kept running without a restart, the optimizer ran the next task of the file type for those photos, and every client got `201`.
+
+Raising the concurrency, photos above 48 MP, 4K video (not measured) and every video profile need more memory: raise `resources.limits.memory` together with `env.IO_TASKS_CONCURRENCY`. One 1080p conversion with `profile1` takes 3.3 GiB, so with a video profile set `IO_TASKS_CONCURRENCY` to `1` or `2`. Lowering `resources.limits.cpu` lowers the concurrency with it. With `resources.limits.cpu: null` the chart leaves the variable out and upstream's default of `10` applies.
 
 The Go runtime reads the CPU limit. HandBrake sizes its threads from the node's CPUs (the same conversion, limited to two cores on a 16-CPU node, was throttled in about 800 CPU periods, and in 180 when also pinned to two CPUs) and neither HandBrake nor `cjxl` has an environment variable for it, so the chart sets none: the CPU limit throttles them. Pass thread counts on the command line of your own tasks if that matters.
 

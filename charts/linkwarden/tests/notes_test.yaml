@@ -12,7 +12,7 @@ tests:
       - matchRegexRaw:
           pattern: "http://test-linkwarden.apps.svc:3000 \\(inside the cluster\\)"
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace apps test-linkwarden-nextauth-secret-generated -o jsonpath='\\{.data.nextauth-secret\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace apps test-linkwarden-nextauth-secret -o jsonpath='\\{.data.nextauth-secret\\}' \\| base64 -d"
       - matchRegexRaw:
           pattern: "CloudNativePG cluster \"test-linkwarden-postgresql\""
 

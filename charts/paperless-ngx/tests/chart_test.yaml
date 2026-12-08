@@ -349,6 +349,39 @@ tests:
             name: PAPERLESS_ALLOWED_HOSTS
             value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local,test.example.test
 
+  - it: PAPERLESS_ALLOWED_HOSTS turns an ingress wildcard host into a leading dot
+    release:
+      namespace: docs
+    set:
+      ingress.enabled: true
+      ingress.hosts:
+        - host: "*.example.test"
+          paths:
+            - path: /
+              pathType: Prefix
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local,.example.test
+
+  - it: PAPERLESS_ALLOWED_HOSTS turns an httpRoute wildcard hostname into a leading dot
+    release:
+      namespace: docs
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "*.{{ .Release.Name }}.example.test"
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local,.test.example.test
+
   - it: env.PAPERLESS_ALLOWED_HOSTS replaces the chart's variable
     set:
       env.PAPERLESS_ALLOWED_HOSTS: paperless.example.test

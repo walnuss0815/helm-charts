@@ -80,7 +80,8 @@ Usage: include "paperless-ngx.env" (dict "env" .Values.env "root" $)
 
 {{/*
 Comma-separated PAPERLESS_ALLOWED_HOSTS: the Service names, the Ingress hosts
-and the HTTPRoute hostnames. Paperless-ngx adds localhost and the host of `url`.
+and the HTTPRoute hostnames, with a leading `*.` written as `.` (Django's
+subdomain wildcard). Paperless-ngx adds localhost and the host of `url`.
 */}}
 {{- define "paperless-ngx.allowedHosts" -}}
 {{- $name := include "paperless-ngx.fullname" . -}}
@@ -88,12 +89,12 @@ and the HTTPRoute hostnames. Paperless-ngx adds localhost and the host of `url`.
 {{- $hosts := list $name $svc (printf "%s.svc" $svc) (printf "%s.svc.cluster.local" $svc) -}}
 {{- if .Values.ingress.enabled -}}
 {{- range .Values.ingress.hosts -}}
-{{- $hosts = append $hosts .host -}}
+{{- $hosts = append $hosts (regexReplaceAll "^\\*\\." .host ".") -}}
 {{- end -}}
 {{- end -}}
 {{- if .Values.httpRoute.enabled -}}
 {{- range .Values.httpRoute.hostnames -}}
-{{- $hosts = append $hosts (tpl . $) -}}
+{{- $hosts = append $hosts (regexReplaceAll "^\\*\\." (tpl . $) ".") -}}
 {{- end -}}
 {{- end -}}
 {{- join "," (uniq $hosts) -}}

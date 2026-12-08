@@ -1,0 +1,114 @@
+{{- include "immich-optimizer.validateValues" . }}
+{{- $proxy := include "immich-optimizer.hasMode" (dict "root" $ "mode" "proxy") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "immich-optimizer.fullname" . }}
+  labels:
+    {{- include "immich-optimizer.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # A new pod would wait for the ReadWriteOnce volumes held by the old one
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "immich-optimizer.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "immich-optimizer.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "immich-optimizer.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- tpl (toYaml .) $ | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $proxy }}
+          ports:
+            - name: http
+              containerPort: 2283
+              protocol: TCP
+          {{- end }}
+          env:
+            {{- if not (hasKey (.Values.env | default dict) "IO_MODE") }}
+            - name: IO_MODE
+              value: {{ join "," .Values.modes | quote }}
+            {{- end }}
+            {{- if not (hasKey (.Values.env | default dict) "IO_IMMICH_URL") }}
+            - name: IO_IMMICH_URL
+              value: {{ tpl .Values.immich.url $ | quote }}
+            {{- end }}
+            {{- with .Values.env }}
+            {{- include "immich-optimizer.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- range $key, $probe := dict "livenessProbe" .Values.livenessProbe "readinessProbe" .Values.readinessProbe }}
+          {{- with $probe }}
+          {{ $key }}:
+            {{- if and (not $proxy) (hasKey . "httpGet") }}
+            {{- merge (omit . "httpGet") (dict "exec" (dict "command" (list "immich-optimizer" "-healthcheck"))) | toYaml | nindent 12 }}
+            {{- else }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,44 @@
+{{- if include "immich-optimizer.hasMode" (dict "root" $ "mode" "proxy") }}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ include "immich-optimizer.fullname" . }}-test-connection"
+  labels:
+    {{- include "immich-optimizer.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      # renovate: datasource=docker depName=busybox
+      image: busybox:1.38.0
+      command: ['wget']
+      args:
+        - '-q'
+        - '-O'
+        - '/dev/null'
+        - '-T'
+        - '10'
+        - 'http://{{ include "immich-optimizer.fullname" . }}:{{ .Values.service.port }}/_immich-optimizer/health'
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: "1"
+          memory: 32Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+  restartPolicy: Never
+{{- end }}

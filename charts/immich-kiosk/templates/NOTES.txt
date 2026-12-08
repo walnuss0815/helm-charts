@@ -15,5 +15,5 @@ Immich Kiosk is served at:
 {{- if and .Values.auth.enabled (not (hasKey (.Values.env | default dict) "KIOSK_PASSWORD_FILE")) (include "immich-kiosk.secretGenerated" .Values.auth.password) }}
 
 The password of the kiosk was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "password") }} -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "immich-kiosk.generatedSecretName" (dict "root" $ "purpose" "auth-password") }} -o jsonpath='{.data.password}' | base64 -d
 {{- end }}

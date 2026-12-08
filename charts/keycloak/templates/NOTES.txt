@@ -15,9 +15,9 @@ ready once the cluster is running. Check it with:
 Temporary bootstrap admin credentials (only applied on the first start, when the
 master realm does not exist yet). Read them with:
 {{- $admin := include "keycloak.bootstrapAdminSecretName" . }}
-{{- $adminGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-admin") }}
+{{- $adminGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-admin-password") }}
 {{- $clientName := include "keycloak.bootstrapClientSecretName" . }}
-{{- $clientGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-client") }}
+{{- $clientGenerated := include "keycloak.generatedSecretName" (dict "root" . "purpose" "bootstrap-client-secret") }}
 {{- $items := list }}
 {{- if $user.enabled }}
 {{- $items = concat $items (list (dict "label" "Username" "secret" $user.username "path" "bootstrapAdmin.user.username" "key" "username" "managed" $admin) (dict "label" "Password" "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password" "managed" $admin "generated" $adminGenerated)) }}

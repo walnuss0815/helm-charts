@@ -194,7 +194,7 @@ spec:
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_PASSWORD") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
-                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password" "managedName" $adminSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin"))) | nindent 16 }}
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $user.password "path" "bootstrapAdmin.user.password" "key" "password" "managedName" $adminSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin-password"))) | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- if $client.enabled }}
@@ -206,7 +206,7 @@ spec:
             {{- if not (hasKey $env "KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET") }}
             - name: KCRAW_BOOTSTRAP_ADMIN_CLIENT_SECRET
               valueFrom:
-                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret" "managedName" $clientSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-client"))) | nindent 16 }}
+                {{- include "keycloak.secretKeyRef" (dict "root" $ "secret" $client.clientSecret "path" "bootstrapAdmin.client.clientSecret" "key" "client-secret" "managedName" $clientSecret "generatedName" (include "keycloak.generatedSecretName" (dict "root" $ "purpose" "bootstrap-client-secret"))) | nindent 16 }}
             {{- end }}
             {{- end }}
             {{- include "keycloak.env" (dict "env" $env "root" $) | nindent 12 }}

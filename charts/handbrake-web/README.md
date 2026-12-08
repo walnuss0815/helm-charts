@@ -46,11 +46,11 @@ Other requirements:
 
 ## Value shapes
 
-### Secret objects
+### Secret settings
 
 HandBrake Web has no secrets of its own. The block below describes `webdav.user.username` and `webdav.user.password` of the bundled webdav chart, where `<fullname>` is the name of the webdav resources: `<release>-webdav`, or the release name if it contains `webdav`.
 
-A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.

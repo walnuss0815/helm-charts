@@ -24,7 +24,7 @@ A Helm chart for Paperless-ngx, the document management system that scans, index
 | https://valkey.io/valkey-helm/ | valkey | 1.1.0 |
 | https://walnuss0815.github.io/helm-charts | gotenberg | 1.0.1 |
 | https://walnuss0815.github.io/helm-charts | embeddings(text-embeddings-inference) | 2.0.0 |
-| https://walnuss0815.github.io/helm-charts | tika | 1.0.0 |
+| https://walnuss0815.github.io/helm-charts | tika | 1.0.1 |
 | https://walnuss0815.github.io/helm-charts | webdav | 3.0.2 |
 
 Paperless-ngx scans, indexes and archives your paper documents. The chart runs it as a single pod with a bundled CloudNativePG database and Valkey, and the subcharts Apache Tika and Gotenberg for Office documents and emails. WebDAV for dropping documents into the consumption folder and a Text Embeddings Inference server for the AI features are optional subcharts.

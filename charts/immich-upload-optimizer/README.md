@@ -1,5 +1,7 @@
 # immich-upload-optimizer
 
+> **:exclamation: This Helm Chart is deprecated!**
+
 ![Version: 2.0.1](https://img.shields.io/badge/Version-2.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v0.5.6](https://img.shields.io/badge/AppVersion-v0.5.6-informational?style=flat-square)
 
 A Helm chart for Immich Upload Optimizer, the smart upload proxy that optimizes images losslessly and transcodes videos with hardware acceleration before they reach Immich
@@ -17,7 +19,9 @@ A Helm chart for Immich Upload Optimizer, the smart upload proxy that optimizes 
 * <https://github.com/miguelangel-nubla/immich-upload-optimizer>
 * <https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-upload-optimizer>
 
-An upload proxy in front of an [Immich](https://immich.app) server. It optimizes images and transcodes videos before they reach Immich. The upstream project is retired: v0.5.6 is its last release. The immich chart uses this chart as a subchart.
+An upload proxy in front of an [Immich](https://immich.app) server. It optimizes images and transcodes videos before they reach Immich.
+
+> **Deprecated:** the upstream project is retired (v0.5.6 is its last release) and replaced by [immich-optimizer](https://github.com/miguelangel-nubla/immich-optimizer), which is not a drop-in replacement (see its [migration guide](https://github.com/miguelangel-nubla/immich-optimizer/blob/main/docs/migration.md)). This chart gets no further updates and is removed in a later release. The immich chart no longer bundles it since its 2.0.0 release.
 
 ## Prerequisites
 

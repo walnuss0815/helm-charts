@@ -22,7 +22,7 @@ mounts the API key, the password and the weather API key as files and passes
 their paths to the app through its `*_FILE` variables, so they never end up in
 the ConfigMap.
 
-`immich.url` and `immich.apiKey` are required. Set them with these keys, not in `config` or `env`: the chart fails to render without them. `config` is stored in a ConfigMap, so put secrets only into the secret objects.
+`immich.url` and `immich.apiKey` are required. Set them with these keys, not in `config` or `env`: the chart fails to render without them. `config` is stored in a ConfigMap, so put secrets only into the secret settings.
 
 ## Prerequisites
 
@@ -37,9 +37,9 @@ None are required with the default values.
 
 ## Value shapes
 
-### Secret objects
+### Secret settings
 
-A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
@@ -192,7 +192,7 @@ With `auth.enabled: true` every route except `/health` and `/assets` needs the p
 | immich.apiKey | object | `not set` | API key of the Immich server, mounted as a file and read through `KIOSK_IMMICH_API_KEY_FILE`. Required. See [Value shapes](#value-shapes) |
 | lang | string | `"en_GB"` | Locale for display formatting, see the [ICU locale list](https://www.localeplanet.com/icu/) |
 | timeZone | string | `"UTC"` | Time zone, see the [tz database time zones](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List) |
-| config | object | `{}` | Immich Kiosk application configuration, rendered as the app's `config.yaml` and stored in a ConfigMap: put secrets only into the secret objects. See the [configuration documentation](https://docs.immichkiosk.app/configuration/) |
+| config | object | `{}` | Immich Kiosk application configuration, rendered as the app's `config.yaml` and stored in a ConfigMap: put secrets only into the secret settings. See the [configuration documentation](https://docs.immichkiosk.app/configuration/) |
 | customCSS | string | `""` | Custom CSS injected into the kiosk UI |
 
 ### Authentication
@@ -247,7 +247,7 @@ Behaviour changes:
 `envFrom` is now a Kubernetes `envFrom` list (`configMapRef` / `secretRef`). Rendering fails if it is still a map. Behaviour changes:
 
 - The `*_FILE`, `KIOSK_*`, `LANG` and `TZ` variables set by the chart are skipped if the same name is set in `env`.
-- A secret object with `secretKeyRef.name` set now needs `secretKeyRef.key`; rendering fails otherwise. Before, a missing `key` silently used the chart-managed Secret.
+- A secret setting with `secretKeyRef.name` set now needs `secretKeyRef.key`; rendering fails otherwise. Before, a missing `key` silently used the chart-managed Secret.
 - The chart-managed Secrets `<fullname>-immich-api-key`, `<fullname>-password` and `<fullname>-weather-api-key` are rendered only if `value` is set and `secretKeyRef.name` is not.
 - `secretKeyRef.name` and `secretKeyRef.key` are rendered with `tpl`.
 - `volumes` and `volumeMounts` were added.

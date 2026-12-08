@@ -40,9 +40,9 @@ The persistent volumes (`persistence.data` and `persistence.workspaces`) need a 
 
 ## Value shapes
 
-### Secret objects
+### Secret settings
 
-A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in the Secret `<fullname>` the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
@@ -52,7 +52,7 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 
 The chart-managed Secret `<fullname>` holds the keys `ui-password`, `jwt-secret`, `tunnel-token`, `ngrok-authtoken` and `jev-api-key`; the generated Secrets are `<fullname>-ui-password-generated` (key `ui-password`) and `<fullname>-jwt-secret-generated` (key `jwt-secret`). The tunnel token, the ngrok token and the Jev API key are external credentials: they have no `generate`.
 
-`ssh.privateKey` is not a secret object. It takes only `secretKeyRef`, because a private key in `values.yaml` would end up in the Helm release and in git. See [SSH key](#ssh-key).
+`ssh.privateKey` is not a secret setting. It takes only `secretKeyRef`, because a private key in `values.yaml` would end up in the Helm release and in git. See [SSH key](#ssh-key).
 
 ### Probes
 

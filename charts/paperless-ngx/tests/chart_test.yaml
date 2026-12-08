@@ -274,7 +274,91 @@ tests:
       - exists:
           path: spec.template.metadata.annotations["checksum/secret"]
 
-  - it: probes request the login page, the startup probe allows 10 minutes
+  - it: PAPERLESS_ALLOWED_HOSTS defaults to the Service names
+    release:
+      namespace: docs
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local
+
+  - it: PAPERLESS_ALLOWED_HOSTS follows fullnameOverride
+    release:
+      namespace: docs
+    set:
+      fullnameOverride: paperless
+      valkey.auth.usersExistingSecret: paperless-redis-password-generated
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: paperless,paperless.docs,paperless.docs.svc,paperless.docs.svc.cluster.local
+
+  - it: PAPERLESS_ALLOWED_HOSTS adds the ingress hosts without duplicates
+    release:
+      namespace: docs
+    set:
+      ingress.enabled: true
+      ingress.hosts:
+        - host: paperless.example.test
+          paths:
+            - path: /
+              pathType: Prefix
+        - host: docs.example.test
+          paths:
+            - path: /
+              pathType: Prefix
+        - host: paperless.example.test
+          paths:
+            - path: /other
+              pathType: Prefix
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local,paperless.example.test,docs.example.test
+
+  - it: PAPERLESS_ALLOWED_HOSTS ignores the default ingress host while the ingress is disabled
+    release:
+      namespace: docs
+    template: deployment.yaml
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_ALLOWED_HOSTS')].value
+          pattern: chart-example.local
+
+  - it: PAPERLESS_ALLOWED_HOSTS adds the httpRoute hostnames rendered with tpl
+    release:
+      namespace: docs
+    set:
+      httpRoute.enabled: true
+      httpRoute.hostnames:
+        - "{{ .Release.Name }}.example.test"
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PAPERLESS_ALLOWED_HOSTS
+            value: test-paperless-ngx,test-paperless-ngx.docs,test-paperless-ngx.docs.svc,test-paperless-ngx.docs.svc.cluster.local,test.example.test
+
+  - it: env.PAPERLESS_ALLOWED_HOSTS replaces the chart's variable
+    set:
+      env.PAPERLESS_ALLOWED_HOSTS: paperless.example.test
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'PAPERLESS_ALLOWED_HOSTS')].value
+          value: paperless.example.test
+
+  - it: probes request the login page as localhost, the startup probe allows 10 minutes
     template: deployment.yaml
     asserts:
       - equal:
@@ -282,17 +366,26 @@ tests:
           value:
             path: /accounts/login/
             port: http
+            httpHeaders:
+              - name: Host
+                value: localhost
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet
           value:
             path: /accounts/login/
             port: http
+            httpHeaders:
+              - name: Host
+                value: localhost
       - equal:
           path: spec.template.spec.containers[0].startupProbe
           value:
             httpGet:
               path: /accounts/login/
               port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
             timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 60
@@ -604,6 +697,8 @@ tests:
           path: spec.containers[0].args
           value:
             - -q
+            - --header
+            - "Host: localhost"
             - -O
             - /dev/null
             - -T

@@ -177,6 +177,9 @@ startupProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /accounts/login/
     port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
   timeoutSeconds: 5
   periodSeconds: 10
   failureThreshold: 60
@@ -189,6 +192,9 @@ livenessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /accounts/login/
     port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
   timeoutSeconds: 5
 
 # -- Readiness probe configuration. `null` disables the probe. See
@@ -198,6 +204,9 @@ readinessProbe:  # @schema additionalProperties: true; skipProperties
   httpGet:
     path: /accounts/login/
     port: http
+    httpHeaders:
+      - name: Host
+        value: localhost
   timeoutSeconds: 5
 
 ## @section Environment

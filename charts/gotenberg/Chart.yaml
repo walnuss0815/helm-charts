@@ -8,7 +8,7 @@ sources:
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/gotenberg
 version: 1.0.1
 # renovate: image=gotenberg/gotenberg
-appVersion: "8.40"
+appVersion: "9.13"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

@@ -1,6 +1,6 @@
 # paperless-ngx
 
-![Version: 5.0.1](https://img.shields.io/badge/Version-5.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.4.2](https://img.shields.io/badge/AppVersion-3.4.2-informational?style=flat-square)
+![Version: 5.0.1](https://img.shields.io/badge/Version-5.0.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 3.5.1](https://img.shields.io/badge/AppVersion-3.5.1-informational?style=flat-square)
 
 A Helm chart for Paperless-ngx, the document management system that scans, indexes and archives your paper documents
 
@@ -66,7 +66,7 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 
 ### Probes
 
-`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it. Helm replaces lists: if you set `httpHeaders` on a probe, include `Host: localhost`, otherwise the probe gets `400`.
 
 ### Resources
 
@@ -109,7 +109,7 @@ kubectl exec -it deployment/<fullname> -- createsuperuser
 - The root filesystem is read-only. Paperless-ngx writes to the volumes below `/volumes` and to two `emptyDir` volumes: `/run` (s6-overlay, `64Mi`) and `/tmp` (scratch files of the consumer and OCR, and the model of `ai.llm.embedding.backend: huggingface`, limited by `tmpSizeLimit`). A pod that exceeds an `emptyDir` limit is evicted.
 - The container runs as UID `1000` without root, so `PAPERLESS_OCR_LANGUAGES` cannot install OCR languages at start. The image includes `eng`, `deu`, `fra`, `ita` and `spa`; for other languages build an image on top of it.
 - OCR threads: Python counts the CPUs of the node, not the CPU limit of the container, so Paperless-ngx would start as many OCR threads as the node has cores. The chart sets `PAPERLESS_THREADS_PER_WORKER` from `resources.limits.cpu`. Set it in `env` to override it, together with `PAPERLESS_TASK_WORKERS` and `PAPERLESS_WEBSERVER_WORKERS` (both default to `1`); keep task workers × threads at or below the CPU limit.
-- Paperless-ngx has no health endpoint. The probes request the login page `/accounts/login/`, which answers `200` without authentication. The port opens only after the database migrations ran (33-47 s measured), so the `startupProbe` allows up to 10 minutes for upgrades with long migrations.
+- Paperless-ngx has no health endpoint. The probes request the login page `/accounts/login/`, which answers `200` without authentication. The probes send `Host: localhost`, because Paperless-ngx rejects other host names, see `PAPERLESS_ALLOWED_HOSTS` in [Upgrading to v6.0.0](#upgrading-to-v600). The port opens only after the database migrations ran (33-47 s measured), so the `startupProbe` allows up to 10 minutes for upgrades with long migrations.
 - The app always listens on port `8000`; `service.port` is only the port of the Service.
 - Every setting of the [Paperless-ngx configuration](https://docs.paperless-ngx.com/configuration/) that is not a chart key goes into `env`, with `valueFrom` for credentials, or into `envFrom`. An `env` entry replaces the chart's variable of the same name.
 
@@ -319,9 +319,9 @@ See the [Paperless-ngx docs](https://docs.paperless-ngx.com/advanced_usage/#open
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | resources | object | `{"limits":{"cpu":"2","memory":"2Gi"},"requests":{"cpu":"250m","memory":"1Gi"}}` | CPU and memory requests and limits of the container. Measured with Docker under these settings (one web and one task worker): 0.55-0.58 GiB idle, a start peak of 0.6 GiB and an OCR peak of 1.54 GiB (cgroup `memory.peak`, a 10-page 300 dpi scan), with OCR using both CPUs. The chart sets `PAPERLESS_THREADS_PER_WORKER` from the CPU limit. Raise the limits for more task workers or threads, large scans or `ai.llm.embedding.backend: huggingface`. See [Value shapes](#value-shapes) |
-| startupProbe | object | `{"failureThreshold":60,"httpGet":{"path":"/accounts/login/","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration. `null` disables the probe. The port opens after the database migrations: 33-47 s measured, longer after an upgrade with migrations, so the probe allows up to 10 minutes. See [Value shapes](#value-shapes) |
-| livenessProbe | object | `{"httpGet":{"path":"/accounts/login/","port":"http"},"timeoutSeconds":5}` | Liveness probe configuration. `null` disables the probe. Paperless-ngx has no health endpoint: the probe requests the login page, which answers `200` without authentication. See [Value shapes](#value-shapes) |
-| readinessProbe | object | `{"httpGet":{"path":"/accounts/login/","port":"http"},"timeoutSeconds":5}` | Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes) |
+| startupProbe | object | `{"failureThreshold":60,"httpGet":{"httpHeaders":[{"name":"Host","value":"localhost"}],"path":"/accounts/login/","port":"http"},"periodSeconds":10,"timeoutSeconds":5}` | Startup probe configuration. `null` disables the probe. The port opens after the database migrations: 33-47 s measured, longer after an upgrade with migrations, so the probe allows up to 10 minutes. See [Value shapes](#value-shapes) |
+| livenessProbe | object | `{"httpGet":{"httpHeaders":[{"name":"Host","value":"localhost"}],"path":"/accounts/login/","port":"http"},"timeoutSeconds":5}` | Liveness probe configuration. `null` disables the probe. Paperless-ngx has no health endpoint: the probe requests the login page, which answers `200` without authentication. See [Value shapes](#value-shapes) |
+| readinessProbe | object | `{"httpGet":{"httpHeaders":[{"name":"Host","value":"localhost"}],"path":"/accounts/login/","port":"http"},"timeoutSeconds":5}` | Readiness probe configuration. `null` disables the probe. See [Value shapes](#value-shapes) |
 
 ### Environment
 
@@ -509,6 +509,17 @@ See the [Paperless-ngx docs](https://docs.paperless-ngx.com/advanced_usage/#open
 | ai.llm.embedding.chunkSize | int | `1024` | Chunk size of the document text for the embeddings (`PAPERLESS_AI_LLM_EMBEDDING_CHUNK_SIZE`) |
 | ai.indexTaskCron | string | `"10 2 * * *"` | Cron schedule of the AI index update (`PAPERLESS_LLM_INDEX_TASK_CRON`) |
 | embeddings.enabled | bool | `false` | Deploy the Text Embeddings Inference subchart and use it for the AI embeddings (`openai-like` backend). Requires `ai.enabled`. The served model is `embeddings.model.id` (default `sentence-transformers/all-MiniLM-L6-v2`); for multilingual documents use e.g. `BAAI/bge-m3` with `embeddings.extraArgs: [--max-batch-tokens=2048]` and about `4Gi` memory (`embeddings.resources`). The model is cached on the PVC `<release>-embeddings-data`. With `embeddings.auth.enabled`, the chart passes the API key the subchart uses to Paperless-ngx |
+
+## Upgrading to v6.0.0
+
+The chart runs Paperless-ngx 3.5.1 (3.4.2 before). No key or volume changed: the PVCs and the `Cluster` are unchanged, so no `keep` step is needed.
+
+- **Allowed host names.** Since 3.5.0, Paperless-ngx accepts only the hosts of `PAPERLESS_ALLOWED_HOSTS`, `localhost` and the host of `url` as soon as `PAPERLESS_URL` is set, which the chart always does. Version 3.4.2 accepted any host. Other host names get `400 Bad Request` (`DisallowedHost`). The chart now sets `PAPERLESS_ALLOWED_HOSTS` to the Service names `<fullname>`, `<fullname>.<namespace>`, `<fullname>.<namespace>.svc` and `<fullname>.<namespace>.svc.cluster.local`, every `ingress.hosts[].host` while `ingress.enabled`, and every `httpRoute.hostnames` entry while `httpRoute.enabled` (a leading `*.` becomes `.`, Django's form for subdomains). Clients that use other names, e.g. a cluster domain other than `cluster.local`, a node IP or the host name of another Ingress controller, must be listed: set `env.PAPERLESS_ALLOWED_HOSTS` with the full list, which replaces the chart's value, e.g. `env: {PAPERLESS_ALLOWED_HOSTS: "paperless.example.com,paperless-ngx.docs.svc.example.org"}`. `*` allows every host.
+- **Probes and test pod.** The probes and the test pod send `Host: localhost`, which Paperless-ngx always accepts, because the pod IP and the Service name are not host names of the application. Helm replaces lists: if you set `httpHeaders` on a probe, include `Host: localhost`, otherwise the probe gets `400`.
+- **Database migrations.** 3.5.0 migrates the database schema (migrations `0028` to `0030`, e.g. `0028` replaces the `tn_*` tree fields of tags) on the first start, which the `startupProbe` allows. A rollback to 3.4.2 needs a database backup taken before upgrading (see [Backups and recovery](#backups-and-recovery)).
+- Nothing else the chart sets was removed or renamed in 3.5.0 and 3.5.1. 3.5.0 adds `PAPERLESS_SESSION_CLEANUP_TASK_CRON` (default `0 3 * * *`, expired sessions are removed daily).
+
+Sources: [3.5.0 release notes](https://github.com/paperless-ngx/paperless-ngx/releases/tag/v3.5.0), [3.5.1 release notes](https://github.com/paperless-ngx/paperless-ngx/releases/tag/v3.5.1) and the [`PAPERLESS_ALLOWED_HOSTS` documentation](https://docs.paperless-ngx.com/configuration/#PAPERLESS_ALLOWED_HOSTS).
 
 ## Upgrading to v5.0.0
 

@@ -95,11 +95,12 @@ Usage: include "text-embeddings-inference.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
 Usage: include "text-embeddings-inference.generatedSecretName" (dict "root" $ "purpose" "password")
 */}}
 {{- define "text-embeddings-inference.generatedSecretName" -}}
-{{ include "text-embeddings-inference.fullname" .root }}-{{ .purpose }}-generated
+{{ include "text-embeddings-inference.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*

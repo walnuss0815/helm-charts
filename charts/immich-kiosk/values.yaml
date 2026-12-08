@@ -325,7 +325,7 @@ timeZone: "UTC"
 
 # -- Immich Kiosk application configuration, rendered as the app's
 # `config.yaml` and stored in a ConfigMap: put secrets only into the secret
-# objects. See the
+# settings. See the
 # [configuration documentation](https://docs.immichkiosk.app/configuration/)
 # @section -- Application
 config: {}  # @schema additionalProperties: true; skipProperties

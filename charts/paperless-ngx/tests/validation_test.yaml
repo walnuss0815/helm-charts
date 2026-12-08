@@ -58,7 +58,7 @@ tests:
       - failedTemplate:
           errorMessage: "smtp.password.secretKeyRef.name is required when smtp.password.secretKeyRef.key is set"
 
-  - it: secretKeyRef.name without key fails for every secret object
+  - it: secretKeyRef.name without key fails for every secret setting
     template: deployment.yaml
     set:
       redis.username.secretKeyRef.name: r

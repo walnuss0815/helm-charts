@@ -7,6 +7,8 @@ templates:
   - ingress.yaml
   - httproute.yaml
   - tests/test-connection.yaml
+  - secret.yaml
+  - configmap-tasks.yaml
 set:
   immich.url: http://immich:2283
 tests:
@@ -44,12 +46,32 @@ tests:
     template: deployment.yaml
     set:
       modes: [proxy, library]
+      immich.apiKeys.value: k1234567890
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: IO_MODE
             value: proxy,library
+
+  - it: empty modes fail
+    template: deployment.yaml
+    set:
+      modes: []
+    asserts:
+      - failedTemplate:
+          errorMessage: "modes must list at least one of proxy, library, watcher"
+
+  - it: ingress renders with proxy
+    template: ingress.yaml
+    set:
+      ingress.enabled: true
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.port.number
+          value: 2283
 
   - it: invalid mode is rejected
     template: deployment.yaml
@@ -62,6 +84,7 @@ tests:
   - it: no proxy, no network
     set:
       modes: [library]
+      immich.apiKeys.value: k1234567890
     asserts:
       - hasDocuments:
           count: 0
@@ -89,6 +112,7 @@ tests:
     template: deployment.yaml
     set:
       modes: [library]
+      immich.apiKeys.value: k1234567890
       livenessProbe:
         periodSeconds: 7
     asserts:
@@ -103,6 +127,7 @@ tests:
     template: deployment.yaml
     set:
       modes: [library]
+      immich.apiKeys.value: k1234567890
       ingress.enabled: true
     asserts:
       - failedTemplate:
@@ -112,6 +137,7 @@ tests:
     template: deployment.yaml
     set:
       modes: [library]
+      immich.apiKeys.value: k1234567890
       httpRoute.enabled: true
     asserts:
       - failedTemplate:
@@ -147,6 +173,8 @@ tests:
           value:
             - name: IO_IMMICH_URL
               value: http://immich:2283
+            - name: IO_SHUTDOWN_TIMEOUT
+              value: 105s
             - name: IO_MODE
               value: library
 

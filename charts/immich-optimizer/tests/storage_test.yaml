@@ -1,0 +1,310 @@
+suite: storage
+release:
+  name: test
+templates:
+  - deployment.yaml
+  - pvc.yaml
+  - configmap-tasks.yaml
+  - secret.yaml
+set:
+  immich.url: http://immich:2283
+tests:
+  - it: undone volume is mounted in every mode
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: undone
+            persistentVolumeClaim:
+              claimName: test-immich-optimizer-undone
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: undone
+            mountPath: /undone
+
+  - it: undone volume in library mode
+    template: deployment.yaml
+    set:
+      modes: [library]
+      immich.apiKeys.value: k1234567890
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: undone
+            mountPath: /undone
+
+  - it: undone pvc
+    template: pvc.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - equal:
+          path: metadata.name
+          value: test-immich-optimizer-undone
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+
+  - it: undone disabled falls back to an emptyDir with a size limit
+    set:
+      persistence.undone.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: undone
+            emptyDir:
+              sizeLimit: 5Gi
+        template: deployment.yaml
+
+  - it: undone existingClaim is rendered with tpl and creates no pvc
+    set:
+      persistence.undone.existingClaim: "{{ .Release.Name }}-claim"
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: undone
+            persistentVolumeClaim:
+              claimName: test-claim
+        template: deployment.yaml
+
+  - it: pvc annotations, labels and storage class
+    template: pvc.yaml
+    set:
+      persistence.undone.annotations: {helm.sh/resource-policy: keep}
+      persistence.undone.labels: {a: b}
+      persistence.undone.storageClass: "-"
+    asserts:
+      - equal:
+          path: metadata.annotations
+          value: {helm.sh/resource-policy: keep}
+      - equal:
+          path: metadata.labels.a
+          value: b
+      - equal:
+          path: spec.storageClassName
+          value: ""
+
+  - it: watch needs a volume
+    template: deployment.yaml
+    set:
+      modes: [proxy, watcher]
+      immich.apiKeys.value: k1234567890
+    asserts:
+      - failedTemplate:
+          errorMessage: "watcher mode needs persistence.watch.enabled or persistence.watch.existingClaim: files must reach the watch folder from outside the pod"
+
+  - it: watch volume
+    set:
+      modes: [proxy, watcher]
+      immich.apiKeys.value: k1234567890
+      persistence.watch.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+        template: pvc.yaml
+      - equal:
+          path: metadata.name
+          value: test-immich-optimizer-watch
+        documentSelector:
+          path: metadata.name
+          value: test-immich-optimizer-watch
+        template: pvc.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: watch
+            persistentVolumeClaim:
+              claimName: test-immich-optimizer-watch
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: watch
+            mountPath: /watch
+        template: deployment.yaml
+
+  - it: watch existingClaim satisfies watcher mode
+    template: deployment.yaml
+    set:
+      modes: [watcher]
+      immich.apiKeys.value: k1234567890
+      persistence.watch.existingClaim: shared
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: watch
+            persistentVolumeClaim:
+              claimName: shared
+
+  - it: watch pvc is independent of modes
+    set:
+      modes: [proxy]
+      persistence.watch.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 2
+        template: pvc.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: watch
+            mountPath: /watch
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "watch")]
+        template: deployment.yaml
+
+  - it: tmp volume is a generic ephemeral volume
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            ephemeral:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 20Gi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+
+  - it: tmp volume storage class
+    template: deployment.yaml
+    set:
+      tmpVolume.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "tmp")].ephemeral.volumeClaimTemplate.spec.storageClassName
+          value: ""
+
+  - it: tmp volume named storage class
+    template: deployment.yaml
+    set:
+      tmpVolume.storageClass: fast
+      tmpVolume.size: 50Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "tmp")].ephemeral.volumeClaimTemplate.spec.storageClassName
+          value: fast
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "tmp")].ephemeral.volumeClaimTemplate.spec.resources.requests.storage
+          value: 50Gi
+
+  - it: tasks file
+    set:
+      tasks: |
+        - name: test
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-immich-optimizer-tasks
+        template: configmap-tasks.yaml
+      - equal:
+          path: data["tasks.yaml"]
+          value: |
+            - name: test
+        template: configmap-tasks.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: test-immich-optimizer-tasks
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/immich-optimizer/config
+            readOnly: true
+        template: deployment.yaml
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[0-9a-f]{64}$"
+        template: deployment.yaml
+
+  - it: no tasks, no ConfigMap and no mount
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: configmap-tasks.yaml
+      - notExists:
+          path: spec.template.spec.volumes[?(@.name == "config")]
+        template: deployment.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/immich-optimizer/config
+            readOnly: true
+        template: deployment.yaml
+
+  - it: user volumes and mounts are appended
+    template: deployment.yaml
+    set:
+      volumes: [{name: scripts, emptyDir: {}}]
+      volumeMounts: [{name: scripts, mountPath: /scripts}]
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: scripts, emptyDir: {}}
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: scripts, mountPath: /scripts}
+
+  - it: shutdown timeout follows the grace period
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_SHUTDOWN_TIMEOUT
+            value: 105s
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 120
+
+  - it: env replaces the shutdown timeout
+    template: deployment.yaml
+    set:
+      env.IO_SHUTDOWN_TIMEOUT: 1m
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "IO_SHUTDOWN_TIMEOUT")]
+          value:
+            name: IO_SHUTDOWN_TIMEOUT
+            value: 1m
+
+  - it: short grace period fails
+    template: deployment.yaml
+    set:
+      terminationGracePeriodSeconds: 15
+    asserts:
+      - failedTemplate:
+          errorMessage: "terminationGracePeriodSeconds must be greater than 15, or set env.IO_SHUTDOWN_TIMEOUT"
+
+  - it: short grace period is fine with an explicit timeout
+    template: deployment.yaml
+    set:
+      terminationGracePeriodSeconds: 15
+      env.IO_SHUTDOWN_TIMEOUT: 5s
+    asserts:
+      - notFailedTemplate: {}

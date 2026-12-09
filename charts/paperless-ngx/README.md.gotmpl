@@ -265,8 +265,8 @@ kubectl create secret generic paperless-sso --from-literal=keycloak-client-id=pa
 
 - **Keys:** `serverUrl` is the issuer URL; allauth reads `<serverUrl>/.well-known/openid-configuration`. `name` is the label of the login button and defaults to the key. `settings` takes further [allauth app settings](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html), e.g. `scope` (the default is `openid`, `profile` and `email`; add `groups` for `PAPERLESS_SOCIAL_ACCOUNT_SYNC_GROUPS`), `oauth_pkce_enabled` or `token_auth_method`.
 - **Callback URL:** register `<url>/accounts/oidc/<key>/login/callback/` at the provider, e.g. `https://paperless.example.com/accounts/oidc/keycloak/login/callback/`. allauth stores linked accounts under the key, so never change it.
-- **Order:** the login buttons follow the keys in alphabetical order. `PAPERLESS_REDIRECT_LOGIN_TO_SSO` sends users to the first one.
-- **Secrets:** the chart passes the client ID and secret as `SSO_<n>_CLIENT_ID` and `SSO_<n>_CLIENT_SECRET` (`<n>` counts the providers in key order from 0) and builds `PAPERLESS_SOCIALACCOUNT_PROVIDERS` with `$(SSO_<n>_CLIENT_ID)` and `$(SSO_<n>_CLIENT_SECRET)`. Kubernetes inserts them without escaping, so they must not contain `"` or `\`; rendering fails for such a `value`. A `value` is stored in the Secret `<fullname>-sso` under `<key>-client-id` and `<key>-client-secret`.
+- **Order:** allauth sorts the login buttons by `name` (which defaults to the key), upper case before lower case. `PAPERLESS_REDIRECT_LOGIN_TO_SSO` sends users to the first button, so give the provider to redirect to the name that sorts first.
+- **Secrets:** the chart passes the client ID and secret as `SSO_<n>_CLIENT_ID` and `SSO_<n>_CLIENT_SECRET` (`<n>` counts the providers from 0 in the sorted order of their keys, upper case before lower case) and builds `PAPERLESS_SOCIALACCOUNT_PROVIDERS` with `$(SSO_<n>_CLIENT_ID)` and `$(SSO_<n>_CLIENT_SECRET)`. Kubernetes inserts them without escaping, so they must not contain `"`, `\` or line breaks (watch for the trailing newline of a Secret created with `--from-file`); rendering fails for such a `value`. A `value` is stored in the Secret `<fullname>-sso` under `<key>-client-id` and `<key>-client-secret`.
 - **Login settings:** every other setting, e.g. `PAPERLESS_DISABLE_REGULAR_LOGIN`, `PAPERLESS_REDIRECT_LOGIN_TO_SSO`, `PAPERLESS_SOCIALACCOUNT_ALLOW_SIGNUPS`, group sync and default groups, goes into `env`. See the [Paperless-ngx configuration](https://docs.paperless-ngx.com/configuration/#authentication).
 - **Other providers:** for providers that do not speak OpenID Connect, e.g. GitHub, set the whole configuration yourself: `env.PAPERLESS_SOCIALACCOUNT_PROVIDERS` with `valueFrom` (a Secret with the JSON) replaces the chart's JSON, and `env.PAPERLESS_APPS` the provider app, e.g. `allauth.socialaccount.providers.github`. `sso.providers` is ignored then. See the [Paperless-ngx docs](https://docs.paperless-ngx.com/advanced_usage/#openid-connect-and-social-authentication).
 
@@ -294,7 +294,7 @@ No PVC or `Cluster` changes: no keep step is needed.
 | `secret` | `sso.providers.<provider_id>.clientSecret` (a secret setting) |
 | `settings.server_url` | `sso.providers.<provider_id>.serverUrl` |
 | other `settings` | `sso.providers.<provider_id>.settings` |
-| `openid_connect.SCOPE` (for all apps) | `settings.scope` of each provider |
+| `openid_connect.SCOPE`, `AUTH_PARAMS`, `OAUTH_PKCE_ENABLED`, `VERIFIED_EMAIL`, `EMAIL_AUTHENTICATION` (for all apps) | `settings.scope`, `auth_params`, `oauth_pkce_enabled`, `verified_email`, `email_authentication` of each provider |
 
 - Keep the old `provider_id` as the key: allauth stores linked accounts under it, and it is part of the callback URL registered at the provider.
 - Providers that do not speak OpenID Connect, e.g. GitHub, keep their JSON: set `env.PAPERLESS_SOCIALACCOUNT_PROVIDERS` with `valueFrom` and `env.PAPERLESS_APPS`.

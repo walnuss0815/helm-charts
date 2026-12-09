@@ -254,6 +254,31 @@
             "type": "object",
             "additionalProperties": true
         },
+        "secretKey": {
+            "description": "Django secret key (`SECRET_KEY`) that signs sessions and tokens; changing it signs every user out. `value` is rendered with `tpl`. A generated secret is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "properties": {
+                "generate": {
+                    "type": "boolean"
+                },
+                "secretKeyRef": {
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "value": {
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
         "securityContext": {
             "description": "Container-level security context. The image runs as UID and GID `1000` with a read-only root filesystem; every path Tandoor writes to is a volume. See [Value shapes](#value-shapes)",
             "type": "object",

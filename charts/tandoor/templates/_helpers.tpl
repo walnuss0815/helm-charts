@@ -155,3 +155,50 @@ itself.
 {{- end -}}
 {{- join "," (uniq (concat $hosts (list "localhost" "127.0.0.1" "[::1]"))) -}}
 {{- end }}
+
+{{/*
+"true" if a {generate, value, secretKeyRef: {name, key}} object is set in any way.
+Usage: include "tandoor.secretConfigured" .Values.x
+*/}}
+{{- define "tandoor.secretConfigured" -}}
+{{- if or .generate .value (.secretKeyRef | default dict).name }}true{{ end }}
+{{- end }}
+
+{{/*
+"true" if the Secret is generated: generate is set and neither value nor secretKeyRef.name is.
+Usage: include "tandoor.secretGenerated" .Values.x
+*/}}
+{{- define "tandoor.secretGenerated" -}}
+{{- if and .generate (not .value) (not (.secretKeyRef | default dict).name) }}true{{ end }}
+{{- end }}
+
+{{/*
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
+Usage: include "tandoor.generatedSecretName" (dict "root" $ "purpose" "secret-key")
+*/}}
+{{- define "tandoor.generatedSecretName" -}}
+{{ include "tandoor.fullname" .root }}-{{ .purpose }}
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef for a {generate, value, secretKeyRef: {name, key}} object:
+the user's Secret, else the chart-managed Secret "managedName" (value is set),
+else the generated Secret "generatedName" (identities have none).
+"key" is the key of the value in the chart-managed and the generated Secret.
+Usage: include "tandoor.secretKeyRef" (dict "root" $ "secret" .Values.x "path" "x" "key" "x" "managedName" (include "tandoor.fullname" $) "generatedName" (include "tandoor.generatedSecretName" (dict "root" $ "purpose" "x")))
+*/}}
+{{- define "tandoor.secretKeyRef" -}}
+{{- $ref := .secret.secretKeyRef | default dict -}}
+secretKeyRef:
+  {{- if $ref.name }}
+  name: {{ tpl (toString $ref.name) .root | quote }}
+  key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
+  {{- else if .secret.value }}
+  name: {{ .managedName }}
+  key: {{ .key | quote }}
+  {{- else }}
+  name: {{ .generatedName }}
+  key: {{ .key | quote }}
+  {{- end }}
+{{- end }}

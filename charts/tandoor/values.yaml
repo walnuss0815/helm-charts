@@ -301,3 +301,18 @@ initContainers: []
 # string or a map and is rendered with `tpl`
 # @section -- Extras
 extraManifests: []
+
+## @section Application
+
+# -- Django secret key (`SECRET_KEY`) that signs sessions and tokens; changing
+# it signs every user out. `value` is rendered with `tpl`. A generated secret
+# is created once and kept; delete its Secret to rotate it. See
+# [Value shapes](#value-shapes)
+# @default -- generated
+# @section -- Application
+secretKey:
+  generate: true
+  value: ""
+  secretKeyRef:
+    name: ""
+    key: ""

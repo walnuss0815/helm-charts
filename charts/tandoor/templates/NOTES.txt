@@ -21,3 +21,8 @@ and then open http://localhost:8080/setup/
 
 WARNING: env.ALLOWED_HOSTS must keep $(POD_IP),[$(POD_IP)]. Without them the readiness probe gets a 400 response and the pod never becomes ready.
 {{- end }}
+{{- if and (not (hasKey (.Values.env | default dict) "SECRET_KEY")) (include "tandoor.secretGenerated" .Values.secretKey) }}
+
+SECRET_KEY was generated. Read it with:
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "tandoor.generatedSecretName" (dict "root" $ "purpose" "secret-key") }} -o jsonpath='{.data.secret-key}' | base64 -d
+{{- end }}

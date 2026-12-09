@@ -394,3 +394,51 @@ store is configured.
 {{- if or (eq $bk.method "plugin") (and $bk.objectStore.create $bk.objectStore.configuration) (and (not $bk.objectStore.create) $bk.objectStore.name) -}}true{{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+Redis host: `redis.host`, else the Service of the bundled Valkey. Empty
+without both: Tandoor then uses its per-worker in-memory cache (unlike
+Paperless-ngx, which needs Redis).
+*/}}
+{{- define "tandoor.redisHost" -}}
+{{- if .Values.redis.host -}}
+{{- .Values.redis.host -}}
+{{- else if .Values.valkey.enabled -}}
+{{- printf "%s-valkey" .Release.Name -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Returns "true" when the Redis password is generated. Never for an external
+server (`redis.host` set), and not without Valkey (no Redis at all).
+*/}}
+{{- define "tandoor.redisPasswordGenerated" -}}
+{{- if and (not .Values.redis.host) .Values.valkey.enabled (include "tandoor.secretGenerated" .Values.redis.password) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Returns "true" when REDIS_PASSWORD is set.
+*/}}
+{{- define "tandoor.redisPasswordConfigured" -}}
+{{- $pw := .Values.redis.password -}}
+{{- if or $pw.value ($pw.secretKeyRef | default dict).name (include "tandoor.redisPasswordGenerated" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Name of the chart-managed Secret with the Redis `password` and `username`.
+Named after the concern, not the value: the Paperless-ngx copy has `-password`.
+*/}}
+{{- define "tandoor.redisPasswordName" -}}
+{{- include "tandoor.fullname" . }}-redis
+{{- end }}
+
+{{/*
+valueFrom.secretKeyRef of REDIS_PASSWORD and REDIS_USERNAME.
+*/}}
+{{- define "tandoor.redisPasswordRef" -}}
+{{- include "tandoor.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "tandoor.redisPasswordName" .) "generatedName" (include "tandoor.generatedSecretName" (dict "root" . "purpose" "valkey-password"))) }}
+{{- end }}
+
+{{- define "tandoor.redisUsernameRef" -}}
+{{- include "tandoor.secretKeyRef" (dict "root" . "secret" .Values.redis.username "path" "redis.username" "key" "username" "managedName" (include "tandoor.redisPasswordName" .)) }}
+{{- end }}

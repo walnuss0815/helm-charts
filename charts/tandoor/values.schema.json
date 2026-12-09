@@ -522,6 +522,71 @@
             "type": "object",
             "additionalProperties": true
         },
+        "redis": {
+            "type": "object",
+            "properties": {
+                "dbindex": {
+                    "description": "Database index of the Redis-compatible server. Must be `0`: Tandoor always uses database 0",
+                    "type": "integer"
+                },
+                "host": {
+                    "description": "Host of the Redis-compatible server. Empty uses the bundled Valkey; with `valkey.enabled: false` it leaves Tandoor on its per-worker in-memory cache, where export downloads return 404 when another worker serves them",
+                    "type": "string"
+                },
+                "password": {
+                    "description": "Redis password (`REDIS_PASSWORD`). The bundled Valkey reads the same Secret (`valkey.auth`) but is not restarted when it changes: after changing it, restart Valkey (`kubectl rollout restart deployment \u003crelease\u003e-valkey`). Not generated for an external server (`host` set). Must be URL-safe: Tandoor builds a URL from it. A generated password is created once and kept; delete its Secret to rotate it, then restart Valkey. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "generate": {
+                            "type": "boolean"
+                        },
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "port": {
+                    "description": "Port of the Redis-compatible server",
+                    "type": "integer"
+                },
+                "username": {
+                    "description": "Redis user (`REDIS_USERNAME`). Not set uses the literal `default` as soon as a password is configured, because Tandoor ignores a password without a user. The bundled Valkey only has the user `default` unless you add the user under `valkey.auth.aclUsers`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
         "replicaCount": {
             "description": "Number of pod replicas. Must be `1`: Tandoor runs database migrations on every start and keeps media on a ReadWriteOnce volume",
             "type": "integer"
@@ -623,6 +688,45 @@
         "topologySpreadConstraints": {
             "description": "Topology spread constraints for pod assignment",
             "type": "array"
+        },
+        "valkey": {
+            "type": "object",
+            "properties": {
+                "auth": {
+                    "description": "Valkey ACL authentication. The `default` user reads its password from the Secret of `redis.password`: `usersExistingSecret` (rendered with `tpl`) and `aclUsers.default.passwordKey` must name it. The default names the generated Secret `\u003cfullname\u003e-valkey-password` (key `password`); rendering fails with the values to set if they do not match `redis.password`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Deploy the bundled Valkey subchart. If `false`, set `redis.host`, or Tandoor uses its per-worker in-memory cache",
+                    "type": "boolean"
+                },
+                "extraConfig": {
+                    "description": "Valkey configuration file content. The default caps the memory at 200 MB and evicts the least recently used keys, so the cache (including export zips, which Tandoor keeps for 10 minutes) cannot exceed the container limit; raise both for large libraries",
+                    "type": "string"
+                },
+                "initResources": {
+                    "description": "CPU and memory requests and limits of the Valkey init container. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "podSecurityContext": {
+                    "description": "Pod-level security context of Valkey. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the Valkey container. Not measured: Tandoor stores sessions and cached exports only, so they are sized for the `maxmemory` of `extraConfig`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "securityContext": {
+                    "description": "Container-level security context of the Valkey container and its init container. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                }
+            },
+            "additionalProperties": true
         },
         "volumeMounts": {
             "description": "Additional volume mounts, using the Kubernetes `volumeMounts` syntax",

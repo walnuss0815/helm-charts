@@ -10,7 +10,7 @@ workload template.
 {{- fail "env.TANDOOR_PORT is not supported: the container port, the Service and the probes use 8080" }}
 {{- end }}
 {{- $pg := .Values.postgres }}
-{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password }}
+{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password "redis.username" .Values.redis.username "redis.password" .Values.redis.password }}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict }}
 {{- if and $ref.name (not $ref.key) }}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) }}
@@ -75,6 +75,43 @@ workload template.
 {{- $bkServer := $bk.objectStore.serverName | default (include "tandoor.databaseClusterName" .) }}
 {{- if and (eq $recStore (include "tandoor.backupObjectStoreName" .)) (eq $recServer $bkServer) }}
 {{- fail "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)" }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- /* Redis and the bundled Valkey. Unlike Paperless-ngx, neither is required: without both, Tandoor uses its in-memory cache */}}
+{{- if ne (int .Values.redis.dbindex) 0 }}
+{{- fail "redis.dbindex must be 0: Tandoor always uses database 0" }}
+{{- end }}
+{{- if and .Values.redis.host .Values.valkey.enabled }}
+{{- fail "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)" }}
+{{- end }}
+{{- if and (not .Values.redis.host) .Values.valkey.enabled }}
+{{- $auth := .Values.valkey.auth | default dict }}
+{{- $configured := include "tandoor.redisPasswordConfigured" . }}
+{{- if and $auth.enabled (not $configured) }}
+{{- fail "redis.password is required: set redis.password.generate, redis.password.value or redis.password.secretKeyRef.name and .key" }}
+{{- end }}
+{{- if and (not $auth.enabled) $configured }}
+{{- fail "redis.password is set but valkey.auth.enabled is false: set valkey.auth.enabled: true, or redis.password.generate: false without value and secretKeyRef" }}
+{{- end }}
+{{- if $auth.enabled }}
+{{- $pw := .Values.redis.password }}
+{{- $ref := $pw.secretKeyRef | default dict }}
+{{- $wantName := include "tandoor.generatedSecretName" (dict "root" . "purpose" "valkey-password") }}
+{{- $wantKey := "password" }}
+{{- if $ref.name }}
+{{- $wantName = tpl (toString $ref.name) . }}
+{{- $wantKey = tpl (toString $ref.key) . }}
+{{- else if $pw.value }}
+{{- $wantName = include "tandoor.redisPasswordName" . }}
+{{- end }}
+{{- $gotName := tpl (toString ($auth.usersExistingSecret | default "")) . }}
+{{- $gotKey := toString ((($auth.aclUsers | default dict).default | default dict).passwordKey | default "default") }}
+{{- if ne $gotName $wantName }}
+{{- fail (printf "valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to %q (got %q)" $wantName $gotName) }}
+{{- end }}
+{{- if ne $gotKey $wantKey }}
+{{- fail (printf "valkey.auth.aclUsers.default.passwordKey must be the key of redis.password: set it to %q (got %q)" $wantKey $gotKey) }}
 {{- end }}
 {{- end }}
 {{- end }}

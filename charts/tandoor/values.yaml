@@ -478,6 +478,126 @@ postgres:
     # @section -- Database
     labels: {}  # @schema additionalProperties: true; skipProperties
 
+## @section Cache
+
+redis:
+  # -- Host of the Redis-compatible server. Empty uses the bundled Valkey; with
+  # `valkey.enabled: false` it leaves Tandoor on its per-worker in-memory
+  # cache, where export downloads return 404 when another worker serves them
+  # @section -- Cache
+  host: ""
+  # -- Port of the Redis-compatible server
+  # @section -- Cache
+  port: 6379
+  # -- Database index of the Redis-compatible server. Must be `0`: Tandoor
+  # always uses database 0
+  # @section -- Cache
+  dbindex: 0
+  # -- Redis user (`REDIS_USERNAME`). Not set uses the literal `default` as
+  # soon as a password is configured, because Tandoor ignores a password
+  # without a user. The bundled Valkey only has the user `default` unless you
+  # add the user under `valkey.auth.aclUsers`. See
+  # [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Cache
+  username:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Redis password (`REDIS_PASSWORD`). The bundled Valkey reads the same
+  # Secret (`valkey.auth`) but is not restarted when it changes: after
+  # changing it, restart Valkey (`kubectl rollout restart deployment
+  # <release>-valkey`). Not generated for an external server (`host` set).
+  # Must be URL-safe: Tandoor builds a URL from it. A generated password is
+  # created once and kept; delete its Secret to rotate it, then restart
+  # Valkey. See [Value shapes](#value-shapes)
+  # @default -- generated
+  # @section -- Cache
+  password:
+    generate: true
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+# The bundled Valkey subchart. See the
+# [Valkey chart](https://github.com/valkey-io/valkey-helm/blob/main/valkey/README.md)
+# for all keys.
+valkey:  # @schema additionalProperties: true
+  # -- Deploy the bundled Valkey subchart. If `false`, set `redis.host`, or
+  # Tandoor uses its per-worker in-memory cache
+  # @section -- Cache
+  enabled: true
+  # -- Valkey ACL authentication. The `default` user reads its password from
+  # the Secret of `redis.password`: `usersExistingSecret` (rendered with
+  # `tpl`) and `aclUsers.default.passwordKey` must name it. The default names
+  # the generated Secret `<fullname>-valkey-password` (key
+  # `password`); rendering fails with the values to set if they do not match
+  # `redis.password`
+  # @default -- on, `default` user with the key `password` of `<fullname>-valkey-password`
+  # @section -- Cache
+  auth:  # @schema additionalProperties: true; skipProperties
+    enabled: true
+    usersExistingSecret: '{{ if contains "tandoor" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-tandoor{{ end }}-valkey-password'
+    aclUsers:
+      default:
+        permissions: "~* &* +@all"
+        passwordKey: password
+  # -- Valkey configuration file content. The default caps the memory at
+  # 200 MB and evicts the least recently used keys, so the cache (including
+  # export zips, which Tandoor keeps for 10 minutes) cannot exceed the
+  # container limit; raise both for large libraries
+  # @section -- Cache
+  extraConfig: |
+    maxmemory 200mb
+    maxmemory-policy allkeys-lru
+  # -- CPU and memory requests and limits of the Valkey container. Not
+  # measured: Tandoor stores sessions and cached exports only, so they are
+  # sized for the `maxmemory` of `extraConfig`. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+  # -- CPU and memory requests and limits of the Valkey init container. See
+  # [Value shapes](#value-shapes)
+  # @section -- Cache
+  initResources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: "1"
+      memory: 32Mi
+  # -- Pod-level security context of Valkey. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  podSecurityContext:  # @schema additionalProperties: true; skipProperties
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container-level security context of the Valkey container and its init
+  # container. See [Value shapes](#value-shapes)
+  # @section -- Cache
+  securityContext:  # @schema additionalProperties: true; skipProperties
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+
 # -- Node labels for pod assignment
 # @section -- Scheduling
 nodeSelector: {}  # @schema additionalProperties: true; skipProperties

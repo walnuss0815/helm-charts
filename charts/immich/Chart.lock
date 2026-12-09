@@ -1,9 +1,9 @@
 dependencies:
 - name: valkey
   repository: https://valkey.io/valkey-helm/
-  version: 1.1.0
+  version: 1.1.1
 - name: immich-optimizer
   repository: https://walnuss0815.github.io/helm-charts
   version: 0.1.1
-digest: sha256:64705b5845cf559b32ef3e00f9466b019c701b2f005b8eaa986aa23b14a08172
-generated: "2026-12-09T12:45:38.131738114+01:00"
+digest: sha256:ed86115eba12f5dd9f285a7f7a1c562c521387d788e1a38fa60c49a48edae985
+generated: "2026-12-09T15:31:59.307597799Z"

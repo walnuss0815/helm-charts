@@ -1,7 +1,7 @@
 dependencies:
 - name: valkey
   repository: https://valkey.io/valkey-helm/
-  version: 1.1.0
+  version: 1.1.1
 - name: webdav
   repository: https://walnuss0815.github.io/helm-charts
   version: 3.0.4
@@ -14,5 +14,5 @@ dependencies:
 - name: text-embeddings-inference
   repository: https://walnuss0815.github.io/helm-charts
   version: 2.0.2
-digest: sha256:640b9f4dd23d69da52f55f5638947690e67b29ea2bea663aa35271c9dbffb7fa
-generated: "2026-12-09T11:04:49.315341864+01:00"
+digest: sha256:8a73a7761b045ec71a5aa34ead5481a343894032dc6be4063055e46bf0b6b7a8
+generated: "2026-12-09T15:32:05.162980494Z"

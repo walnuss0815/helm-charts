@@ -1,0 +1,89 @@
+# External PostgreSQL (no CNPG Cluster) and no Valkey, i.e. Tandoor uses its
+# per-worker in-memory cache. A throw-away PostgreSQL is deployed through
+# extraManifests.
+postgres:
+  enabled: false
+  host: tandoor-ci-db
+  # The fixture has no TLS
+  sslMode: disable
+  username:
+    value: ""
+    secretKeyRef:
+      name: tandoor-ci-db-user
+      key: username
+  password:
+    value: ci-db-password
+
+valkey:
+  enabled: false
+
+extraManifests:
+  - |
+    apiVersion: v1
+    kind: Secret
+    metadata:
+      name: tandoor-ci-db-user
+    stringData:
+      username: tandoor
+  - |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: tandoor-ci-db
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: tandoor-ci-db
+      template:
+        metadata:
+          labels:
+            app: tandoor-ci-db
+        spec:
+          # restricted Pod Security; 999 is postgres in the Debian image
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: postgres
+              image: postgres:18
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              env:
+                - name: POSTGRES_USER
+                  value: tandoor
+                - name: POSTGRES_DB
+                  value: tandoor
+                - name: POSTGRES_PASSWORD
+                  value: ci-db-password
+              ports:
+                - name: postgres
+                  containerPort: 5432
+              readinessProbe:
+                exec:
+                  command: ["pg_isready", "-U", "tandoor"]
+                periodSeconds: 5
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql
+          volumes:
+            - name: data
+              emptyDir: {}
+  - |
+    apiVersion: v1
+    kind: Service
+    metadata:
+      name: tandoor-ci-db
+    spec:
+      selector:
+        app: tandoor-ci-db
+      ports:
+        - name: postgres
+          port: 5432
+          targetPort: postgres

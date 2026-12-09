@@ -1,0 +1,299 @@
+{{ template "chart.header" . }}
+{{ template "chart.deprecationWarning" . }}
+
+{{ template "chart.badgesSection" . }}
+
+{{ template "chart.description" . }}
+
+{{ template "chart.homepageLine" . }}
+
+{{ template "chart.maintainersSection" . }}
+
+{{ template "chart.sourcesSection" . }}
+
+{{ template "chart.requirementsSection" . }}
+
+[Tandoor Recipes](https://github.com/TandoorRecipes/recipes) 2.x manages recipes, meal plans and shopping lists. The chart runs it as a single pod with a bundled CloudNativePG database and Valkey. S3 media storage, SMTP, OpenID Connect single sign-on and Prometheus metrics are optional.
+
+## Prerequisites
+
+### Required with the default values
+
+| Operator | Needed for | Avoid it with |
+|----------|------------|---------------|
+| [CloudNativePG](https://cloudnative-pg.io/) | the bundled PostgreSQL `Cluster` | `postgres.enabled: false` (external PostgreSQL 14 to 18) |
+| [External Secrets Operator](https://external-secrets.io/) 2.8 or newer | the generated `secretKey` and `redis.password` | `secretKey.value` or `secretKey.secretKeyRef` and `redis.password.value` or `redis.password.secretKeyRef` (or `generate: false` together with one of them), or `valkey.enabled: false` for the Redis password |
+
+### Optional
+
+| Operator or CRDs | Needed for |
+|------------------|------------|
+| [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled`, `postgres.podMonitor.enabled` |
+| [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) | `postgres.backup` with `method: plugin` and recovery from an object store |
+| [VolumeSnapshot](https://kubernetes-csi.github.io/docs/snapshot-controller.html) CRDs | `postgres.backup` with `method: volumeSnapshot` and `postgres.recovery.volumeSnapshots` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `httpRoute.enabled` |
+
+## Value shapes
+
+### Secret settings
+
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+
+1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
+2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-secret-key`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+
+If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+
+### Probes
+
+`livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it.
+
+### Resources
+
+`resources` takes the Kubernetes `resources` object. The defaults set requests and limits, with a CPU limit of whole cores (at least `1`). Set a key to `null` to remove it.
+
+### Security contexts
+
+`podSecurityContext` and `securityContext` take the Kubernetes security context objects. The defaults run as a non-root user with all capabilities dropped and the `RuntimeDefault` seccomp profile. Helm merges maps: set a key to `null` to remove it, or the whole value to `null`.
+
+## Quick start
+
+Nothing is required. The External Secrets Operator generates `SECRET_KEY` and the Valkey password, and CloudNativePG creates the database and its password:
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 512m
+  hosts:
+    - host: recipes.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: recipes-example-com-tls
+      hosts:
+        - recipes.example.com
+```
+
+Tandoor has no default user. Open `/setup/` on the first start to create one, through the Ingress or HTTPRoute host or with `kubectl port-forward svc/<fullname> 8080:80` and `http://localhost:8080/setup/`.
+
+The pod accepts the host names of the Service, of `ingress.hosts` and `httpRoute.hostnames`, `localhost`, `127.0.0.1`, `[::1]` and its own IP (`ALLOWED_HOSTS`); other names get `400 Bad Request`. Set `env.ALLOWED_HOSTS` to replace the list, and keep `$(POD_IP),[$(POD_IP)]` in it: without them the readiness probe gets `400` and the pod never becomes ready.
+
+## Running Tandoor
+
+- One pod only: `replicaCount` above `1` fails rendering. Tandoor runs the database migrations on every start and keeps media on a `ReadWriteOnce` volume, so the Deployment uses the `Recreate` strategy.
+- The root filesystem is read-only. Tandoor writes to the media volume (`/opt/recipes/mediafiles`) and to `emptyDir` volumes for `/tmp` (uploads and imports in flight, limited by `tmpSizeLimit`), `/opt/recipes/staticfiles` (rebuilt on every start) and `/opt/recipes/http.d` (the nginx configuration, copied from the image by an init container). A pod that exceeds an `emptyDir` limit is evicted.
+- The image starts nginx on port `8080` in front of Gunicorn. The port is fixed: `env.TANDOOR_PORT` fails rendering.
+- The start takes about 45 s on a fresh database and 15 to 20 s afterwards. The `startupProbe` checks a static asset and allows up to 10 minutes. Liveness checks the same asset, so a database outage does not restart the pod; readiness requests the login page, which needs the database.
+- Python counts the CPUs of the node, not the CPU limit. The chart sets `PYTHON_CPU_COUNT` from `resources.limits.cpu` and runs two Gunicorn workers (`GUNICORN_WORKERS`); each takes about 300 MiB.
+- Behind an Ingress or HTTPRoute of this chart, Tandoor trusts two proxies in `X-Forwarded-For` (`ALLAUTH_TRUSTED_PROXY_COUNT`), otherwise one. Set `env.ALLAUTH_TRUSTED_PROXY_COUNT: "2"` behind a proxy the chart does not manage (outside Ingress and HTTPRoute, e.g. a tunnel in front of a `LoadBalancer`).
+- Booleans in `env` must be `0` or `1`: Tandoor parses them with `int()` and crashes on `true`. The chart renders its own booleans that way.
+- Every setting of the [Tandoor configuration](https://docs.tandoor.dev/system/configuration/) that is not a chart key goes into `env`, with `valueFrom` for credentials, or into `envFrom`. An `env` entry replaces the chart's variable of the same name.
+
+## Database
+
+By default the chart creates the CloudNativePG `Cluster` `<fullname>-postgresql`, and Tandoor connects to its read-write Service `<fullname>-postgresql-rw`. A `wait-for-database` init container waits until it accepts connections. The connection is encrypted and the server certificate is verified against the CNPG CA (Secret `<fullname>-postgresql-ca`, mounted at `/etc/tandoor/db-ca`; `postgres.sslMode` empty, i.e. `verify-full`). The database user `postgres.username` owns the database, so only `value` is supported.
+
+The database password comes from, in this order:
+
+1. `postgres.bootstrapSecretOverride`: an existing Secret with `username` and `password`,
+2. `postgres.password.secretKeyRef`: an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` (`key` must be `password`),
+3. `postgres.password.value`: stored in the Secret `<fullname>-postgresql-credentials`,
+4. otherwise the Secret `<fullname>-postgresql-app` generated by CloudNativePG.
+
+The PostgreSQL major version is pinned by `postgres.image.tag`. Changing it starts a CNPG major upgrade.
+
+### External database
+
+```yaml
+postgres:
+  enabled: false
+  host: postgres.example.com
+  database: tandoor
+  username:
+    value: tandoor
+  password:
+    secretKeyRef:
+      name: tandoor-db
+      key: password
+  sslMode: verify-full
+  caSecretKeyRef:
+    name: postgres-ca
+    key: ca.crt
+```
+
+The database owner must be able to create the extensions `pg_trgm` and `unaccent`: Tandoor's migrations create them. `postgres.username` is a secret setting too: with an external database, `secretKeyRef` reads the user name from a Secret, independently of the source of the password. Tandoor waits for the database for about 100 s at start and then exits, so the external database must be reachable by then (the `wait-for-database` init container only covers the bundled `Cluster`).
+
+### TLS
+
+Tandoor reads `PGSSLMODE` and `PGSSLROOTCERT` through libpq, for Django and for the `pg_isready` check of the start script, so a wrong CA makes the pod crash-loop visibly instead of answering with errors:
+
+| `postgres.sslMode` | `PGSSLMODE` and `PGSSLROOTCERT` |
+|--------------------|---------------------------------|
+| empty, bundled `Cluster` | `verify-full`, `/etc/tandoor/db-ca/ca.crt` |
+| empty, external database | `require` |
+| `disable`, `allow`, `prefer`, `require` | as set |
+| `verify-ca`, `verify-full` with a CA (bundled, or `caSecretKeyRef`) | as set, `/etc/tandoor/db-ca/ca.crt` |
+| `verify-full` external without `caSecretKeyRef` | `verify-full`, `system` (the public CAs of the image; needs libpq 16 or newer) |
+
+`verify-ca` with an external database requires `caSecretKeyRef`. An external database without TLS needs `postgres.sslMode: disable`.
+
+### Retention
+
+The chart sets no retention policy: deleting the release or the `Cluster` deletes the PVCs of the database. To keep the `Cluster` when the release is uninstalled, annotate it through `postgres.annotations`:
+
+```yaml
+postgres:
+  annotations:
+    helm.sh/resource-policy: keep
+```
+
+The PVCs belong to the Cluster and stay with it. Reinstalling under the same release name and namespace adopts the Cluster again. GitOps tools have their own annotations for the same purpose, e.g. Argo CD's `argocd.argoproj.io/sync-options: Delete=false`. The same holds for the media volume (`persistence.media.annotations`).
+
+- The annotation does not protect against auto-prune when the Cluster disappears from the rendered manifests (e.g. `postgres.enabled: false`). Add the prune protection of your GitOps tool (for Argo CD `argocd.argoproj.io/sync-options: Prune=false`) through `postgres.annotations`.
+- A kept `Cluster` keeps running, but the `ScheduledBackup` is deleted with the release, and so is the `ObjectStore` if the chart created it (`postgres.backup.objectStore.create`). While WAL archiving is enabled (`postgres.backup.enabled` with `method: plugin`, or with an object store for `method: volumeSnapshot`), the kept `Cluster` still archives into that deleted `ObjectStore`. Every attempt fails, and PostgreSQL keeps the WAL files on the database volume until it is full. To avoid this, set `postgres.backup.enabled: false` and upgrade before uninstalling, or archive into an `ObjectStore` managed outside the release (`postgres.backup.objectStore.create: false` and `postgres.backup.objectStore.name`). Otherwise reinstall or delete the kept `Cluster` promptly.
+- Delete the Cluster manually when it is no longer needed: `kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`.
+
+### Backups and recovery
+
+Physical backups use the CNPG `ScheduledBackup`:
+
+- `postgres.backup.method: plugin` stores base backups and the WAL archive in object storage through the Barman Cloud Plugin, which enables point-in-time recovery. The chart creates the `ObjectStore` from `postgres.backup.objectStore.configuration`.
+- `postgres.backup.method: volumeSnapshot` uses CSI volume snapshots (`postgres.backup.volumeSnapshot.className`). Add an `ObjectStore` configuration to archive WAL files as well.
+
+Example with S3-compatible storage:
+
+```yaml
+postgres:
+  backup:
+    enabled: true
+    objectStore:
+      configuration:
+        destinationPath: s3://backups/tandoor
+        endpointURL: https://s3.example.com
+        s3Credentials:
+          accessKeyId:
+            name: tandoor-backup-s3
+            key: ACCESS_KEY_ID
+          secretAccessKey:
+            name: tandoor-backup-s3
+            key: ACCESS_SECRET_KEY
+        wal:
+          compression: gzip
+```
+
+To restore, the CNPG cluster must be created again: delete the existing `Cluster` (`kubectl delete cluster.postgresql.cnpg.io <fullname>-postgresql`; its PVCs go with it), which an uninstall alone does not do if it is annotated with `helm.sh/resource-policy: keep` (see [Retention](#retention)). Then install with `postgres.recovery` enabled. A WAL archive must start empty, so the restored cluster has to archive into a new folder:
+
+```yaml
+postgres:
+  backup:
+    objectStore:
+      # Folder the restored cluster archives to
+      serverName: <fullname>-postgresql-2
+  recovery:
+    enabled: true
+    # Folder of the backup to restore, defaults to <fullname>-postgresql
+    serverName: <fullname>-postgresql
+    # Optional point-in-time recovery
+    recoveryTarget:
+      targetTime: "2026-01-01 00:00:00+00"
+```
+
+The database holds the recipes, meal plans and users; the uploaded images are in the media volume (`persistence.media`) or the S3 bucket and need their own backup. Test the restore regularly.
+
+## Persistence and S3
+
+The media volume (`persistence.media`, `5Gi`) holds uploaded images and files. With `persistence.media.enabled: false` and no `existingClaim` it is an `emptyDir`, and the uploads are lost when the pod restarts: `helm install` prints a warning.
+
+With `s3.enabled`, Tandoor stores the media in an S3-compatible bucket instead, so set `persistence.media.enabled: false` as well: the media volume then only holds a small error file. `s3.bucketName`, `s3.accessKey` and `s3.secretAccessKey` are required; set `s3.endpointUrl` for services other than AWS and `s3.customDomain` to serve media from a CDN. Only the media goes to S3: the static files stay in the pod.
+
+```yaml
+persistence:
+  media:
+    enabled: false
+s3:
+  enabled: true
+  bucketName: tandoor
+  endpointUrl: https://s3.example.com
+  accessKey:
+    secretKeyRef: {name: tandoor-s3, key: access-key}
+  secretAccessKey:
+    secretKeyRef: {name: tandoor-s3, key: secret-access-key}
+```
+
+## Cache
+
+Tandoor keeps sessions and the cache of export downloads in Redis. The bundled Valkey requires a password: `redis.password` is generated by default, and Valkey reads the same Secret. Tandoor only takes a user and a password, and builds a URL from them. Kubernetes cannot percent-encode these values, so the user name and the password must be URL-safe: use letters and digits. The generated password has no symbols. Tandoor ignores the password without a user, so the chart sets `REDIS_USERNAME` to `redis.username`, or to `default` (the user of the bundled Valkey) as soon as a password is configured.
+
+With your own password, set `valkey.auth.usersExistingSecret` and `valkey.auth.aclUsers.default.passwordKey` to the Secret and key of `redis.password`: rendering fails with the values to set if they differ. The Secret of `redis.password.value` is `<fullname>-redis` with the key `password`. For an external server set `redis.host` and `valkey.enabled: false`; nothing is generated then. With `valkey.enabled: false` and no `redis.host`, Tandoor falls back to a cache in each Gunicorn worker: this works, but export downloads return `404` when another worker serves them.
+
+The admin page `/system/` connects to Redis without credentials and returns `500` against a Valkey with authentication (an upstream bug); the other pages are not affected.
+
+## AI
+
+`ai.enabled` turns on the AI features of Tandoor. The AI providers, models and API keys are configured in the Tandoor UI, not in the chart: the chart only sets the limits (`ai.creditsMonthly`, `ai.rateLimit`, `ai.allowedUrls`). `ai.localModelCostMap` makes litellm use its bundled price map instead of fetching it from GitHub in every process on start, which helps in clusters without internet access.
+
+## Single sign-on
+
+Tandoor logs users in through OpenID Connect providers, e.g. Keycloak, Authentik, Zitadel, Google, Microsoft Entra ID or GitLab. Each entry of `sso.providers` is one provider, keyed by its allauth `provider_id`; only the client ID and the client secret are secret settings:
+
+```yaml
+sso:
+  enabled: true
+  providers:
+    keycloak:
+      name: Company SSO
+      serverUrl: https://sso.example.com/realms/example
+      settings:
+        scope: [openid, profile, email]
+        oauth_pkce_enabled: true
+      clientId:
+        secretKeyRef: {name: tandoor-sso, key: keycloak-client-id}
+      clientSecret:
+        secretKeyRef: {name: tandoor-sso, key: keycloak-client-secret}
+    google:
+      name: Google
+      serverUrl: https://accounts.google.com
+      clientId:
+        value: 1234.apps.googleusercontent.com
+      clientSecret:
+        secretKeyRef: {name: tandoor-sso, key: google-client-secret}
+env:
+  ENABLE_SIGNUP: "1"
+```
+
+```bash
+kubectl create secret generic tandoor-sso --from-literal=keycloak-client-id=tandoor --from-literal=keycloak-client-secret='<client secret>' --from-literal=google-client-secret='<client secret>'
+```
+
+- **Keys:** `serverUrl` is the issuer URL; allauth reads `<serverUrl>/.well-known/openid-configuration`. `name` is the label of the login button and defaults to the key. `settings` takes further [allauth app settings](https://docs.allauth.org/en/latest/socialaccount/providers/openid_connect.html), e.g. `scope`, `oauth_pkce_enabled` or `token_auth_method`.
+- **Callback URL:** register `https://<host>/accounts/oidc/<key>/login/callback/` at the provider, e.g. `https://recipes.example.com/accounts/oidc/keycloak/login/callback/`. allauth stores linked accounts under the key, so never change it.
+- **Order:** allauth sorts the login buttons by `name` (which defaults to the key), upper case before lower case.
+- **Sign-up:** a new user can only sign in with SSO if sign-up is enabled: set `env.ENABLE_SIGNUP: "1"`. Without it only users that already exist (and are linked, e.g. by the same email address) can sign in.
+- **Secrets:** the chart passes the client ID and secret as `SSO_<n>_CLIENT_ID` and `SSO_<n>_CLIENT_SECRET` (`<n>` counts the providers from 0 in the sorted order of their keys, upper case before lower case) and builds `SOCIALACCOUNT_PROVIDERS` with `$(SSO_<n>_CLIENT_ID)` and `$(SSO_<n>_CLIENT_SECRET)`. Kubernetes inserts them without escaping, and Tandoor parses the result as a Python literal or, if that fails, as JSON after replacing every `'` with `"`. The client ID and secret must therefore not contain `"`, `'`, `\` or line breaks (watch for the trailing newline of a Secret created with `--from-file`). Rendering fails for such a `value`, but a value read from a Secret with `secretKeyRef` is not checked: a bad one makes Tandoor fail to start. For the same reason a `name` or a string in `settings` with `'` is escaped by the chart, but other quote characters in them are your responsibility. A `value` is stored in the Secret `<fullname>-sso` under `<key>-client-id` and `<key>-client-secret`.
+- **Other providers:** for providers that do not speak OpenID Connect, e.g. GitHub, set the whole configuration yourself: `env.SOCIALACCOUNT_PROVIDERS` (with `valueFrom` for a Secret with the JSON) replaces the chart's JSON, and `env.SOCIAL_PROVIDERS` the list of provider apps, e.g. `allauth.socialaccount.providers.github`. `sso.providers` is ignored then. See the [Tandoor docs](https://docs.tandoor.dev/features/authentication/).
+
+## Exposing Tandoor
+
+- Tandoor accepts uploads and imports of up to 512 MB. Ingress controllers limit the request body (ingress-nginx: 1 MB by default), so raise the limit, e.g. `nginx.ingress.kubernetes.io/proxy-body-size: 512m`.
+- `metrics.enabled` serves Prometheus metrics at `/metrics`. The endpoint has no authentication and is reachable through the Ingress or HTTPRoute like every other path. Scrape it through the Service (`serviceMonitor.enabled`) and block it on the public host, e.g. for ingress-nginx with the annotation `nginx.ingress.kubernetes.io/configuration-snippet: 'if ($request_uri ~ "^/metrics") { return 404; }'` (if your controller allows snippets). The chart adds a backend to every `httpRoute.rules` entry, so for an HTTPRoute block the path at the gateway.
+
+## Known issues
+
+- On nodes booted with `ipv6.disable=1`, nginx cannot bind `[::]:8080` (hard-coded in the image) and does not listen at all, but the pod keeps running. Use a node with IPv6 enabled.
+- The logs contain harmless messages: an nginx alert about its error log, a warning about the `user` directive and `chmod: Operation not permitted`.
+- The `Secure` flag of the cookies cannot be set.
+- `/system/` returns `500` with Valkey authentication (see [Cache](#cache)), and a Valkey outage makes most requests return `500`.
+- nginx starts one worker per CPU of the node (about 1 MiB each); it cannot be configured.
+- The memory limit (`1536Mi`) is below the peak of four parallel uploads of 48 MP photos (about 1640 MiB), which can get the container OOM-killed. One upload (about 860 MiB) fits. Raise `resources.limits.memory` if users upload in parallel.
+- `/tmp` holds about twice the size of every upload in flight and of an import: imports over about 250 MB exceed `tmpSizeLimit` (`512Mi`) and evict the pod. Raise `tmpSizeLimit` (about 1 GiB for a 512 MB import).
+- Export zips stay cached in Valkey for 10 minutes. The bundled Valkey caps its memory at `200mb` (`valkey.extraConfig`) with a `256Mi` limit; raise both for large libraries.
+- `/setup/` returns `500` as soon as a user exists (an upstream bug); use it only for the first user.
+- `env.ALLOWED_HOSTS` must keep `$(POD_IP),[$(POD_IP)]`, and booleans in `env` must be `0` or `1` (see above).
+
+{{ template "chart.valuesSectionMd" . }}
+
+{{ template "helm-docs.versionFooter" . }}

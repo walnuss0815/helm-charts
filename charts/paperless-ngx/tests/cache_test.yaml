@@ -16,7 +16,7 @@ tests:
             name: REDIS_PASSWORD
             valueFrom:
               secretKeyRef:
-                name: test-paperless-ngx-redis-password-generated
+                name: test-paperless-ngx-valkey-password
                 key: password
         template: deployment.yaml
       - contains:
@@ -41,7 +41,7 @@ tests:
         template: generated-secrets.yaml
         documentSelector:
           path: spec.target.name
-          value: test-paperless-ngx-redis-password-generated
+          value: test-paperless-ngx-valkey-password
 
   - it: PAPERLESS_REDIS comes after the variables it composes
     template: deployment.yaml
@@ -95,7 +95,7 @@ tests:
       - containsDocument:
           kind: ExternalSecret
           apiVersion: external-secrets.io/v1
-          name: test-paperless-ngx-redis-password-generated
+          name: test-paperless-ngx-valkey-password
         not: true
         template: generated-secrets.yaml
 
@@ -121,7 +121,7 @@ tests:
     template: deployment.yaml
     asserts:
       - failedTemplate:
-          errorMessage: 'valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to "test-paperless-ngx-redis-password" (got "test-paperless-ngx-redis-password-generated")'
+          errorMessage: 'valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to "test-paperless-ngx-redis-password" (got "test-paperless-ngx-valkey-password")'
 
   - it: a mismatch of the password key fails
     set:
@@ -178,7 +178,7 @@ tests:
       - containsDocument:
           kind: ExternalSecret
           apiVersion: external-secrets.io/v1
-          name: test-paperless-ngx-redis-password-generated
+          name: test-paperless-ngx-valkey-password
         not: true
         template: generated-secrets.yaml
 

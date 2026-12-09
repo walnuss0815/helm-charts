@@ -23,13 +23,13 @@ PAPERLESS_SECRET_KEY was generated. Read it with:
 {{- if include "paperless-ngx.redisPasswordGenerated" . }}
 
 The Redis password was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "paperless-ngx.generatedSecretName" (dict "root" $ "purpose" "redis-password") }} -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "paperless-ngx.generatedSecretName" (dict "root" $ "purpose" "valkey-password") }} -o jsonpath='{.data.password}' | base64 -d
 {{- end }}
 {{- if .Values.webdav.enabled }}
 {{- $pw := (.Values.webdav.user | default dict).password | default dict }}
 {{- if and $pw.generate (not $pw.value) (not ($pw.secretKeyRef | default dict).name) }}
 
 The WebDAV password was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "paperless-ngx.webdav.fullname" . }}-password-generated -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "paperless-ngx.webdav.fullname" . }}-password -o jsonpath='{.data.password}' | base64 -d
 {{- end }}
 {{- end }}

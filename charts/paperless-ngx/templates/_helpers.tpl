@@ -117,11 +117,12 @@ Usage: include "paperless-ngx.secretGenerated" .Values.x
 {{- end }}
 
 {{/*
-Name of the Secret, Password and ExternalSecret generated for a purpose.
-Usage: include "paperless-ngx.generatedSecretName" (dict "root" $ "purpose" "bootstrap-admin")
+Name of the Secret, Password and ExternalSecret generated for a purpose:
+<fullname>-<purpose>.
+Usage: include "paperless-ngx.generatedSecretName" (dict "root" $ "purpose" "secret-key")
 */}}
 {{- define "paperless-ngx.generatedSecretName" -}}
-{{ include "paperless-ngx.fullname" .root }}-{{ .purpose }}-generated
+{{ include "paperless-ngx.fullname" .root }}-{{ .purpose }}
 {{- end }}
 
 {{/*
@@ -425,7 +426,7 @@ Name of the chart-managed Secret with the Redis `password` and `username`.
 valueFrom.secretKeyRef of REDIS_PASSWORD and REDIS_USERNAME.
 */}}
 {{- define "paperless-ngx.redisPasswordRef" -}}
-{{- include "paperless-ngx.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "paperless-ngx.redisPasswordName" .) "generatedName" (include "paperless-ngx.generatedSecretName" (dict "root" . "purpose" "redis-password"))) }}
+{{- include "paperless-ngx.secretKeyRef" (dict "root" . "secret" .Values.redis.password "path" "redis.password" "key" "password" "managedName" (include "paperless-ngx.redisPasswordName" .) "generatedName" (include "paperless-ngx.generatedSecretName" (dict "root" . "purpose" "valkey-password"))) }}
 {{- end }}
 
 {{- define "paperless-ngx.redisUsernameRef" -}}
@@ -471,7 +472,7 @@ Name of the webdav subchart Service and Secrets, as the subchart computes it.
 {{/*
 valueFrom.secretKeyRef of the API key the embeddings subchart uses: the
 user's Secret, else the subchart-managed Secret `<embeddings fullname>`, else
-the generated Secret `<embeddings fullname>-api-key-generated`, as the
+the generated Secret `<embeddings fullname>-api-key`, as the
 subchart resolves `auth.apiKey`.
 */}}
 {{- define "paperless-ngx.embeddingsApiKeyRef" -}}
@@ -486,7 +487,7 @@ secretKeyRef:
   name: {{ $fullname }}
   key: api-key
   {{- else }}
-  name: {{ $fullname }}-api-key-generated
+  name: {{ $fullname }}-api-key
   key: api-key
   {{- end }}
 {{- end }}

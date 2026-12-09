@@ -167,7 +167,7 @@ workload template.
 {{- if $auth.enabled -}}
 {{- $pw := .Values.redis.password -}}
 {{- $ref := $pw.secretKeyRef | default dict -}}
-{{- $wantName := include "paperless-ngx.generatedSecretName" (dict "root" . "purpose" "redis-password") -}}
+{{- $wantName := include "paperless-ngx.generatedSecretName" (dict "root" . "purpose" "valkey-password") -}}
 {{- $wantKey := "password" -}}
 {{- if $ref.name -}}
 {{- $wantName = tpl (toString $ref.name) . -}}

@@ -306,7 +306,7 @@ tests:
       namespace: docs
     set:
       fullnameOverride: paperless
-      valkey.auth.usersExistingSecret: paperless-redis-password-generated
+      valkey.auth.usersExistingSecret: paperless-valkey-password
     template: deployment.yaml
     asserts:
       - contains:

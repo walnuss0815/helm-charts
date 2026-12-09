@@ -6655,6 +6655,31 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/postgres-0.1.1/postgres-0.1.1.tgz
     version: 0.1.1
+  tandoor:
+  - apiVersion: v2
+    appVersion: 2.7.8
+    created: "2026-12-09T15:31:03.668124747Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.0
+    description: A Helm chart for Tandoor Recipes, a recipe manager, meal planner
+      and shopping list
+    digest: 0e07658b8fecdb9fc5a0bca417da884104c570b6e2d5304d2ec111a6bf360546
+    home: https://tandoor.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tandoor
+    sources:
+    - https://github.com/TandoorRecipes/recipes
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tandoor-0.1.0/tandoor-0.1.0.tgz
+    version: 0.1.0
   text-embeddings-inference:
   - apiVersion: v2
     appVersion: cpu-1.9.4
@@ -7405,4 +7430,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-09T15:13:43.67933664Z"
+generated: "2026-12-09T15:31:03.668797794Z"

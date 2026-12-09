@@ -39,16 +39,16 @@ None. The pod needs a StorageClass that provisions volumes: the default one, or 
 
 ## Value shapes
 
-### Secret objects
+### Secret settings
 
-A secret object has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
+A secret setting has the keys `generate` (only where the values table shows a generated default), `value` and `secretKeyRef` (`name` and `key`). The first one that is set wins:
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
 
-This chart has one secret object, `immich.apiKeys`, with no `generate`: an API key comes from Immich. If neither is set and `library` or `watcher` is in `modes`, rendering fails and names the key and the options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
+This chart has one secret setting, `immich.apiKeys`, with no `generate`: an API key comes from Immich. If neither is set and `library` or `watcher` is in `modes`, rendering fails and names the key and the options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
-The optimizer reads its API keys from a file, so the chart mounts the Secret key at `/etc/immich-optimizer/secrets/api-keys` and sets `IO_IMMICH_API_KEY_FILE` to it. The chart-managed Secret is `<fullname>` with the key `api-keys`. Setting `IO_IMMICH_API_KEY_FILE` in `env` replaces the chart's mount (and the chart-managed Secret is not rendered), and the file wins over `env.IO_IMMICH_API_KEY` upstream.
+The optimizer reads its API keys from a file, so the chart mounts the Secret key at `/etc/immich-optimizer/secrets/api-keys` and sets `IO_IMMICH_API_KEY_FILE` to it. The chart-managed Secret is `<fullname>-immich` with the key `api-keys`. Setting `IO_IMMICH_API_KEY_FILE` in `env` replaces the chart's mount (and the chart-managed Secret is not rendered), and the file wins over `env.IO_IMMICH_API_KEY` upstream.
 
 ### Probes
 

@@ -21,7 +21,7 @@ A Helm chart for Tandoor Recipes, a recipe manager, meal planner and shopping li
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://valkey.io/valkey-helm/ | valkey | 1.1.0 |
+| https://valkey.io/valkey-helm/ | valkey | 1.1.1 |
 
 [Tandoor Recipes](https://github.com/TandoorRecipes/recipes) 2.x manages recipes, meal plans and shopping lists. The chart runs it as a single pod with a bundled CloudNativePG database and Valkey. S3 media storage, SMTP, OpenID Connect single sign-on and Prometheus metrics are optional.
 

@@ -1,0 +1,509 @@
+suite: chart
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - service.yaml
+  - httproute.yaml
+  - NOTES.txt
+  - tests/test-connection.yaml
+tests:
+  - it: defaults
+    template: deployment.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-tandoor
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: server
+      - equal:
+          path: spec.template.metadata.labels["app.kubernetes.io/component"]
+          value: server
+      - equal:
+          path: spec.template.spec.containers[0].ports[0]
+          value:
+            name: http
+            containerPort: 8080
+            protocol: TCP
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 30
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 1000
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 640Mi
+            limits:
+              cpu: "3"
+              memory: 1536Mi
+
+  - it: service selects the server pods only
+    template: service.yaml
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: server
+      - equal:
+          path: spec.ports[0].port
+          value: 80
+      - equal:
+          path: spec.ports[0].targetPort
+          value: http
+
+  - it: probes
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /static/vue3/manifest.json
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /static/vue3/manifest.json
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe
+          value:
+            httpGet:
+              path: /account/login/
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+
+  - it: null disables a probe, an empty object does not
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      livenessProbe: null
+      readinessProbe: {}
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /account/login/
+
+  - it: chart env
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TANDOOR_PORT
+            value: "8080"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HOME
+            value: /tmp
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GUNICORN_WORKERS
+            value: "2"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PYTHON_CPU_COUNT
+            valueFrom:
+              resourceFieldRef:
+                resource: limits.cpu
+                divisor: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLAUTH_TRUSTED_PROXY_COUNT
+            value: "1"
+
+  - it: pod ip is defined before the allowed hosts that use it
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[4].name
+          value: POD_IP
+      - equal:
+          path: spec.template.spec.containers[0].env[5].name
+          value: ALLOWED_HOSTS
+
+  - it: env replaces a chart variable
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      env:
+        GUNICORN_WORKERS: 3
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GUNICORN_WORKERS
+            value: "3"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GUNICORN_WORKERS
+            value: "2"
+
+  - it: env replaces the pod ip and keeps it before the allowed hosts
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      env:
+        POD_IP: 10.0.0.1
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: POD_IP
+            value: 10.0.0.1
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "POD_IP")]
+          value:
+            name: POD_IP
+            value: 10.0.0.1
+
+  - it: allowed hosts
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_HOSTS
+            value: "test-tandoor,test-tandoor.apps,test-tandoor.apps.svc,test-tandoor.apps.svc.cluster.local,localhost,127.0.0.1,[::1],$(POD_IP),[$(POD_IP)]"
+
+  - it: allowed hosts with an ingress
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      ingress:
+        enabled: true
+        hosts:
+          - host: tandoor.example.com
+            paths:
+              - path: /
+          - host: "*.example.org"
+            paths:
+              - path: /
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_HOSTS
+            value: "test-tandoor,test-tandoor.apps,test-tandoor.apps.svc,test-tandoor.apps.svc.cluster.local,tandoor.example.com,.example.org,localhost,127.0.0.1,[::1],$(POD_IP),[$(POD_IP)]"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLAUTH_TRUSTED_PROXY_COUNT
+            value: "2"
+
+  - it: allowed hosts with an httpRoute
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      httpRoute:
+        enabled: true
+        hostnames:
+          - "{{ .Release.Name }}.example.com"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLOWED_HOSTS
+            value: "test-tandoor,test-tandoor.apps,test-tandoor.apps.svc,test-tandoor.apps.svc.cluster.local,test.example.com,localhost,127.0.0.1,[::1],$(POD_IP),[$(POD_IP)]"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALLAUTH_TRUSTED_PROXY_COUNT
+            value: "2"
+
+  - it: a disabled ingress does not add its default host
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "ALLOWED_HOSTS")].value
+          value: "test-tandoor,test-tandoor.apps,test-tandoor.apps.svc,test-tandoor.apps.svc.cluster.local,localhost,127.0.0.1,[::1],$(POD_IP),[$(POD_IP)]"
+
+  - it: env replaces the allowed hosts
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      env:
+        ALLOWED_HOSTS: a.example.com
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == "ALLOWED_HOSTS")].value
+          value: a.example.com
+
+  - it: nginx config init container
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: nginx-config
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "nginx-config")].image
+          value: ghcr.io/tandoorrecipes/recipes:2.7.8
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "nginx-config")].command
+          value: [cp, -R, /opt/recipes/http.d/., /dst/]
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "nginx-config")].volumeMounts
+          value:
+            - name: http-d
+              mountPath: /dst
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "nginx-config")].securityContext
+          value:
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+            allowPrivilegeEscalation: false
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "nginx-config")].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+
+  - it: initContainers rendered with tpl after the chart's own
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      initContainers:
+        - name: x
+          image: "{{ .Release.Name }}"
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "x")].image
+          value: test
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: nginx-config
+      - equal:
+          path: spec.template.spec.initContainers[-1:].name
+          value: x
+
+  - it: replicaCount above 1 fails
+    template: deployment.yaml
+    set:
+      replicaCount: 2
+    asserts:
+      - failedTemplate:
+          errorMessage: "replicaCount must be 1: Tandoor runs database migrations on every start and keeps media on a ReadWriteOnce volume"
+
+  - it: tandoor port cannot be overridden
+    template: deployment.yaml
+    set:
+      env:
+        TANDOOR_PORT: "9000"
+    asserts:
+      - failedTemplate:
+          errorMessage: "env.TANDOOR_PORT is not supported: the container port, the Service and the probes use 8080"
+
+  - it: notes
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl port-forward --namespace apps svc/test-tandoor 8080:80"
+      - matchRegexRaw:
+          pattern: "http://localhost:8080/setup/"
+      - notMatchRegexRaw:
+          pattern: "env.ALLOWED_HOSTS"
+
+  - it: notes warn about allowed hosts without pod ip
+    template: NOTES.txt
+    set:
+      env:
+        ALLOWED_HOSTS: a.example.com
+    asserts:
+      - matchRegexRaw:
+          pattern: 'env.ALLOWED_HOSTS must keep \$\(POD_IP\),\[\$\(POD_IP\)\]'
+
+  - it: notes do not warn when allowed hosts keep the pod ip
+    template: NOTES.txt
+    set:
+      env:
+        ALLOWED_HOSTS: "a.example.com,$(POD_IP),[$(POD_IP)]"
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "env.ALLOWED_HOSTS"
+
+  - it: notes do not warn about allowed hosts from a secret
+    template: NOTES.txt
+    set:
+      env:
+        ALLOWED_HOSTS:
+          secretKeyRef:
+            name: hosts
+            key: list
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "env.ALLOWED_HOSTS"
+
+  - it: test pod
+    template: tests/test-connection.yaml
+    documentSelector:
+      path: kind
+      value: Pod
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: busybox:1.38.0
+      - equal:
+          path: spec.containers[0].args
+          value: [-q, -O, /dev/null, -T, "10", "http://test-tandoor:80/account/login/"]
+      - notExists:
+          path: metadata.labels["app.kubernetes.io/component"]
+      - equal:
+          path: spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.containers[0].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+
+  - it: priorityClassName, topologySpreadConstraints and service annotations
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      priorityClassName: high
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].maxSkew
+          value: 1
+
+  - it: service annotations
+    template: service.yaml
+    documentSelector:
+      path: kind
+      value: Service
+    set:
+      service.annotations: {a: b}
+    asserts:
+      - equal:
+          path: metadata.annotations.a
+          value: b
+
+  - it: httpRoute passes the rules through and renders hostnames with tpl
+    template: httproute.yaml
+    documentSelector:
+      path: kind
+      value: HTTPRoute
+    set:
+      httpRoute:
+        enabled: true
+        hostnames:
+          - "{{ .Release.Name }}.example.com"
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /
+            timeouts:
+              request: 60s
+    asserts:
+      - equal:
+          path: spec.hostnames[0]
+          value: test.example.com
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value:
+            name: test-tandoor
+            port: 80
+            weight: 1
+      - equal:
+          path: spec.rules[0].timeouts.request
+          value: 60s

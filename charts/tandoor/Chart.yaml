@@ -1,0 +1,15 @@
+apiVersion: v2
+name: tandoor
+description: A Helm chart for Tandoor Recipes, a recipe manager, meal planner and shopping list
+type: application
+home: https://tandoor.dev
+sources:
+  - https://github.com/TandoorRecipes/recipes
+  - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
+version: 0.1.0
+# renovate: image=ghcr.io/tandoorrecipes/recipes
+appVersion: "2.7.8"
+maintainers:
+  - name: walnuss0815
+    email: walnuss0815@gmail.com
+    url: https://github.com/walnuss0815

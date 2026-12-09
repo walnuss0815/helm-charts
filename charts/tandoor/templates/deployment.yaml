@@ -1,0 +1,174 @@
+{{- include "tandoor.validateValues" . }}
+{{- $env := .Values.env | default dict }}
+{{- /* Chart variables in render order: a variable that uses $(VAR) comes after the variable it references */}}
+{{- $chartEnv := list
+  (dict "name" "TANDOOR_PORT" "value" "8080")
+  (dict "name" "HOME" "value" "/tmp")
+  (dict "name" "GUNICORN_WORKERS" "value" "2")
+  (dict "name" "PYTHON_CPU_COUNT" "valueFrom" (dict "resourceFieldRef" (dict "resource" "limits.cpu" "divisor" "1")))
+  (dict "name" "POD_IP" "valueFrom" (dict "fieldRef" (dict "fieldPath" "status.podIP")))
+  (dict "name" "ALLOWED_HOSTS" "value" (printf "%s,$(POD_IP),[$(POD_IP)]" (include "tandoor.allowedHosts" .)))
+  (dict "name" "ALLAUTH_TRUSTED_PROXY_COUNT" "value" (ternary "2" "1" (or .Values.ingress.enabled .Values.httpRoute.enabled)))
+}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tandoor.fullname" . }}
+  labels:
+    {{- include "tandoor.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # A new pod would wait for the ReadWriteOnce media volume held by the old one
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "tandoor.serverSelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "tandoor.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "tandoor.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      enableServiceLinks: false
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        # The root filesystem is read-only and boot.sh renders nginx's
+        # Recipes.conf into http.d: start with the upstream files copied there
+        - name: nginx-config
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - cp
+            - -R
+            - /opt/recipes/http.d/.
+            - /dst/
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+          volumeMounts:
+            - name: http-d
+              mountPath: /dst
+        {{- with .Values.initContainers }}
+        {{- tpl (toYaml .) $ | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            {{- /* Kubernetes expands $(POD_IP) only if POD_IP is defined above */}}
+            {{- with pick $env "POD_IP" }}
+            {{- include "tandoor.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+            {{- range $chartEnv }}
+            {{- if not (hasKey $env .name) }}
+            - name: {{ .name }}
+              {{- if .valueFrom }}
+              valueFrom:
+                {{- toYaml .valueFrom | nindent 16 }}
+              {{- else }}
+              value: {{ .value | quote }}
+              {{- end }}
+            {{- end }}
+            {{- end }}
+            {{- with omit $env "POD_IP" }}
+            {{- include "tandoor.env" (dict "env" . "root" $) | nindent 12 }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: staticfiles
+              mountPath: /opt/recipes/staticfiles
+            - name: http-d
+              mountPath: /opt/recipes/http.d
+            - name: media
+              mountPath: /opt/recipes/mediafiles
+            {{- with .Values.volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          {{- include "tandoor.emptyDir" .Values.tmpSizeLimit | nindent 10 }}
+        - name: staticfiles
+          {{- include "tandoor.emptyDir" "160Mi" | nindent 10 }}
+        - name: http-d
+          {{- include "tandoor.emptyDir" "1Mi" | nindent 10 }}
+        - name: media
+          {{- include "tandoor.volumeSource" (dict "root" $ "name" "media" "shared" false) | nindent 10 }}
+        {{- with .Values.volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

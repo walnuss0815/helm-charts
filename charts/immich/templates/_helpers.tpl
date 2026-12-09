@@ -519,3 +519,22 @@ Mount path of the database CA certificate.
 {{- define "immich.databaseCaPath" -}}
 /etc/immich/db-ca
 {{- end }}
+
+{{/*
+Name of the optimizer subchart's Service and Deployment: the fullname logic
+of the subchart with its alias as chart name. Parent templates cannot include
+the subchart helper because .Chart.Name and .Values differ.
+*/}}
+{{- define "immich.optimizerFullname" -}}
+{{- $o := .Values.optimizer -}}
+{{- if $o.fullnameOverride }}
+{{- $o.fullnameOverride | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- $name := default "optimizer" $o.nameOverride }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- else }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+{{- end }}

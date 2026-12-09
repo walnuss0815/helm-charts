@@ -1,0 +1,12 @@
+# The upload optimizer in proxy mode in front of the server: the default
+# upstream is the Service of the server. kind has no ReadWriteMany storage,
+# so the media and model cache volumes use the workaround of base-values.yaml.
+optimizer:
+  enabled: true
+
+persistence:
+  media:
+    accessModes:
+      - ReadWriteOnce
+  modelCache:
+    enabled: false

@@ -1,0 +1,342 @@
+suite: optimizer
+release:
+  name: test
+templates:
+  - server-deployment.yaml
+  - NOTES.txt
+  - configmap-env.yaml
+  - secret.yaml
+  - configmap-config-file.yaml
+  - charts/optimizer/templates/deployment.yaml
+  - charts/optimizer/templates/service.yaml
+  - charts/optimizer/templates/ingress.yaml
+  - charts/optimizer/templates/secret.yaml
+  - charts/optimizer/templates/configmap-tasks.yaml
+tests:
+  - it: does not load the subchart by default
+    set:
+      optimizer.modes: [bogus]
+    template: server-deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: renders the optimizer Deployment with the Service of the server as upstream
+    set:
+      optimizer.enabled: true
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: metadata.name
+          value: test-optimizer
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_IMMICH_URL
+            value: http://test-immich:2283
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_MODE
+            value: proxy
+
+  - it: the default upstream is the Service of the server
+    set:
+      optimizer.enabled: true
+    release:
+      name: photos-immich
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_IMMICH_URL
+            value: http://photos-immich:2283
+
+  - it: renders the Ingress of the subchart
+    set:
+      optimizer.enabled: true
+      optimizer.ingress.enabled: true
+    template: charts/optimizer/templates/ingress.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-optimizer
+
+  - it: renders the Service of the subchart
+    set:
+      optimizer.enabled: true
+    template: charts/optimizer/templates/service.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-optimizer
+
+  - it: library mode takes the API keys of the optimizer
+    set:
+      optimizer.enabled: true
+      optimizer.modes: [proxy, library]
+      optimizer.immich.apiKeys.value: abcdefghijkl
+    template: charts/optimizer/templates/secret.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-optimizer-immich
+
+  - it: the subchart schema rejects an unknown mode
+    set:
+      optimizer.enabled: true
+      optimizer.modes: [bogus]
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/modes/0': value must be one of"
+
+  - it: the subchart schema rejects an unknown key
+    set:
+      optimizer.enabled: true
+      optimizer.foo: bar
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "additional propert(y|ies) 'foo' not allowed"
+
+  - it: the subchart accepts the values of ci/optimizer-values.yaml
+    values:
+      - ../ci/optimizer-values.yaml
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: nameOverride with the default upstream fails
+    set:
+      optimizer.enabled: true
+      nameOverride: photos
+      valkey.enabled: false
+      redis.host: redis
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "optimizer.immich.url still uses its default expression, which does not account for nameOverride: set it to the Service of the server, http://test-photos:2283"
+
+  - it: fullnameOverride with the default upstream fails
+    set:
+      optimizer.enabled: true
+      fullnameOverride: photos
+      valkey.enabled: false
+      redis.host: redis
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "optimizer.immich.url still uses its default expression, which does not account for fullnameOverride: set it to the Service of the server, http://photos:2283"
+
+  - it: a changed server.service.port with the default upstream fails
+    set:
+      optimizer.enabled: true
+      server.service.port: 8080
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "optimizer.immich.url still uses its default expression, which does not account for server.service.port: set it to the Service of the server, http://test-immich:8080"
+
+  - it: the hint combines nameOverride and the port
+    set:
+      optimizer.enabled: true
+      nameOverride: photos
+      server.service.port: 8080
+      valkey.enabled: false
+      redis.host: redis
+    template: server-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "http://test-photos:8080"
+
+  - it: an own optimizer.immich.url renders with fullnameOverride
+    set:
+      optimizer.enabled: true
+      fullnameOverride: photos
+      optimizer.immich.url: http://photos:2283
+      valkey.enabled: false
+      redis.host: redis
+    template: charts/optimizer/templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: IO_IMMICH_URL
+            value: http://photos:2283
+
+  - it: the overrides are fine while the optimizer is off
+    set:
+      server.service.port: 8080
+    template: server-deployment.yaml
+    asserts:
+      - isKind:
+          of: Deployment
+
+  - it: NOTES show only the address of the server while the optimizer is off
+    release:
+      name: test
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "^Immich is served at:\n  http://test-immich.photos.svc:2283 \\(inside the cluster\\)"
+      - notMatchRegexRaw:
+          pattern: "Optimizer"
+
+  - it: NOTES name the Service of the optimizer inside the cluster
+    set:
+      optimizer.enabled: true
+    release:
+      name: test
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "^Clients \\(web and phones\\) must reach Immich through the Immich Optimizer proxy, served at:\n  http://test-optimizer.photos.svc:2283 \\(inside the cluster\\)\n"
+      - matchRegexRaw:
+          pattern: "otherwise uploads bypass the optimizer"
+      - matchRegexRaw:
+          pattern: "Immich itself \\(direct address, not for clients\\) is served at:\n  http://test-immich.photos.svc:2283 \\(inside the cluster\\)"
+
+  - it: NOTES use the release name if it contains optimizer
+    set:
+      optimizer.enabled: true
+    release:
+      name: my-optimizer
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "\n  http://my-optimizer.photos.svc:2283 \\(inside the cluster\\)\n"
+
+  - it: NOTES use the release name if it contains immich
+    set:
+      optimizer.enabled: true
+    release:
+      name: immich
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "\n  http://immich-optimizer.photos.svc:2283 \\(inside the cluster\\)\n"
+
+  - it: NOTES use optimizer.fullnameOverride and optimizer.service.port
+    set:
+      optimizer.enabled: true
+      optimizer.fullnameOverride: upload
+      optimizer.service.port: 8080
+    release:
+      name: test
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "\n  http://upload.photos.svc:8080 \\(inside the cluster\\)\n"
+
+  - it: NOTES use optimizer.nameOverride
+    set:
+      optimizer.enabled: true
+      optimizer.nameOverride: upload
+    release:
+      name: test
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "\n  http://test-upload.photos.svc:2283 \\(inside the cluster\\)\n"
+
+  - it: NOTES show the host of the optimizer Ingress, not the one of the server
+    set:
+      optimizer.enabled: true
+      optimizer.ingress.enabled: true
+      optimizer.ingress.hosts:
+        - host: immich.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+      optimizer.ingress.tls:
+        - secretName: tls
+          hosts: [immich.example.com]
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "through the Immich Optimizer proxy, served at:\n  https://immich.example.com/\n"
+      - notMatchRegexRaw:
+          pattern: "optimizer.*svc:2283 \\(inside the cluster\\)"
+
+  - it: NOTES show the hostnames of the optimizer HTTPRoute before its Ingress
+    set:
+      optimizer.enabled: true
+      optimizer.httpRoute.enabled: true
+      optimizer.httpRoute.hostnames: ["{{ .Release.Name }}.example.com"]
+      optimizer.ingress.enabled: true
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "through the Immich Optimizer proxy, served at:\n  http://test.example.com\n"
+      - notMatchRegexRaw:
+          pattern: "chart-example.local"
+
+  - it: NOTES list the fallback route of the server as the direct address
+    set:
+      optimizer.enabled: true
+      optimizer.ingress.enabled: true
+      optimizer.ingress.hosts:
+        - host: immich.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+      server.ingress.enabled: true
+      server.ingress.hosts:
+        - host: direct.example.com
+          paths:
+            - path: /
+              pathType: Prefix
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "served at:\n  http://immich.example.com/\n"
+      - matchRegexRaw:
+          pattern: "Immich itself \\(direct address, not for clients\\) is served at:\n  http://direct.example.com\n"
+
+  - it: NOTES without proxy keep the text and remind of the proxy for library mode
+    set:
+      optimizer.enabled: true
+      optimizer.modes: [library]
+      optimizer.immich.apiKeys.value: abcdefghijkl
+    release:
+      name: test
+      namespace: photos
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "^Immich is served at:\n  http://test-immich.photos.svc:2283 \\(inside the cluster\\)"
+      - notMatchRegexRaw:
+          pattern: "optimizer.photos.svc"
+      - matchRegexRaw:
+          pattern: "Clients that back up with the Immich app must reach Immich through the proxy, otherwise converted photos are uploaded again: add proxy to optimizer.modes"
+
+  - it: NOTES without proxy and library add no reminder
+    set:
+      optimizer.enabled: true
+      optimizer.modes: [watcher]
+      optimizer.immich.apiKeys.value: abcdefghijkl
+      optimizer.persistence.watch.enabled: true
+    template: NOTES.txt
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "add proxy to optimizer.modes"
+
+  - it: NOTES use the coalesced defaults of the subchart for its Ingress
+    set:
+      optimizer.enabled: true
+      optimizer.ingress.enabled: true
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "through the Immich Optimizer proxy, served at:\n  http://chart-example.local/\n"

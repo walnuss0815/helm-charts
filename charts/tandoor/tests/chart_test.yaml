@@ -299,6 +299,9 @@ tests:
 
   - it: nginx config init container
     template: deployment.yaml
+    # A fixed appVersion keeps the test independent of the release
+    chart:
+      appVersion: "1.2.3"
     documentSelector:
       path: kind
       value: Deployment
@@ -308,7 +311,7 @@ tests:
           value: nginx-config
       - equal:
           path: spec.template.spec.initContainers[?(@.name == "nginx-config")].image
-          value: ghcr.io/tandoorrecipes/recipes:2.7.8
+          value: ghcr.io/tandoorrecipes/recipes:1.2.3
       - equal:
           path: spec.template.spec.initContainers[?(@.name == "nginx-config")].command
           value: [cp, -R, /opt/recipes/http.d/., /dst/]

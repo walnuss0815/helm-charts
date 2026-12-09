@@ -1,0 +1,572 @@
+suite: features
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - servicemonitor.yaml
+  - service.yaml
+  - NOTES.txt
+tests:
+  - it: smtp is off by default
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'EMAIL_HOST')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'EMAIL_PORT')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'EMAIL_USE_TLS')]
+
+  - it: smtp renders the connection without credentials
+    set:
+      smtp.enabled: true
+      smtp.host: smtp.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST
+            value: smtp.example.com
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_PORT
+            value: "25"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_USE_TLS
+            value: "0"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_USE_SSL
+            value: "0"
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'DEFAULT_FROM_EMAIL')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'EMAIL_HOST_USER')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'EMAIL_HOST_PASSWORD')]
+        template: deployment.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-smtp
+        not: true
+        template: secret.yaml
+
+  - it: smtp useTLS and emailFrom
+    set:
+      smtp.enabled: true
+      smtp.host: smtp.example.com
+      smtp.useTLS: true
+      smtp.emailFrom: a@example.com
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_USE_TLS
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DEFAULT_FROM_EMAIL
+            value: a@example.com
+
+  - it: smtp credentials as values
+    set:
+      smtp.enabled: true
+      smtp.host: smtp.example.com
+      smtp.username.value: mailer
+      smtp.password.value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST_USER
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-smtp
+                key: username
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-smtp
+                key: password
+        template: deployment.yaml
+      - equal:
+          path: data.username
+          value: bWFpbGVy
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-smtp
+      - equal:
+          path: data.password
+          value: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-smtp
+
+  - it: smtp credentials from the user's Secret
+    set:
+      smtp.enabled: true
+      smtp.host: smtp.example.com
+      smtp.username.secretKeyRef: {name: smtp, key: user}
+      smtp.password.secretKeyRef: {name: smtp, key: pass}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST_USER
+            valueFrom:
+              secretKeyRef:
+                name: smtp
+                key: user
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: smtp
+                key: pass
+        template: deployment.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-smtp
+        not: true
+        template: secret.yaml
+
+  - it: smtp values are not stored while smtp is off
+    set:
+      smtp.password.value: pw
+    template: secret.yaml
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-smtp
+        not: true
+
+  - it: env replaces the smtp credentials
+    set:
+      smtp.enabled: true
+      smtp.host: smtp.example.com
+      smtp.password.value: pw
+      env:
+        EMAIL_HOST_PASSWORD: other
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-smtp
+        not: true
+        template: secret.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EMAIL_HOST_PASSWORD
+            value: other
+        template: deployment.yaml
+
+  - it: smtp requires a host
+    set:
+      smtp.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "smtp.host is required when smtp.enabled is true, e.g. smtp.example.com"
+
+  - it: smtp secretKeyRef needs name and key
+    set:
+      smtp.password.secretKeyRef.key: k
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "smtp.password.secretKeyRef.name is required when smtp.password.secretKeyRef.key is set"
+
+  - it: s3 is off by default
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'S3_BUCKET_NAME')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'S3_ACCESS_KEY')]
+
+  - it: s3 renders the bucket and the keys
+    set:
+      s3.enabled: true
+      s3.bucketName: recipes
+      s3.accessKey.value: ak
+      s3.secretAccessKey.value: sk
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_BUCKET_NAME
+            value: recipes
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_QUERYSTRING_AUTH
+            value: "1"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-s3
+                key: access-key
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_SECRET_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-s3
+                key: secret-access-key
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'S3_REGION_NAME')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'S3_ENDPOINT_URL')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'S3_CUSTOM_DOMAIN')]
+        template: deployment.yaml
+      - equal:
+          path: data.access-key
+          value: YWs=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-s3
+      - equal:
+          path: data.secret-access-key
+          value: c2s=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-s3
+
+  - it: s3 optional settings
+    set:
+      s3.enabled: true
+      s3.bucketName: recipes
+      s3.regionName: eu-central-1
+      s3.endpointUrl: https://s3.example.com
+      s3.customDomain: cdn.example.com
+      s3.querystringAuth: false
+      s3.accessKey.secretKeyRef: {name: s3, key: ak}
+      s3.secretAccessKey.secretKeyRef: {name: s3, key: sk}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_REGION_NAME
+            value: eu-central-1
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_ENDPOINT_URL
+            value: https://s3.example.com
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_CUSTOM_DOMAIN
+            value: cdn.example.com
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_QUERYSTRING_AUTH
+            value: "0"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: S3_ACCESS_KEY
+            valueFrom:
+              secretKeyRef:
+                name: s3
+                key: ak
+        template: deployment.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-s3
+        not: true
+        template: secret.yaml
+
+  - it: s3 requires a bucket
+    set:
+      s3.enabled: true
+      s3.accessKey.value: ak
+      s3.secretAccessKey.value: sk
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "s3.bucketName is required when s3.enabled is true"
+
+  - it: s3 requires the access key
+    set:
+      s3.enabled: true
+      s3.bucketName: recipes
+      s3.secretAccessKey.value: sk
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "s3.accessKey is required: set s3.accessKey.value or s3.accessKey.secretKeyRef.name and .key"
+
+  - it: s3 requires the secret access key
+    set:
+      s3.enabled: true
+      s3.bucketName: recipes
+      s3.accessKey.value: ak
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "s3.secretAccessKey is required: set s3.secretAccessKey.value or s3.secretAccessKey.secretKeyRef.name and .key"
+
+  - it: s3 values are not stored while s3 is off
+    set:
+      s3.accessKey.value: ak
+    template: secret.yaml
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-s3
+        not: true
+
+  - it: ai is enabled by default without limits
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SPACE_AI_ENABLED
+            value: "1"
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SPACE_AI_CREDITS_MONTHLY')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'AI_RATELIMIT')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'AI_ALLOWED_URLS')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'LITELLM_LOCAL_MODEL_COST_MAP')]
+
+  - it: ai can be disabled
+    set:
+      ai.enabled: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SPACE_AI_ENABLED
+            value: "0"
+
+  - it: ai limits
+    set:
+      ai.creditsMonthly: 100
+      ai.rateLimit: 10/hour
+      ai.allowedUrls: https://ai.example.com/v1/
+      ai.localModelCostMap: true
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SPACE_AI_CREDITS_MONTHLY
+            value: "100"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_RATELIMIT
+            value: 10/hour
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AI_ALLOWED_URLS
+            value: https://ai.example.com/v1/
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LITELLM_LOCAL_MODEL_COST_MAP
+            value: "True"
+
+  - it: ai zero credits are rendered
+    set:
+      ai.creditsMonthly: 0
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SPACE_AI_CREDITS_MONTHLY
+            value: "0"
+
+  - it: metrics are off by default
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'ENABLE_METRICS')]
+
+  - it: metrics.enabled sets ENABLE_METRICS
+    set:
+      metrics.enabled: true
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ENABLE_METRICS
+            value: "1"
+
+  - it: serviceMonitor is off by default
+    template: servicemonitor.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: serviceMonitor requires metrics
+    set:
+      serviceMonitor.enabled: true
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "serviceMonitor.enabled requires metrics.enabled"
+
+  - it: serviceMonitor scrapes /metrics of the server
+    set:
+      metrics.enabled: true
+      serviceMonitor:
+        enabled: true
+        interval: 15s
+        scrapeTimeout: 5s
+        labels: {release: prometheus}
+        annotations: {a: b}
+        relabelings:
+          - action: drop
+        metricRelabelings:
+          - action: keep
+    template: servicemonitor.yaml
+    asserts:
+      - isKind:
+          of: ServiceMonitor
+      - equal:
+          path: spec.endpoints[0].port
+          value: http
+      - equal:
+          path: spec.endpoints[0].path
+          value: /metrics
+      - equal:
+          path: spec.endpoints[0].interval
+          value: 15s
+      - equal:
+          path: spec.endpoints[0].scrapeTimeout
+          value: 5s
+      - equal:
+          path: spec.endpoints[0].relabelings[0].action
+          value: drop
+      - equal:
+          path: spec.endpoints[0].metricRelabelings[0].action
+          value: keep
+      - equal:
+          path: metadata.labels.release
+          value: prometheus
+      - equal:
+          path: metadata.annotations.a
+          value: b
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: server
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/instance"]
+          value: test
+
+  - it: notes warn about ephemeral media
+    template: NOTES.txt
+    set:
+      persistence.media.enabled: false
+    asserts:
+      - matchRegexRaw:
+          pattern: "persistence.media is an emptyDir: uploaded images are lost when the pod restarts"
+
+  - it: notes do not warn about media on a volume
+    template: NOTES.txt
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "persistence.media is an emptyDir"
+
+  - it: notes do not warn about media with s3
+    template: NOTES.txt
+    set:
+      persistence.media.enabled: false
+      s3.enabled: true
+      s3.bucketName: recipes
+      s3.accessKey.value: ak
+      s3.secretAccessKey.value: sk
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "persistence.media is an emptyDir"
+
+  - it: notes do not warn about media with an existing claim
+    template: NOTES.txt
+    set:
+      persistence.media.enabled: false
+      persistence.media.existingClaim: media
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "persistence.media is an emptyDir"
+
+  - it: the service carries every label the serviceMonitor selects
+    set:
+      metrics.enabled: true
+      serviceMonitor.enabled: true
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: tandoor
+            app.kubernetes.io/instance: test
+            app.kubernetes.io/component: server
+        template: servicemonitor.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/component"]
+          value: server
+        template: service.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: tandoor
+        template: service.yaml
+      - equal:
+          path: metadata.labels["app.kubernetes.io/instance"]
+          value: test
+        template: service.yaml

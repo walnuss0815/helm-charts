@@ -31,3 +31,8 @@ SECRET_KEY was generated. Read it with:
 The Redis password was generated. Read it with:
   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "tandoor.generatedSecretName" (dict "root" $ "purpose" "valkey-password") }} -o jsonpath='{.data.password}' | base64 -d
 {{- end }}
+{{- $media := .Values.persistence.media }}
+{{- if and (not $media.enabled) (not $media.existingClaim) (not .Values.s3.enabled) }}
+
+WARNING: persistence.media is an emptyDir: uploaded images are lost when the pod restarts. Set persistence.media.enabled: true, persistence.media.existingClaim or s3.enabled: true.
+{{- end }}

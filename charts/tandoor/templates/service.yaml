@@ -4,6 +4,7 @@ metadata:
   name: {{ include "tandoor.fullname" . }}
   labels:
     {{- include "tandoor.labels" . | nindent 4 }}
+    app.kubernetes.io/component: server
   {{- with .Values.service.annotations }}
   annotations:
     {{- toYaml . | nindent 4 }}

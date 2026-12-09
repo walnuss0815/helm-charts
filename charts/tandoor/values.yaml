@@ -598,6 +598,34 @@ valkey:  # @schema additionalProperties: true
     seccompProfile:
       type: RuntimeDefault
 
+## @section Monitoring
+
+serviceMonitor:
+  # -- Specifies whether a Prometheus Operator ServiceMonitor should be
+  # created. Requires `metrics.enabled`
+  # @section -- Monitoring
+  enabled: false
+  # -- Annotations to add to the ServiceMonitor
+  # @section -- Monitoring
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Extra labels to add to the ServiceMonitor
+  # @section -- Monitoring
+  labels: {}  # @schema additionalProperties: true; skipProperties
+  # -- Scrape interval
+  # @section -- Monitoring
+  interval: 30s
+  # -- Scrape timeout
+  # @section -- Monitoring
+  scrapeTimeout: 10s
+  # -- Relabeling rules applied to the targets before scraping, in the
+  # Prometheus Operator `relabelings` format
+  # @section -- Monitoring
+  relabelings: []  # @schema itemAdditionalProperties: true
+  # -- Relabeling rules applied to the samples before ingestion, in the
+  # Prometheus Operator `metricRelabelings` format
+  # @section -- Monitoring
+  metricRelabelings: []  # @schema itemAdditionalProperties: true
+
 # -- Node labels for pod assignment
 # @section -- Scheduling
 nodeSelector: {}  # @schema additionalProperties: true; skipProperties
@@ -647,3 +675,120 @@ secretKey:
   secretKeyRef:
     name: ""
     key: ""
+
+metrics:
+  # -- Expose Prometheus metrics at `/metrics` (`ENABLE_METRICS`). The
+  # endpoint has no authentication and is reachable through the Ingress and
+  # HTTPRoute
+  # @section -- Application
+  enabled: false
+
+## @section SMTP
+
+smtp:
+  # -- Send email, e.g. for password resets and invitations
+  # @section -- SMTP
+  enabled: false
+  # -- SMTP server host name (`EMAIL_HOST`). Required if `enabled` is `true`
+  # @section -- SMTP
+  host: ""
+  # -- SMTP server port (`EMAIL_PORT`)
+  # @section -- SMTP
+  port: 25
+  # -- Use STARTTLS (`EMAIL_USE_TLS`)
+  # @section -- SMTP
+  useTLS: false
+  # -- Use implicit TLS (`EMAIL_USE_SSL`)
+  # @section -- SMTP
+  useSSL: false
+  # -- Sender address (`DEFAULT_FROM_EMAIL`)
+  # @section -- SMTP
+  emailFrom: ""
+  # -- SMTP user (`EMAIL_HOST_USER`). Not set sends without authentication.
+  # `value` is rendered with `tpl`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- SMTP
+  username:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- SMTP password (`EMAIL_HOST_PASSWORD`). `value` is rendered with `tpl`.
+  # See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- SMTP
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+## @section S3
+
+s3:
+  # -- Store uploaded media in an S3-compatible bucket instead of on the
+  # media volume. Set `persistence.media.enabled: false` with it
+  # @section -- S3
+  enabled: false
+  # -- Bucket name (`S3_BUCKET_NAME`). Required if `enabled` is `true`
+  # @section -- S3
+  bucketName: ""
+  # -- Region (`S3_REGION_NAME`). Empty does not set it
+  # @section -- S3
+  regionName: ""
+  # -- Endpoint URL of an S3-compatible service (`S3_ENDPOINT_URL`). Empty
+  # does not set it
+  # @section -- S3
+  endpointUrl: ""
+  # -- Custom domain the media is served from (`S3_CUSTOM_DOMAIN`). Empty
+  # does not set it
+  # @section -- S3
+  customDomain: ""
+  # -- Sign media URLs (`S3_QUERYSTRING_AUTH`)
+  # @section -- S3
+  querystringAuth: true
+  # -- Access key ID (`S3_ACCESS_KEY`). Required if `enabled` is `true`.
+  # `value` is rendered with `tpl`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- S3
+  accessKey:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Secret access key (`S3_SECRET_ACCESS_KEY`). Required if `enabled` is
+  # `true`. `value` is rendered with `tpl`. See
+  # [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- S3
+  secretAccessKey:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+
+## @section AI
+
+ai:
+  # -- Enable the AI features (`SPACE_AI_ENABLED`). Providers and API keys
+  # are configured in the Tandoor UI
+  # @section -- AI
+  enabled: true
+  # -- Monthly AI credits per space (`SPACE_AI_CREDITS_MONTHLY`). Not set
+  # keeps the Tandoor default
+  # @default -- not set
+  # @section -- AI
+  creditsMonthly: null  # @schema type:[integer, null]
+  # -- Rate limit of the AI requests (`AI_RATELIMIT`), e.g. `10/hour`. Empty
+  # keeps the Tandoor default
+  # @section -- AI
+  rateLimit: ""
+  # -- URLs AI providers may use (`AI_ALLOWED_URLS`), e.g.
+  # `https://ai.example.com/v1/`. Empty keeps the Tandoor default
+  # @section -- AI
+  allowedUrls: ""
+  # -- Use the price map shipped with litellm
+  # (`LITELLM_LOCAL_MODEL_COST_MAP`) instead of fetching it from GitHub on
+  # every start
+  # @section -- AI
+  localModelCostMap: false

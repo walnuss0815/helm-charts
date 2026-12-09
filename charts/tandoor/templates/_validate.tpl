@@ -10,7 +10,7 @@ workload template.
 {{- fail "env.TANDOOR_PORT is not supported: the container port, the Service and the probes use 8080" }}
 {{- end }}
 {{- $pg := .Values.postgres }}
-{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password "redis.username" .Values.redis.username "redis.password" .Values.redis.password }}
+{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password "redis.username" .Values.redis.username "redis.password" .Values.redis.password "smtp.username" .Values.smtp.username "smtp.password" .Values.smtp.password "s3.accessKey" .Values.s3.accessKey "s3.secretAccessKey" .Values.s3.secretAccessKey }}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict }}
 {{- if and $ref.name (not $ref.key) }}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) }}
@@ -81,6 +81,22 @@ workload template.
 {{- /* Redis and the bundled Valkey. Unlike Paperless-ngx, neither is required: without both, Tandoor uses its in-memory cache */}}
 {{- if ne (int .Values.redis.dbindex) 0 }}
 {{- fail "redis.dbindex must be 0: Tandoor always uses database 0" }}
+{{- end }}
+{{- if and .Values.smtp.enabled (not .Values.smtp.host) }}
+{{- fail "smtp.host is required when smtp.enabled is true, e.g. smtp.example.com" }}
+{{- end }}
+{{- if .Values.s3.enabled }}
+{{- if not .Values.s3.bucketName }}
+{{- fail "s3.bucketName is required when s3.enabled is true" }}
+{{- end }}
+{{- range $name, $var := dict "accessKey" "S3_ACCESS_KEY" "secretAccessKey" "S3_SECRET_ACCESS_KEY" }}
+{{- if and (not (hasKey ($.Values.env | default dict) $var)) (not (include "tandoor.secretConfigured" (index $.Values.s3 $name))) }}
+{{- fail (printf "s3.%s is required: set s3.%s.value or s3.%s.secretKeyRef.name and .key" $name $name $name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .Values.serviceMonitor.enabled (not .Values.metrics.enabled) }}
+{{- fail "serviceMonitor.enabled requires metrics.enabled" }}
 {{- end }}
 {{- if and .Values.redis.host .Values.valkey.enabled }}
 {{- fail "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)" }}

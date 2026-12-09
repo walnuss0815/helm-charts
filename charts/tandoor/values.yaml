@@ -767,6 +767,23 @@ s3:
       name: ""
       key: ""
 
+## @section SSO
+
+sso:
+  # -- Enable single sign-on with OpenID Connect. Sets `SOCIAL_PROVIDERS` to
+  # the OpenID Connect provider app and builds `SOCIALACCOUNT_PROVIDERS` from
+  # `providers`, unless `env` sets them. Requires `providers` or
+  # `env.SOCIALACCOUNT_PROVIDERS`
+  # @section -- SSO
+  enabled: false
+  # -- OpenID Connect providers, keyed by their allauth `provider_id`. Each
+  # has `serverUrl` (the issuer URL), `clientId` and `clientSecret` (secret
+  # settings without `generate`), and optionally `name` (the button label,
+  # default the key) and `settings` (further allauth app settings, e.g.
+  # `scope`). See [Single sign-on](#single-sign-on)
+  # @section -- SSO
+  providers: {}  # @schema additionalProperties: {type: object, additionalProperties: false, properties: {name: {type: string}, serverUrl: {type: string}, settings: {type: object, additionalProperties: true}, clientId: {type: object, additionalProperties: false, properties: {value: {type: string}, secretKeyRef: {type: object, additionalProperties: false, properties: {name: {type: string}, key: {type: string}}}}}, clientSecret: {type: object, additionalProperties: false, properties: {value: {type: string}, secretKeyRef: {type: object, additionalProperties: false, properties: {name: {type: string}, key: {type: string}}}}}}}
+
 ## @section AI
 
 ai:

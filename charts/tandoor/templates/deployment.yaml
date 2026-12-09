@@ -1,5 +1,7 @@
 {{- include "tandoor.validateValues" . }}
 {{- $env := .Values.env | default dict }}
+{{- /* User env entries that chart variables reference with $(VAR): rendered before them */}}
+{{- $earlyEnv := list "POD_IP" }}
 {{- /* Chart variables in render order: a variable that uses $(VAR) comes after the variable it references */}}
 {{- $chartEnv := list
   (dict "name" "TANDOOR_PORT" "value" "8080")
@@ -72,6 +74,25 @@
 {{- if .customDomain }}
 {{- $chartEnv = append $chartEnv (dict "name" "S3_CUSTOM_DOMAIN" "value" .customDomain) }}
 {{- end }}
+{{- end }}
+{{- end }}
+{{- if .Values.sso.enabled }}
+{{- /* Tandoor: SOCIAL_PROVIDERS and SOCIALACCOUNT_PROVIDERS instead of paperless-ngx's PAPERLESS_APPS and PAPERLESS_SOCIALACCOUNT_PROVIDERS; no autoSignup */}}
+{{- $chartEnv = append $chartEnv (dict "name" "SOCIAL_PROVIDERS" "value" "allauth.socialaccount.providers.openid_connect") }}
+{{- if not (hasKey $env "SOCIALACCOUNT_PROVIDERS") }}
+{{- $apps := list }}
+{{- range $i, $id := keys .Values.sso.providers | sortAlpha }}
+{{- $p := index $.Values.sso.providers $id }}
+{{- range $field := list "clientId" "clientSecret" }}
+{{- $var := printf "SSO_%d_%s" $i (snakecase $field | upper) }}
+{{- /* A user entry for the variable is rendered before the JSON, see the env list */}}
+{{- $earlyEnv = append $earlyEnv $var }}
+{{- $chartEnv = append $chartEnv (dict "name" $var "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" (index $p $field) "path" (printf "sso.providers.%s.%s" $id $field) "key" (printf "%s-%s" $id (kebabcase $field)) "managedName" (printf "%s-sso" (include "tandoor.fullname" $))) | fromYaml)) }}
+{{- end }}
+{{- $apps = append $apps (dict "provider_id" $id "name" ($p.name | default $id) "client_id" (printf "$(SSO_%d_CLIENT_ID)" $i) "secret" (printf "$(SSO_%d_CLIENT_SECRET)" $i) "settings" (merge (dict "server_url" $p.serverUrl) ($p.settings | default dict))) }}
+{{- end }}
+{{- /* Tandoor parses the value with ast.literal_eval and, on ValueError (JSON true/false), with json.loads(value.replace("'", '"')): an apostrophe must not reach it */}}
+{{- $chartEnv = append $chartEnv (dict "name" "SOCIALACCOUNT_PROVIDERS" "value" (dict "openid_connect" (dict "APPS" $apps) | mustToJson | replace "'" "\\u0027")) }}
 {{- end }}
 {{- end }}
 {{- with .Values.ai }}
@@ -203,8 +224,16 @@ spec:
               containerPort: 8080
               protocol: TCP
           env:
-            {{- /* Kubernetes expands $(POD_IP) only if POD_IP is defined above */}}
-            {{- with pick $env "POD_IP" }}
+            {{- /* Kubernetes expands $(VAR) only if VAR is defined above */}}
+            {{- $first := dict }}
+            {{- $rest := deepCopy $env }}
+            {{- range $earlyEnv }}
+            {{- if hasKey $env . }}
+            {{- $_ := set $first . (index $env .) }}
+            {{- $_ := unset $rest . }}
+            {{- end }}
+            {{- end }}
+            {{- with $first }}
             {{- include "tandoor.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
             {{- range $chartEnv }}
@@ -218,7 +247,7 @@ spec:
               {{- end }}
             {{- end }}
             {{- end }}
-            {{- with omit $env "POD_IP" }}
+            {{- with $rest }}
             {{- include "tandoor.env" (dict "env" . "root" $) | nindent 12 }}
             {{- end }}
           {{- with .Values.envFrom }}

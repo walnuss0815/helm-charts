@@ -897,6 +897,78 @@
             },
             "additionalProperties": false
         },
+        "sso": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Enable single sign-on with OpenID Connect. Sets `SOCIAL_PROVIDERS` to the OpenID Connect provider app and builds `SOCIALACCOUNT_PROVIDERS` from `providers`, unless `env` sets them. Requires `providers` or `env.SOCIALACCOUNT_PROVIDERS`",
+                    "type": "boolean"
+                },
+                "providers": {
+                    "description": "OpenID Connect providers, keyed by their allauth `provider_id`. Each has `serverUrl` (the issuer URL), `clientId` and `clientSecret` (secret settings without `generate`), and optionally `name` (the button label, default the key) and `settings` (further allauth app settings, e.g. `scope`). See [Single sign-on](#single-sign-on)",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "clientId": {
+                                "type": "object",
+                                "properties": {
+                                    "secretKeyRef": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "additionalProperties": false
+                                    },
+                                    "value": {
+                                        "type": "string"
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "clientSecret": {
+                                "type": "object",
+                                "properties": {
+                                    "secretKeyRef": {
+                                        "type": "object",
+                                        "properties": {
+                                            "key": {
+                                                "type": "string"
+                                            },
+                                            "name": {
+                                                "type": "string"
+                                            }
+                                        },
+                                        "additionalProperties": false
+                                    },
+                                    "value": {
+                                        "type": "string"
+                                    }
+                                },
+                                "additionalProperties": false
+                            },
+                            "name": {
+                                "type": "string"
+                            },
+                            "serverUrl": {
+                                "type": "string"
+                            },
+                            "settings": {
+                                "type": "object",
+                                "additionalProperties": true
+                            }
+                        },
+                        "additionalProperties": false
+                    }
+                }
+            },
+            "additionalProperties": false
+        },
         "startupProbe": {
             "description": "Startup probe configuration. `null` disables the probe. Checks a static asset that answers once Gunicorn runs, because a fresh database takes about 45 s to migrate. See [Value shapes](#value-shapes)",
             "type": "object",

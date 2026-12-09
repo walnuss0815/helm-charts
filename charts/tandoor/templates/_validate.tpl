@@ -95,6 +95,41 @@ workload template.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- /* Single sign-on: the chart builds SOCIALACCOUNT_PROVIDERS unless env sets it */}}
+{{- if and .Values.sso.enabled (not (hasKey (.Values.env | default dict) "SOCIALACCOUNT_PROVIDERS")) }}
+{{- if not .Values.sso.providers }}
+{{- fail "sso.providers is required when sso.enabled is true: add a provider, e.g. sso.providers.keycloak with serverUrl, clientId and clientSecret, or set env.SOCIALACCOUNT_PROVIDERS" }}
+{{- end }}
+{{- range $id, $p := .Values.sso.providers }}
+{{- if not (regexMatch "^[A-Za-z0-9._-]+$" $id) }}
+{{- fail (printf "sso.providers key %q must match ^[A-Za-z0-9._-]+$: it is the allauth provider_id and part of Secret keys" $id) }}
+{{- end }}
+{{- $path := printf "sso.providers.%s" $id }}
+{{- if not $p.serverUrl }}
+{{- fail (printf "%s.serverUrl is required, e.g. https://sso.example.com/realms/example" $path) }}
+{{- end }}
+{{- if hasKey ($p.settings | default dict) "server_url" }}
+{{- fail (printf "%s.settings.server_url is not allowed: set %s.serverUrl" $path $path) }}
+{{- end }}
+{{- range $field := list "clientId" "clientSecret" }}
+{{- $secret := index $p $field | default dict }}
+{{- $ref := $secret.secretKeyRef | default dict }}
+{{- if and $ref.name (not $ref.key) }}
+{{- fail (printf "%s.%s.secretKeyRef.key is required when %s.%s.secretKeyRef.name is set" $path $field $path $field) }}
+{{- end }}
+{{- if and $ref.key (not $ref.name) }}
+{{- fail (printf "%s.%s.secretKeyRef.name is required when %s.%s.secretKeyRef.key is set" $path $field $path $field) }}
+{{- end }}
+{{- if not (include "tandoor.secretConfigured" $secret) }}
+{{- fail (printf "%s.%s is required: set %s.%s.value or %s.%s.secretKeyRef.name and .key" $path $field $path $field $path $field) }}
+{{- end }}
+{{- /* Kubernetes inserts the value into the JSON with $(VAR), without escaping; Tandoor's JSON fallback also replaces ' (deviation from paperless-ngx) */}}
+{{- if and $secret.value (not $ref.name) (regexMatch `["'\\\x00-\x1f]` (toString $secret.value)) }}
+{{- fail (printf `%s.%s.value must not contain ", ', \ or line breaks: it is inserted into JSON unescaped` $path $field) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if and .Values.serviceMonitor.enabled (not .Values.metrics.enabled) }}
 {{- fail "serviceMonitor.enabled requires metrics.enabled" }}
 {{- end }}

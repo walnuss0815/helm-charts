@@ -1,0 +1,317 @@
+suite: sso
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - secret.yaml
+tests:
+  - it: sso is off by default
+    template: deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SOCIAL_PROVIDERS')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SOCIALACCOUNT_PROVIDERS')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SSO_0_CLIENT_ID')]
+
+  - it: SSO providers build the JSON from plain keys
+    set:
+      sso.enabled: true
+      sso.providers:
+        google:
+          serverUrl: https://accounts.google.com
+          clientId: {value: gid}
+          clientSecret: {secretKeyRef: {name: g, key: secret}}
+        keycloak:
+          name: Company SSO
+          serverUrl: https://sso.example.test/realms/ci
+          settings: {scope: [openid, profile, email, groups], oauth_pkce_enabled: true}
+          clientId: {secretKeyRef: {name: own, key: id}}
+          clientSecret: {secretKeyRef: {name: own, key: secret}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOCIAL_PROVIDERS
+            value: allauth.socialaccount.providers.openid_connect
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSO_0_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-sso
+                key: google-client-id
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSO_0_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: g
+                key: secret
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSO_1_CLIENT_ID
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: id
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSO_1_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: secret
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOCIALACCOUNT_PROVIDERS
+            value: '{"openid_connect":{"APPS":[{"client_id":"$(SSO_0_CLIENT_ID)","name":"google","provider_id":"google","secret":"$(SSO_0_CLIENT_SECRET)","settings":{"server_url":"https://accounts.google.com"}},{"client_id":"$(SSO_1_CLIENT_ID)","name":"Company SSO","provider_id":"keycloak","secret":"$(SSO_1_CLIENT_SECRET)","settings":{"oauth_pkce_enabled":true,"scope":["openid","profile","email","groups"],"server_url":"https://sso.example.test/realms/ci"}}]}}'
+        template: deployment.yaml
+      - equal:
+          path: data
+          value:
+            google-client-id: Z2lk
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-sso
+
+  - it: apostrophe is escaped in the json
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak:
+          name: Bob's SSO
+          serverUrl: https://sso.example.test/realms/ci
+          settings: {oauth_pkce_enabled: true}
+          clientId: {value: a}
+          clientSecret: {value: b}
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SOCIALACCOUNT_PROVIDERS')].value
+          value: '{"openid_connect":{"APPS":[{"client_id":"$(SSO_0_CLIENT_ID)","name":"Bob\u0027s SSO","provider_id":"keycloak","secret":"$(SSO_0_CLIENT_SECRET)","settings":{"oauth_pkce_enabled":true,"server_url":"https://sso.example.test/realms/ci"}}]}}'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SOCIALACCOUNT_PROVIDERS')].value
+          pattern: "'"
+
+  - it: env fallback
+    set:
+      sso.enabled: true
+      env.SOCIALACCOUNT_PROVIDERS: {secretKeyRef: {name: own, key: json}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOCIALACCOUNT_PROVIDERS
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: json
+          count: 1
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOCIAL_PROVIDERS
+            value: allauth.socialaccount.providers.openid_connect
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'SSO_0_CLIENT_ID')]
+        template: deployment.yaml
+
+  - it: env override of a client variable
+    set:
+      sso.enabled: true
+      sso.providers:
+        google:
+          serverUrl: https://accounts.google.com
+          clientId: {value: gid}
+          clientSecret: {value: gsecret}
+      env.SSO_0_CLIENT_SECRET: {secretKeyRef: {name: x, key: y}}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SSO_0_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: x
+                key: y
+          count: 1
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].env[0].name
+          value: SSO_0_CLIENT_SECRET
+        template: deployment.yaml
+      - notExists:
+          path: data.google-client-secret
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-sso
+
+  - it: provider ID with upper case and underscore
+    set:
+      sso.enabled: true
+      sso.providers:
+        Authentik_SSO:
+          serverUrl: https://auth.example.test/application/o/tandoor/
+          clientId: {value: a}
+          clientSecret: {value: b}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SOCIALACCOUNT_PROVIDERS
+            value: '{"openid_connect":{"APPS":[{"client_id":"$(SSO_0_CLIENT_ID)","name":"Authentik_SSO","provider_id":"Authentik_SSO","secret":"$(SSO_0_CLIENT_SECRET)","settings":{"server_url":"https://auth.example.test/application/o/tandoor/"}}]}}'
+        template: deployment.yaml
+      - equal:
+          path: data
+          value:
+            Authentik_SSO-client-id: YQ==
+            Authentik_SSO-client-secret: Yg==
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-sso
+
+  - it: SSO without providers fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers is required when sso.enabled is true: add a provider, e.g. sso.providers.keycloak with serverUrl, clientId and clientSecret, or set env.SOCIALACCOUNT_PROVIDERS"
+
+  - it: SSO provider key with a slash fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        bad/id: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'sso.providers key "bad/id" must match ^[A-Za-z0-9._-]+$: it is the allauth provider_id and part of Secret keys'
+
+  - it: SSO provider without serverUrl fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.serverUrl is required, e.g. https://sso.example.com/realms/example"
+
+  - it: SSO provider without clientId fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId is required: set sso.providers.keycloak.clientId.value or sso.providers.keycloak.clientId.secretKeyRef.name and .key"
+
+  - it: SSO provider without clientSecret fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret is required: set sso.providers.keycloak.clientSecret.value or sso.providers.keycloak.clientSecret.secretKeyRef.name and .key"
+
+  - it: SSO settings.server_url fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, settings: {server_url: x}, clientId: {value: a}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.settings.server_url is not allowed: set sso.providers.keycloak.serverUrl"
+
+  - it: SSO clientSecret value with a double quote fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: 'a"b'}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret.value must not contain \", ', \\ or line breaks: it is inserted into JSON unescaped"
+
+  - it: SSO clientSecret value with an apostrophe fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: "a'b"}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret.value must not contain \", ', \\ or line breaks: it is inserted into JSON unescaped"
+
+  - it: SSO clientSecret value with a line break fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: "secret\n"}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret.value must not contain \", ', \\ or line breaks: it is inserted into JSON unescaped"
+
+  - it: SSO clientId value with a backslash fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: 'a\b'}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId.value must not contain \", ', \\ or line breaks: it is inserted into JSON unescaped"
+
+  - it: SSO clientId value with an apostrophe fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: "a'b"}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId.value must not contain \", ', \\ or line breaks: it is inserted into JSON unescaped"
+
+  - it: SSO clientId secretKeyRef without key fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {secretKeyRef: {name: x}}, clientSecret: {value: b}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientId.secretKeyRef.key is required when sso.providers.keycloak.clientId.secretKeyRef.name is set"
+
+  - it: SSO clientSecret secretKeyRef without name fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {secretKeyRef: {key: k}}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret.secretKeyRef.name is required when sso.providers.keycloak.clientSecret.secretKeyRef.key is set"

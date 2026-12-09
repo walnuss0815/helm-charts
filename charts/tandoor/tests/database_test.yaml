@@ -1,0 +1,803 @@
+suite: database
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - postgres-cluster.yaml
+  - secret.yaml
+tests:
+  - it: bundled cluster
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-tandoor-postgresql
+      - equal:
+          path: spec.imageName
+          value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+      - equal:
+          path: spec.instances
+          value: 1
+      - equal:
+          path: spec.enablePDB
+          value: false
+      - equal:
+          path: spec.storage.size
+          value: 8Gi
+      - equal:
+          path: spec.bootstrap.initdb
+          value:
+            database: tandoor
+            owner: tandoor
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 1Gi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+
+  - it: two instances get a PodDisruptionBudget
+    template: postgres-cluster.yaml
+    set:
+      postgres.instances: 2
+    asserts:
+      - equal:
+          path: spec.enablePDB
+          value: true
+
+  - it: app env with the bundled cluster
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_ENGINE
+            value: django.db.backends.postgresql
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_HOST
+            value: test-tandoor-postgresql-rw
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PORT
+            value: "5432"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DB
+            value: tandoor
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-app
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-app
+                key: password
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: verify-full
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+            value: /etc/tandoor/db-ca/ca.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-tandoor-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/tandoor/db-ca
+            readOnly: true
+
+  - it: env replaces a database variable
+    template: deployment.yaml
+    set:
+      env:
+        POSTGRES_DB: other
+        PGSSLMODE: require
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DB
+            value: other
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_DB
+            value: tandoor
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: require
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: verify-full
+
+  - it: wait for the database
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[-1:].name
+          value: wait-for-database
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-database")].image
+          value: ghcr.io/cloudnative-pg/postgresql:18.7-standard-trixie
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-database")].command
+          value:
+            - sh
+            - -c
+            - until pg_isready -h "$(POSTGRES_HOST)" -p "$(POSTGRES_PORT)" -U "$(POSTGRES_USER)"; do sleep 2; done
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-database")].env
+          value:
+            - name: POSTGRES_HOST
+              value: test-tandoor-postgresql-rw
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: test-tandoor-postgresql-app
+                  key: username
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-database")].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+      - equal:
+          path: spec.template.spec.initContainers[?(@.name == "wait-for-database")].securityContext.readOnlyRootFilesystem
+          value: true
+
+  - it: user init containers run after wait-for-database
+    template: deployment.yaml
+    set:
+      initContainers:
+        - name: x
+          image: busybox
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[-2:-1].name
+          value: wait-for-database
+      - equal:
+          path: spec.template.spec.initContainers[-1:].name
+          value: x
+
+  - it: password from value
+    set:
+      postgres.password.value: pw
+    asserts:
+      - equal:
+          path: type
+          value: kubernetes.io/basic-auth
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-postgresql-credentials
+      - equal:
+          path: data.username
+          value: dGFuZG9vcg==
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-postgresql-credentials
+      - equal:
+          path: data.password
+          value: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-postgresql-credentials
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: test-tandoor-postgresql-credentials
+        template: postgres-cluster.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-credentials
+                key: username
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-credentials
+                key: password
+        template: deployment.yaml
+
+  - it: password from a secretKeyRef bootstraps the cluster
+    set:
+      postgres.password.secretKeyRef: {name: own-db, key: password}
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: own-db
+        template: postgres-cluster.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: own-db
+                key: username
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: own-db
+                key: password
+        template: deployment.yaml
+
+  - it: bootstrapSecretOverride wins
+    set:
+      postgres.bootstrapSecretOverride: boot
+      postgres.password.value: ignored
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: secret.yaml
+      - equal:
+          path: spec.bootstrap.initdb.secret.name
+          value: boot
+        template: postgres-cluster.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: boot
+                key: password
+        template: deployment.yaml
+
+  - it: external database
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db.example.com
+        password:
+          value: x
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_HOST
+            value: db.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: require
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-credentials
+                key: username
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-postgresql-credentials
+                key: password
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+          any: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+      - notContains:
+          path: spec.template.spec.initContainers
+          content:
+            name: wait-for-database
+          any: true
+
+  - it: external database renders no cluster
+    template: postgres-cluster.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db.example.com
+        password:
+          value: x
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: external database stores the username and password value
+    template: secret.yaml
+    documentSelector:
+      path: metadata.name
+      value: test-tandoor-postgresql-credentials
+    set:
+      postgres:
+        enabled: false
+        host: db
+        username:
+          value: app
+        password:
+          value: pw
+    asserts:
+      - equal:
+          path: data.username
+          value: YXBw
+      - equal:
+          path: data.password
+          value: cHc=
+
+  - it: external database with a username secretKeyRef
+    set:
+      postgres:
+        enabled: false
+        host: db
+        username:
+          value: ""
+          secretKeyRef: {name: own-user, key: u}
+        password:
+          value: pw
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_USER
+            valueFrom:
+              secretKeyRef:
+                name: own-user
+                key: u
+        template: deployment.yaml
+      - notExists:
+          path: data.username
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-postgresql-credentials
+      - equal:
+          path: data.password
+          value: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-postgresql-credentials
+
+  - it: external verify-full without a CA uses the system store
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: verify-full
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+            value: system
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+          any: true
+
+  - it: external verify-full with a CA mounts it
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-full
+        caSecretKeyRef:
+          name: ca
+          key: ca.pem
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+            value: /etc/tandoor/db-ca/ca.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: ca
+              items:
+                - key: ca.pem
+                  path: ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: db-ca
+            mountPath: /etc/tandoor/db-ca
+            readOnly: true
+
+  - it: external verify-ca with a CA
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-ca
+        caSecretKeyRef:
+          name: ca
+          key: ca.crt
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: verify-ca
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+            value: /etc/tandoor/db-ca/ca.crt
+
+  - it: verify-ca with the bundled cluster mounts its CA
+    template: deployment.yaml
+    set:
+      postgres.sslMode: verify-ca
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+            value: /etc/tandoor/db-ca/ca.crt
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+            secret:
+              secretName: test-tandoor-postgresql-ca
+              items:
+                - key: ca.crt
+                  path: ca.crt
+
+  - it: external disable
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: disable
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: disable
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLROOTCERT
+          any: true
+
+  - it: bundled disable has no CA
+    template: deployment.yaml
+    set:
+      postgres.sslMode: disable
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PGSSLMODE
+            value: disable
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: db-ca
+          any: true
+
+  - it: external port
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        port: 6432
+        password:
+          value: x
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POSTGRES_PORT
+            value: "6432"
+
+  - it: cluster has no annotations or inheritedMetadata by default
+    template: postgres-cluster.yaml
+    asserts:
+      - notExists:
+          path: metadata.annotations
+      - notExists:
+          path: spec.inheritedMetadata
+
+  - it: cluster annotations
+    template: postgres-cluster.yaml
+    set:
+      postgres:
+        annotations:
+          helm.sh/resource-policy: keep
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: cluster inheritedMetadata
+    template: postgres-cluster.yaml
+    set:
+      postgres:
+        inheritedMetadata:
+          labels:
+            a: b
+    asserts:
+      - equal:
+          path: spec.inheritedMetadata.labels.a
+          value: b
+
+  - it: nodeSelector and tolerations are merged into the affinity
+    template: postgres-cluster.yaml
+    set:
+      postgres:
+        nodeSelector: {a: b}
+        tolerations: [{key: c}]
+    asserts:
+      - equal:
+          path: spec.affinity
+          value:
+            nodeSelector: {a: b}
+            tolerations: [{key: c}]
+
+  - it: invalid mode fails
+    template: deployment.yaml
+    set:
+      postgres.sslMode: strict
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got \"strict\""
+
+  - it: verify-ca with an external database needs a CA
+    template: deployment.yaml
+    set:
+      postgres:
+        enabled: false
+        host: db
+        password:
+          value: x
+        sslMode: verify-ca
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database"
+
+  - it: postgres.host is required for an external database
+    template: deployment.yaml
+    set:
+      postgres.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.host is required when postgres.enabled is false"
+
+  - it: postgres.password is required for an external database
+    template: deployment.yaml
+    set:
+      postgres.enabled: false
+      postgres.host: db
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false"
+
+  - it: postgres.password.secretKeyRef.key must be password with the bundled cluster
+    template: deployment.yaml
+    set:
+      postgres.password.secretKeyRef: {name: pw, key: pass}
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password"
+
+  - it: postgres.username is required
+    template: deployment.yaml
+    set:
+      postgres.username.value: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username is required: set value or secretKeyRef"
+
+  - it: the bundled cluster accepts only postgres.username.value
+    template: deployment.yaml
+    set:
+      postgres.username:
+        value: ""
+        secretKeyRef: {name: u, key: k}
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)"
+
+  - it: postgres.password.secretKeyRef.key is required with a name
+    template: deployment.yaml
+    set:
+      postgres.password.secretKeyRef.name: pw
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.key is required when postgres.password.secretKeyRef.name is set"
+
+  - it: postgres.password.secretKeyRef.name is required with a key
+    template: deployment.yaml
+    set:
+      postgres.password.secretKeyRef.key: password
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.password.secretKeyRef.name is required when postgres.password.secretKeyRef.key is set"
+
+  - it: postgres.nodeSelector and postgres.affinity.nodeSelector are both set
+    template: deployment.yaml
+    set:
+      postgres.nodeSelector: {a: b}
+      postgres.affinity.nodeSelector: {c: d}
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.nodeSelector and postgres.affinity.nodeSelector are both set: set only one. postgres.nodeSelector is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.tolerations and postgres.affinity.tolerations are both set
+    template: deployment.yaml
+    set:
+      postgres.tolerations: [{key: a}]
+      postgres.affinity.tolerations: [{key: b}]
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.tolerations and postgres.affinity.tolerations are both set: set only one. postgres.tolerations is merged into the CloudNativePG spec.affinity"
+
+  - it: postgres.image.repository is required
+    template: postgres-cluster.yaml
+    set:
+      postgres.image.repository: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.repository is required"
+
+  - it: postgres.image.tag is required
+    template: postgres-cluster.yaml
+    set:
+      postgres.image.tag: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.image.tag is required"
+
+  - it: postgres.backup.method must be known
+    template: deployment.yaml
+    set:
+      postgres.backup.method: rsync
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.method must be plugin or volumeSnapshot, got \"rsync\""
+
+  - it: postgres.backup.objectStore.configuration is required for the plugin
+    template: deployment.yaml
+    set:
+      postgres.backup.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.configuration is required for postgres.backup.method plugin (or set objectStore.create to false and objectStore.name)"
+
+  - it: postgres.backup.objectStore.name is required without create
+    template: deployment.yaml
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.create: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.objectStore.name is required when postgres.backup.objectStore.create is false"
+
+  - it: postgres.backup.volumeSnapshot.className is required
+    template: deployment.yaml
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.method: volumeSnapshot
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.backup.volumeSnapshot.className is required for postgres.backup.method volumeSnapshot"
+
+  - it: postgres.recovery needs a source
+    template: deployment.yaml
+    set:
+      postgres.recovery.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery requires recovery.objectStoreName, recovery.volumeSnapshots or a backup object store"
+
+  - it: postgres.recovery must not archive into its own source
+    template: deployment.yaml
+    set:
+      postgres.recovery.enabled: true
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration: {destinationPath: "s3://backups/tandoor"}
+    asserts:
+      - failedTemplate:
+          errorMessage: "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)"
+
+  - it: removed and unknown postgres keys are rejected
+    template: deployment.yaml
+    set:
+      postgres.urlProperties: "?a=b"
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/postgres': additional properties 'urlProperties' not allowed"
+
+  - it: retyped postgres.username is rejected
+    template: deployment.yaml
+    set:
+      postgres.username: tandoor
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/postgres/username': got string, want object"

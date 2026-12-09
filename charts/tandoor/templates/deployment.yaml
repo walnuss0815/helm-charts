@@ -10,7 +10,18 @@
   (dict "name" "ALLOWED_HOSTS" "value" (printf "%s,$(POD_IP),[$(POD_IP)]" (include "tandoor.allowedHosts" .)))
   (dict "name" "ALLAUTH_TRUSTED_PROXY_COUNT" "value" (ternary "2" "1" (or .Values.ingress.enabled .Values.httpRoute.enabled)))
   (dict "name" "SECRET_KEY" "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" .Values.secretKey "path" "secretKey" "key" "secret-key" "managedName" (include "tandoor.fullname" $) "generatedName" (include "tandoor.generatedSecretName" (dict "root" $ "purpose" "secret-key"))) | fromYaml))
+  (dict "name" "DB_ENGINE" "value" "django.db.backends.postgresql")
+  (dict "name" "POSTGRES_HOST" "value" (include "tandoor.databaseHost" .))
+  (dict "name" "POSTGRES_PORT" "value" (include "tandoor.databasePort" .))
+  (dict "name" "POSTGRES_DB" "value" .Values.postgres.database)
+  (dict "name" "POSTGRES_USER" "valueFrom" (include "tandoor.databaseUsernameEnv" . | fromYaml).valueFrom)
+  (dict "name" "POSTGRES_PASSWORD" "valueFrom" (include "tandoor.databasePasswordEnv" . | fromYaml).valueFrom)
+  (dict "name" "PGSSLMODE" "value" (include "tandoor.databaseSslMode" .))
 }}
+{{- /* libpq (psycopg2 and pg_isready in boot.sh) reads PGSSLROOTCERT: without a mounted CA, verify-ca and verify-full use the image's CA store */}}
+{{- if has (include "tandoor.databaseSslMode" .) (list "verify-ca" "verify-full") }}
+{{- $chartEnv = append $chartEnv (dict "name" "PGSSLROOTCERT" "value" (ternary "/etc/tandoor/db-ca/ca.crt" "system" (not (empty (include "tandoor.databaseCaMounted" .))))) }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -80,6 +91,35 @@ spec:
           volumeMounts:
             - name: http-d
               mountPath: /dst
+        {{- if .Values.postgres.enabled }}
+        # boot.sh waits for the database for only about 100 s and then exits;
+        # the bundled cluster can take longer on a fresh install. -U: without
+        # it pg_isready gives up when the UID has no passwd entry in the image
+        - name: wait-for-database
+          image: {{ include "tandoor.databaseImage" . }}
+          command:
+            - sh
+            - -c
+            - until pg_isready -h "$(POSTGRES_HOST)" -p "$(POSTGRES_PORT)" -U "$(POSTGRES_USER)"; do sleep 2; done
+          env:
+            - name: POSTGRES_HOST
+              value: {{ include "tandoor.databaseHost" . | quote }}
+            - name: POSTGRES_PORT
+              value: {{ include "tandoor.databasePort" . | quote }}
+            - name: POSTGRES_USER
+              {{- include "tandoor.databaseUsernameEnv" . | nindent 14 }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: "1"
+              memory: 32Mi
+        {{- end }}
         {{- with .Values.initContainers }}
         {{- tpl (toYaml .) $ | nindent 8 }}
         {{- end }}
@@ -143,6 +183,12 @@ spec:
               mountPath: /opt/recipes/http.d
             - name: media
               mountPath: /opt/recipes/mediafiles
+            {{- /* Tandoor's own path: PGSSLROOTCERT points at it */}}
+            {{- if include "tandoor.databaseCaMounted" . }}
+            - name: db-ca
+              mountPath: /etc/tandoor/db-ca
+              readOnly: true
+            {{- end }}
             {{- with .Values.volumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -155,6 +201,14 @@ spec:
           {{- include "tandoor.emptyDir" "1Mi" | nindent 10 }}
         - name: media
           {{- include "tandoor.volumeSource" (dict "root" $ "name" "media" "shared" false) | nindent 10 }}
+        {{- if include "tandoor.databaseCaMounted" . }}
+        - name: db-ca
+          secret:
+            secretName: {{ include "tandoor.databaseCaSecretName" . }}
+            items:
+              - key: {{ include "tandoor.databaseCaSecretKey" . }}
+                path: ca.crt
+        {{- end }}
         {{- with .Values.volumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

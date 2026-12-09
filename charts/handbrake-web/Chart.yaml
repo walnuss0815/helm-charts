@@ -16,6 +16,6 @@ maintainers:
 
 dependencies:
   - name: webdav
-    version: "3.0.2"
+    version: "3.0.4"
     repository: https://walnuss0815.github.io/helm-charts
     condition: webdav.enabled

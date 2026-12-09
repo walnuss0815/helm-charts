@@ -18,5 +18,5 @@ The web UI has no login: restrict access to it.
 {{- if and .Values.webdav.enabled (dig "generate" true $password) (not $password.value) (not (dig "secretKeyRef" "name" "" $password)) }}
 
 The password of the WebDAV user was generated. Read it with:
-  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "handbrake-web.webdavFullname" . }}-password-generated -o jsonpath='{.data.password}' | base64 -d
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "handbrake-web.webdavFullname" . }}-password -o jsonpath='{.data.password}' | base64 -d
 {{- end }}

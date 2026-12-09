@@ -4,6 +4,7 @@ release:
   namespace: apps
 templates:
   - deployment.yaml
+  - secret.yaml
   - service.yaml
   - httproute.yaml
   - NOTES.txt

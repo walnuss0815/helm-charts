@@ -4,6 +4,7 @@ release:
   namespace: apps
 templates:
   - deployment.yaml
+  - secret.yaml
   - pvc.yaml
 tests:
   - it: scratch volumes are limited emptyDirs

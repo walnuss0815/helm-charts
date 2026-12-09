@@ -6,7 +6,7 @@ home: https://github.com/miguelangel-nubla/immich-optimizer
 sources:
   - https://github.com/miguelangel-nubla/immich-optimizer
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer
-version: 0.1.0
+version: 0.1.1
 # renovate: image=ghcr.io/miguelangel-nubla/immich-optimizer
 appVersion: "v0.4.3"
 maintainers:

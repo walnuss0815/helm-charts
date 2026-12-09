@@ -458,6 +458,30 @@ entries:
   handbrake-web:
   - apiVersion: v2
     appVersion: 0.8.1
+    created: "2026-12-09T10:41:41.567571514Z"
+    dependencies:
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.4
+    description: HandBrake Web with a server, transcoding workers and an optional
+      WebDAV share of the video library
+    digest: eba5d7b5ee9dabf0c08c3a929d02e3c0789b8e1bbf9db2b4aef0102950c3440f
+    home: https://github.com/TheNickOfTime/handbrake-web
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: handbrake-web
+    sources:
+    - https://github.com/TheNickOfTime/handbrake-web
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/handbrake-web
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/handbrake-web-3.0.2/handbrake-web-3.0.2.tgz
+    version: 3.0.2
+  - apiVersion: v2
+    appVersion: 0.8.1
     created: "2026-12-09T09:10:59.058240656Z"
     dependencies:
     - condition: webdav.enabled
@@ -7254,4 +7278,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-09T10:03:46.843315189Z"
+generated: "2026-12-09T10:41:41.567912565Z"

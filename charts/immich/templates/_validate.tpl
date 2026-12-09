@@ -120,6 +120,25 @@ Deployment, which is always rendered.
 {{- fail "serviceMonitor.enabled requires metrics.enabled: true" -}}
 {{- end -}}
 
+{{- /*
+The default upstream of the optimizer is rendered by the subchart, which cannot
+see nameOverride, fullnameOverride and server.service.port.
+*/ -}}
+{{- $defaultUrl := `http://{{ if contains "immich" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-immich{{ end }}:2283` -}}
+{{- if and .Values.optimizer.enabled (eq (.Values.optimizer.immich | default dict).url $defaultUrl) -}}
+{{- $reason := "" -}}
+{{- if .Values.nameOverride -}}
+{{- $reason = "nameOverride" -}}
+{{- else if .Values.fullnameOverride -}}
+{{- $reason = "fullnameOverride" -}}
+{{- else if ne (int .Values.server.service.port) 2283 -}}
+{{- $reason = "server.service.port" -}}
+{{- end -}}
+{{- if $reason -}}
+{{- fail (printf "optimizer.immich.url still uses its default expression, which does not account for %s: set it to the Service of the server, http://%s:%v" $reason (include "immich.fullname" .) .Values.server.service.port) -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* Config file */ -}}
 {{- if and .Values.config.env (not (include "immich.configFileEnabled" .)) -}}
 {{- fail "config.env is set but config.content is empty: the placeholders are only used by the config file" -}}

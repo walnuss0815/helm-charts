@@ -1,4 +1,26 @@
+{{- $proxy := and .Values.optimizer.enabled (has "proxy" .Values.optimizer.modes) }}
+{{- if $proxy }}
+Clients (web and phones) must reach Immich through the Immich Optimizer proxy, served at:
+{{- if .Values.optimizer.httpRoute.enabled }}
+{{- range .Values.optimizer.httpRoute.hostnames }}
+  http://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.optimizer.ingress.enabled }}
+{{- range $host := .Values.optimizer.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.optimizer.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else }}
+  http://{{ include "immich.optimizerFullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.optimizer.service.port }} (inside the cluster)
+{{- end }}
+
+Point every client at this address instead of Immich, otherwise uploads bypass the optimizer.
+
+Immich itself (direct address, not for clients) is served at:
+{{- else }}
 Immich is served at:
+{{- end }}
 {{- if .Values.server.httpRoute.enabled }}
 {{- range .Values.server.httpRoute.hostnames }}
   http://{{ tpl . $ }}
@@ -9,6 +31,10 @@ Immich is served at:
 {{- end }}
 {{- else }}
   http://{{ include "immich.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.server.service.port }} (inside the cluster)
+{{- end }}
+{{- if and .Values.optimizer.enabled (not $proxy) (has "library" .Values.optimizer.modes) }}
+
+Clients that back up with the Immich app must reach Immich through the proxy, otherwise converted photos are uploaded again: add proxy to optimizer.modes.
 {{- end }}
 
 Open the web UI and create the admin account (there are no default credentials).

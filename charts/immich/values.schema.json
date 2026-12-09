@@ -483,6 +483,11 @@
             "description": "Override the chart name",
             "type": "string"
         },
+        "optimizer": {
+            "description": "Configuration of the bundled [immich-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer), which converts photos and videos on their way to Immich. Every key of that chart is accepted here and validated by its schema, e.g. `optimizer.modes`, `optimizer.immich.apiKeys`, `optimizer.ingress` and `optimizer.httpRoute` (see the optimizer chart's Value shapes and [Upload optimizer](#upload-optimizer))",
+            "type": "object",
+            "additionalProperties": true
+        },
         "persistence": {
             "type": "object",
             "properties": {

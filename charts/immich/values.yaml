@@ -1085,3 +1085,26 @@ machineLearning:
   # syntax. The list is rendered with `tpl`
   # @section -- Machine learning
   initContainers: []  # @schema itemAdditionalProperties: true
+
+## @section Optimizer
+
+# -- Configuration of the bundled
+# [immich-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer),
+# which converts photos and videos on their way to Immich. Every key of that
+# chart is accepted here and validated by its schema, e.g. `optimizer.modes`,
+# `optimizer.immich.apiKeys`, `optimizer.ingress` and `optimizer.httpRoute`
+# (see the optimizer chart's Value shapes and [Upload optimizer](#upload-optimizer))
+# @default -- see the rows below
+# @section -- Optimizer
+optimizer:  # @schema additionalProperties: true; skipProperties
+  # -- Deploy the bundled optimizer subchart in front of the server
+  # @section -- Optimizer
+  enabled: false
+  immich:
+    # -- URL of the Immich server, rendered with `tpl` and exposed as
+    # `IO_IMMICH_URL`. The default is the Service of the server. The
+    # expression is rendered by the subchart and cannot see `nameOverride`,
+    # `fullnameOverride` or `server.service.port`: if one of them is set, set
+    # this key to the URL of the Service (rendering fails otherwise)
+    # @section -- Optimizer
+    url: 'http://{{ if contains "immich" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-immich{{ end }}:2283'

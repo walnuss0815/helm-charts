@@ -26,3 +26,8 @@ WARNING: env.ALLOWED_HOSTS must keep $(POD_IP),[$(POD_IP)]. Without them the rea
 SECRET_KEY was generated. Read it with:
   kubectl get secret --namespace {{ .Release.Namespace }} {{ include "tandoor.generatedSecretName" (dict "root" $ "purpose" "secret-key") }} -o jsonpath='{.data.secret-key}' | base64 -d
 {{- end }}
+{{- if include "tandoor.redisPasswordGenerated" . }}
+
+The Redis password was generated. Read it with:
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "tandoor.generatedSecretName" (dict "root" $ "purpose" "valkey-password") }} -o jsonpath='{.data.password}' | base64 -d
+{{- end }}

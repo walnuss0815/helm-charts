@@ -22,6 +22,20 @@
 {{- if has (include "tandoor.databaseSslMode" .) (list "verify-ca" "verify-full") }}
 {{- $chartEnv = append $chartEnv (dict "name" "PGSSLROOTCERT" "value" (ternary "/etc/tandoor/db-ca/ca.crt" "system" (not (empty (include "tandoor.databaseCaMounted" .))))) }}
 {{- end }}
+{{- /* Without a Redis host Tandoor uses its per-worker in-memory cache: no REDIS_* at all */}}
+{{- if include "tandoor.redisHost" . }}
+{{- $chartEnv = append $chartEnv (dict "name" "REDIS_HOST" "value" (include "tandoor.redisHost" .)) }}
+{{- $chartEnv = append $chartEnv (dict "name" "REDIS_PORT" "value" (toString .Values.redis.port)) }}
+{{- if include "tandoor.secretConfigured" .Values.redis.username }}
+{{- $chartEnv = append $chartEnv (dict "name" "REDIS_USERNAME" "valueFrom" (include "tandoor.redisUsernameRef" . | fromYaml)) }}
+{{- else if include "tandoor.redisPasswordConfigured" . }}
+{{- /* Tandoor ignores REDIS_PASSWORD without REDIS_USERNAME, and the bundled Valkey only has `default` */}}
+{{- $chartEnv = append $chartEnv (dict "name" "REDIS_USERNAME" "value" "default") }}
+{{- end }}
+{{- if include "tandoor.redisPasswordConfigured" . }}
+{{- $chartEnv = append $chartEnv (dict "name" "REDIS_PASSWORD" "valueFrom" (include "tandoor.redisPasswordRef" . | fromYaml)) }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

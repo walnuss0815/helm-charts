@@ -13,3 +13,9 @@ maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com
     url: https://github.com/walnuss0815
+
+dependencies:
+  - name: valkey
+    version: "1.1.0"
+    repository: https://valkey.io/valkey-helm/
+    condition: valkey.enabled

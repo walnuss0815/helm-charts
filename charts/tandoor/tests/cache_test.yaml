@@ -1,0 +1,411 @@
+suite: cache
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - secret.yaml
+  - generated-secrets.yaml
+  - NOTES.txt
+  - charts/valkey/templates/deploy_valkey.yaml
+  - charts/valkey/templates/configmap.yaml
+  - charts/valkey/templates/init_config.yaml
+  - charts/valkey/templates/secret.yaml
+tests:
+  - it: the bundled Valkey with the generated password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: test-valkey
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PORT
+            value: "6379"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: default
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-valkey-password
+                key: password
+        template: deployment.yaml
+      - equal:
+          path: spec.target.template.data
+          value:
+            password: "{{ .password }}"
+        template: generated-secrets.yaml
+        documentSelector:
+          path: spec.dataFrom[0].sourceRef.generatorRef.name
+          value: test-tandoor-valkey-password
+      - equal:
+          path: spec.length
+          value: 32
+        template: generated-secrets.yaml
+        documentSelector:
+          path: kind
+          value: Password
+          matchMany: true
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-redis
+        not: true
+        template: secret.yaml
+
+  - it: the Valkey subchart reads the generated password and is sized
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: valkey-users-secret
+            secret:
+              defaultMode: 256
+              secretName: test-tandoor-valkey-password
+        template: charts/valkey/templates/deploy_valkey.yaml
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 256Mi
+        template: charts/valkey/templates/deploy_valkey.yaml
+      - matchRegex:
+          path: data["valkey.conf"]
+          pattern: "maxmemory 200mb"
+        template: charts/valkey/templates/configmap.yaml
+      - matchRegex:
+          path: data["valkey.conf"]
+          pattern: "maxmemory-policy allkeys-lru"
+        template: charts/valkey/templates/configmap.yaml
+
+  - it: a password from value
+    set:
+      redis.password.value: pw
+      valkey.auth.usersExistingSecret: test-tandoor-redis
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-redis
+                key: password
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: default
+        template: deployment.yaml
+      - equal:
+          path: data
+          value:
+            password: cHc=
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-redis
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-tandoor-valkey-password
+        not: true
+        template: generated-secrets.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: valkey-users-secret
+            secret:
+              defaultMode: 256
+              secretName: test-tandoor-redis
+        template: charts/valkey/templates/deploy_valkey.yaml
+
+  - it: a password from value with the default valkey.auth fails
+    set:
+      redis.password.value: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to "test-tandoor-redis" (got "test-tandoor-valkey-password")'
+
+  - it: a password from the user's Secret
+    set:
+      redis.password.secretKeyRef: {name: own, key: pw}
+      valkey.auth.usersExistingSecret: own
+      valkey.auth.aclUsers.default.passwordKey: pw
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: pw
+
+  - it: a username from the user's Secret
+    set:
+      redis.username.secretKeyRef: {name: own, key: user}
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: own
+                key: user
+
+  - it: a username from value
+    set:
+      redis.username.value: tandoor
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-redis
+                key: username
+        template: deployment.yaml
+      - equal:
+          path: data
+          value:
+            username: dGFuZG9vcg==
+        template: secret.yaml
+        documentSelector:
+          path: metadata.name
+          value: test-tandoor-redis
+
+  - it: an external server with a password
+    set:
+      valkey.enabled: false
+      redis.host: redis.example.com
+      redis.port: 6380
+      redis.password.value: p
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: redis.example.com
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PORT
+            value: "6380"
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_USERNAME
+            value: default
+        template: deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: test-tandoor-redis
+                key: password
+        template: deployment.yaml
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-tandoor-valkey-password
+        not: true
+        template: generated-secrets.yaml
+
+  - it: an external server without a password
+    set:
+      valkey.enabled: false
+      redis.host: redis.example.com
+      redis.password.generate: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: redis.example.com
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_USERNAME')]
+
+  - it: an external server generates nothing
+    set:
+      valkey.enabled: false
+      redis.host: redis.example.com
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')]
+        template: deployment.yaml
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-tandoor-valkey-password
+        not: true
+        template: generated-secrets.yaml
+
+  - it: without Redis the in-memory cache is used
+    set:
+      valkey.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_HOST')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PORT')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_USERNAME')]
+        template: deployment.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')]
+        template: deployment.yaml
+      - containsDocument:
+          kind: ExternalSecret
+          apiVersion: external-secrets.io/v1
+          name: test-tandoor-valkey-password
+        not: true
+        template: generated-secrets.yaml
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+          name: test-tandoor-redis
+        not: true
+        template: secret.yaml
+
+  - it: redis.dbindex must be 0
+    set:
+      redis.dbindex: 1
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.dbindex must be 0: Tandoor always uses database 0"
+
+  - it: a fullnameOverride needs the users secret
+    set:
+      fullnameOverride: recipes
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'valkey.auth.usersExistingSecret must name the Secret of redis.password: set it to "recipes-valkey-password" (got "test-tandoor-valkey-password")'
+
+  - it: a mismatch of the password key fails
+    set:
+      redis.password.secretKeyRef: {name: own, key: pw}
+      valkey.auth.usersExistingSecret: own
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: 'valkey.auth.aclUsers.default.passwordKey must be the key of redis.password: set it to "pw" (got "password")'
+
+  - it: a password with Valkey authentication off fails
+    set:
+      valkey.auth.enabled: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.password is set but valkey.auth.enabled is false: set valkey.auth.enabled: true, or redis.password.generate: false without value and secretKeyRef"
+
+  - it: Valkey without authentication and without a password
+    set:
+      valkey.auth.enabled: false
+      redis.password.generate: false
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: test-valkey
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_PASSWORD')]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == 'REDIS_USERNAME')]
+
+  - it: Valkey authentication without a password fails
+    set:
+      redis.password.generate: false
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.password is required: set redis.password.generate, redis.password.value or redis.password.secretKeyRef.name and .key"
+
+  - it: redis.host with the bundled Valkey fails
+    set:
+      redis.host: redis.example.com
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.host is set: set valkey.enabled: false (the bundled Valkey is not used with an external Redis)"
+
+  - it: env.REDIS_HOST replaces the chart variable
+    set:
+      env.REDIS_HOST: own
+    template: deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: own
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDIS_HOST
+            value: test-valkey
+
+  - it: secretKeyRef.key without name fails
+    set:
+      redis.password.secretKeyRef.key: pw
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.password.secretKeyRef.name is required when redis.password.secretKeyRef.key is set"
+
+  - it: secretKeyRef.name without key fails
+    set:
+      redis.username.secretKeyRef.name: own
+    template: deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "redis.username.secretKeyRef.key is required when redis.username.secretKeyRef.name is set"
+
+  - it: notes name the valkey password
+    template: NOTES.txt
+    asserts:
+      - matchRegexRaw:
+          pattern: "kubectl get secret --namespace apps test-tandoor-valkey-password -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+
+  - it: notes name no valkey password that is given
+    template: NOTES.txt
+    set:
+      redis.password.value: x
+      valkey.auth.usersExistingSecret: test-tandoor-redis
+    asserts:
+      - notMatchRegexRaw:
+          pattern: "valkey-password"

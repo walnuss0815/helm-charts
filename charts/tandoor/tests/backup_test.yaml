@@ -1,0 +1,156 @@
+suite: backup
+release:
+  name: test
+  namespace: apps
+templates:
+  - postgres-backup.yaml
+  - postgres-cluster.yaml
+tests:
+  - it: nothing is rendered by default
+    template: postgres-backup.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: plugin backup renders an ObjectStore and a ScheduledBackup
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration:
+        destinationPath: s3://bucket/path
+    asserts:
+      - isKind:
+          of: ObjectStore
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ObjectStore
+      - equal:
+          path: metadata.name
+          value: test-tandoor-postgresql
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ObjectStore
+      - equal:
+          path: spec.configuration.destinationPath
+          value: s3://bucket/path
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ObjectStore
+      - equal:
+          path: spec.retentionPolicy
+          value: 30d
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ObjectStore
+      - equal:
+          path: spec.schedule
+          value: "0 0 3 * * *"
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - equal:
+          path: spec.method
+          value: plugin
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - equal:
+          path: spec.pluginConfiguration.name
+          value: barman-cloud.cloudnative-pg.io
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - equal:
+          path: spec.cluster.name
+          value: test-tandoor-postgresql
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - equal:
+          path: spec.plugins
+          value:
+            - name: barman-cloud.cloudnative-pg.io
+              isWALArchiver: true
+              parameters:
+                barmanObjectName: test-tandoor-postgresql
+        template: postgres-cluster.yaml
+
+  - it: Barman Cloud sidecar has room for backup peaks
+    template: postgres-backup.yaml
+    documentSelector:
+      path: kind
+      value: ObjectStore
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.objectStore.configuration:
+        destinationPath: s3://bucket/path
+    asserts:
+      - equal:
+          path: spec.instanceSidecarConfiguration.resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+  - it: volumeSnapshot backup
+    set:
+      postgres.backup.enabled: true
+      postgres.backup.method: volumeSnapshot
+      postgres.backup.volumeSnapshot.className: csi
+    asserts:
+      - equal:
+          path: spec.method
+          value: volumeSnapshot
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - notExists:
+          path: spec.pluginConfiguration
+        template: postgres-backup.yaml
+        documentSelector:
+          path: kind
+          value: ScheduledBackup
+      - equal:
+          path: spec.backup.volumeSnapshot
+          value:
+            className: csi
+        template: postgres-cluster.yaml
+      - notExists:
+          path: spec.plugins
+        template: postgres-cluster.yaml
+
+  - it: recovery from an object store
+    set:
+      postgres.recovery.enabled: true
+      postgres.recovery.objectStoreName: store
+      postgres.recovery.serverName: old
+    template: postgres-cluster.yaml
+    asserts:
+      - equal:
+          path: spec.bootstrap.recovery
+          value:
+            source: backup-source
+            database: tandoor
+            owner: tandoor
+      - notExists:
+          path: spec.bootstrap.initdb
+      - equal:
+          path: spec.externalClusters
+          value:
+            - name: backup-source
+              plugin:
+                name: barman-cloud.cloudnative-pg.io
+                parameters:
+                  barmanObjectName: store
+                  serverName: old

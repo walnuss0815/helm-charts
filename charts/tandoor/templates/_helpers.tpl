@@ -202,3 +202,195 @@ secretKeyRef:
   key: {{ .key | quote }}
   {{- end }}
 {{- end }}
+
+{{/*
+Name of the CNPG Cluster.
+*/}}
+{{- define "tandoor.databaseClusterName" -}}
+{{- include "tandoor.fullname" . }}-postgresql
+{{- end }}
+
+{{/*
+Database host: the read-write Service of the bundled cluster or the external host.
+*/}}
+{{- define "tandoor.databaseHost" -}}
+{{- if .Values.postgres.enabled -}}
+{{- printf "%s-rw" (include "tandoor.databaseClusterName" .) -}}
+{{- else -}}
+{{- .Values.postgres.host -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Database port.
+*/}}
+{{- define "tandoor.databasePort" -}}
+{{- if .Values.postgres.enabled -}}
+{{- "5432" -}}
+{{- else -}}
+{{- .Values.postgres.port | default 5432 | toString -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Name of the chart-managed Secret with the database credentials (`username` and
+`password`). Created when `postgres.password.value` is set.
+*/}}
+{{- define "tandoor.databaseCredentialName" -}}
+{{- include "tandoor.fullname" . }}-postgresql-credentials
+{{- end }}
+
+{{/*
+Returns "true" when a database password source is configured.
+*/}}
+{{- define "tandoor.databasePasswordProvided" -}}
+{{- if or .Values.postgres.password.value (.Values.postgres.password.secretKeyRef | default dict).name .Values.postgres.bootstrapSecretOverride -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Name of the Secret that bootstraps the CNPG cluster role (`username`/`password`).
+*/}}
+{{- define "tandoor.bootstrapSecretName" -}}
+{{- if .Values.postgres.bootstrapSecretOverride -}}
+{{- .Values.postgres.bootstrapSecretOverride -}}
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+{{- tpl .Values.postgres.password.secretKeyRef.name . -}}
+{{- else -}}
+{{- include "tandoor.databaseCredentialName" . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+valueFrom block of the database password. Falls back to the Secret
+CloudNativePG generates for the application role.
+*/}}
+{{- define "tandoor.databasePasswordEnv" -}}
+{{- if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: password
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: {{ tpl .Values.postgres.password.secretKeyRef.key . }}
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "tandoor.databaseCredentialName" . }}
+    key: password
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "tandoor.databaseClusterName" . }}-app
+    key: password
+{{- end }}
+{{- end }}
+
+{{/*
+valueFrom block of the database username. With the bundled cluster it comes
+from the Secret the password comes from. With an external database it comes
+from the username's own secret setting.
+*/}}
+{{- define "tandoor.databaseUsernameEnv" -}}
+{{- if not .Values.postgres.enabled -}}
+valueFrom:
+  {{- include "tandoor.secretKeyRef" (dict "root" . "secret" .Values.postgres.username "path" "postgres.username" "key" "username" "managedName" (include "tandoor.databaseCredentialName" .)) | nindent 2 }}
+{{- else if .Values.postgres.bootstrapSecretOverride -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ .Values.postgres.bootstrapSecretOverride }}
+    key: username
+{{- else if (.Values.postgres.password.secretKeyRef | default dict).name -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ tpl .Values.postgres.password.secretKeyRef.name . }}
+    key: username
+{{- else if .Values.postgres.password.value -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "tandoor.databaseCredentialName" . }}
+    key: username
+{{- else -}}
+valueFrom:
+  secretKeyRef:
+    name: {{ include "tandoor.databaseClusterName" . }}-app
+    key: username
+{{- end }}
+{{- end }}
+
+{{/*
+Effective libpq sslmode of the database connection. Empty verifies the
+bundled cluster and requires TLS for an external database.
+*/}}
+{{- define "tandoor.databaseSslMode" -}}
+{{- if .Values.postgres.sslMode -}}
+{{- .Values.postgres.sslMode -}}
+{{- else if .Values.postgres.enabled -}}
+verify-full
+{{- else -}}
+require
+{{- end -}}
+{{- end }}
+
+{{/*
+Secret name and key of the database CA certificate.
+*/}}
+{{- define "tandoor.databaseCaSecretName" -}}
+{{- if .Values.postgres.caSecretKeyRef.name -}}
+{{- tpl .Values.postgres.caSecretKeyRef.name . -}}
+{{- else if .Values.postgres.enabled -}}
+{{- include "tandoor.databaseClusterName" . }}-ca
+{{- end -}}
+{{- end }}
+
+{{- define "tandoor.databaseCaSecretKey" -}}
+{{- .Values.postgres.caSecretKeyRef.key | default "ca.crt" -}}
+{{- end }}
+
+{{/*
+Returns "true" when the CA certificate is mounted into the Tandoor container.
+*/}}
+{{- define "tandoor.databaseCaMounted" -}}
+{{- if and (has (include "tandoor.databaseSslMode" .) (list "verify-ca" "verify-full")) (include "tandoor.databaseCaSecretName" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+PostgreSQL image of the CNPG cluster. It is always pinned so the PostgreSQL
+major version cannot change with an operator upgrade.
+*/}}
+{{- define "tandoor.databaseImage" -}}
+{{- printf "%s:%s" (required "postgres.image.repository is required" .Values.postgres.image.repository) (required "postgres.image.tag is required" (toString .Values.postgres.image.tag)) -}}
+{{- end }}
+
+{{/*
+Name of the Barman Cloud ObjectStore used for WAL archiving and base backups.
+*/}}
+{{- define "tandoor.backupObjectStoreName" -}}
+{{- if .Values.postgres.backup.objectStore.create -}}
+{{- include "tandoor.databaseClusterName" . -}}
+{{- else -}}
+{{- .Values.postgres.backup.objectStore.name -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Returns "true" when the chart creates the Barman Cloud ObjectStore.
+*/}}
+{{- define "tandoor.backupObjectStoreCreate" -}}
+{{- $bk := .Values.postgres.backup -}}
+{{- if and .Values.postgres.enabled $bk.objectStore.create $bk.objectStore.configuration (or $bk.enabled .Values.postgres.recovery.enabled) -}}true{{- end -}}
+{{- end }}
+
+{{/*
+Returns "true" when WAL archiving through the Barman Cloud Plugin is enabled:
+always for `method: plugin`, and for `method: volumeSnapshot` when an object
+store is configured.
+*/}}
+{{- define "tandoor.walArchivingEnabled" -}}
+{{- $bk := .Values.postgres.backup -}}
+{{- if and .Values.postgres.enabled $bk.enabled -}}
+{{- if or (eq $bk.method "plugin") (and $bk.objectStore.create $bk.objectStore.configuration) (and (not $bk.objectStore.create) $bk.objectStore.name) -}}true{{- end -}}
+{{- end -}}
+{{- end }}

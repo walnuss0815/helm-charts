@@ -267,6 +267,217 @@ volumes: []
 # @section -- Storage
 volumeMounts: []
 
+# By default the chart deploys a CloudNativePG `Cluster`, which requires the
+# CloudNativePG operator.
+postgres:
+  # -- Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used
+  # @section -- Database
+  enabled: true
+  # -- Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled
+  # @section -- Database
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)
+  # @section -- Database
+  inheritedMetadata: {}  # @schema additionalProperties: true; skipProperties
+  # -- Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`
+  # @section -- Database
+  host: ""
+  # -- Port of the external database
+  # @section -- Database
+  port: 5432
+  # -- Database user (`POSTGRES_USER`). Owns the database in the CNPG cluster,
+  # so only `value` is supported with the bundled `Cluster`. See
+  # [Value shapes](#value-shapes)
+  # @default -- `tandoor`
+  # @section -- Database
+  username:
+    value: tandoor
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- Name of the database
+  # @section -- Database
+  database: tandoor
+  # -- Database password (`POSTGRES_PASSWORD`). Required for an external
+  # database; optional for the bundled `Cluster`, which generates one if not
+  # set (CloudNativePG stores it in the `<fullname>-postgresql-app` Secret).
+  # With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the
+  # database: it must be of type `kubernetes.io/basic-auth` with the keys
+  # `username` (equal to `postgres.username.value`) and `password`, so `key`
+  # must be `password`. See [Value shapes](#value-shapes)
+  # @default -- not set
+  # @section -- Database
+  password:
+    value: ""
+    secretKeyRef:
+      name: ""
+      key: ""
+  # -- TLS mode of the database connection, one of the libpq `sslmode` values
+  # `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`.
+  # Empty uses `verify-full` with the bundled cluster and `require` with an
+  # external database. Set `disable` for an external database without TLS
+  # @section -- Database
+  sslMode: ""
+  # -- Secret with the CA certificate (PEM) of the database server, as `name`
+  # and `key` (default `ca.crt`). Empty uses the CNPG CA Secret
+  # `<fullname>-postgresql-ca` with the bundled cluster. Required for
+  # `verify-ca` with an external database; `verify-full` without it needs a
+  # publicly trusted certificate
+  # @section -- Database
+  caSecretKeyRef:
+    name: ""
+    key: ""
+  # -- Name of an existing Secret of type `kubernetes.io/basic-auth` with
+  # `username` and `password` keys, used to bootstrap the CNPG cluster and as
+  # the Tandoor database password. Takes precedence over `password`
+  # @section -- Database
+  bootstrapSecretOverride: ""
+  image:
+    # -- PostgreSQL image repository of the CNPG cluster instances
+    # @section -- Database
+    repository: ghcr.io/cloudnative-pg/postgresql
+    # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
+    # -- PostgreSQL image tag. Changing the major version triggers a CNPG
+    # major upgrade
+    # @section -- Database
+    tag: "18.7-standard-trixie"
+  # -- Number of instances of the bundled `Cluster`. A PodDisruptionBudget is
+  # created if greater than 1. Use 2+ for high availability
+  # @section -- Database
+  instances: 1
+  # -- PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: "200"`
+  # @section -- Database
+  parameters: {}  # @schema additionalProperties: true; skipProperties
+  # -- Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`,
+  # `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart
+  # @section -- Database
+  initdb: {}  # @schema additionalProperties: true; skipProperties
+  # -- CPU and memory requests and limits of the PostgreSQL instances. See
+  # [Value shapes](#value-shapes)
+  # @section -- Database
+  resources:  # @schema additionalProperties: true; skipProperties
+    requests:
+      cpu: 100m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # -- Pod-level security context of the PostgreSQL instances. Empty applies the
+  # CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)
+  # @section -- Database
+  podSecurityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Container-level security context of the PostgreSQL instance container.
+  # Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)
+  # @section -- Database
+  securityContext: {}  # @schema additionalProperties: true; skipProperties
+  # -- Node selector for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.nodeSelector`
+  # @section -- Database
+  nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+  # -- Tolerations for PostgreSQL instance scheduling. Merged into the CNPG
+  # `spec.affinity`; do not also set `affinity.tolerations`
+  # @section -- Database
+  tolerations: []  # @schema itemAdditionalProperties: true
+  # -- Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration`
+  # format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`,
+  # `additionalPodAntiAffinity`, ...). See the
+  # [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)
+  # @section -- Database
+  affinity: {}  # @schema additionalProperties: true; skipProperties
+  storage:
+    # -- Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass
+    # @section -- Database
+    storageClass: ""
+    # -- Storage size of each instance of the bundled `Cluster`
+    # @section -- Database
+    size: 8Gi
+  backup:
+    # -- Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`).
+    # Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/)
+    # for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`
+    # @section -- Database
+    enabled: false
+    # -- Backup method: `plugin` (Barman Cloud Plugin, object storage) or
+    # `volumeSnapshot` (Kubernetes CSI volume snapshots)
+    # @section -- Database
+    method: plugin
+    # -- Backup schedule as a six-field cron expression including seconds
+    # (e.g. `0 0 3 * * *` = daily at 03:00)
+    # @section -- Database
+    schedule: "0 0 3 * * *"
+    # -- Take a backup immediately when the `ScheduledBackup` is created
+    # @section -- Database
+    immediate: false
+    # -- Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)
+    # @section -- Database
+    target: ""
+    objectStore:
+      # -- Create a Barman Cloud `ObjectStore` named `<fullname>-postgresql` from
+      # `configuration`. Set to `false` to reference an existing one via `name`
+      # @section -- Database
+      create: true
+      # -- Name of an existing `ObjectStore`. Only used when `create` is `false`
+      # @section -- Database
+      name: ""
+      # -- `ObjectStore` configuration (`destinationPath`, `endpointURL`,
+      # `s3Credentials`, `wal`, `data`, ...). See the
+      # [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/).
+      # When set, WAL archiving is enabled even with `method: volumeSnapshot`
+      # @section -- Database
+      configuration: {}  # @schema additionalProperties: true; skipProperties
+      # -- Recovery window of the backups in the `ObjectStore` (e.g. `30d`)
+      # @section -- Database
+      retentionPolicy: 30d
+      # -- Barman Cloud sidecar settings of the `ObjectStore`: `resources` and
+      # the other fields of the plugin's `instanceSidecarConfiguration`. The
+      # default resources are not measured: the plugin documents no numbers,
+      # so they are sized for reported backup peaks. An OOM-killed sidecar
+      # stops WAL archiving
+      # @section -- Database
+      instanceSidecarConfiguration:  # @schema additionalProperties: true; skipProperties
+        resources:
+          requests:
+            cpu: 10m
+            memory: 128Mi
+          limits:
+            cpu: "1"
+            memory: 512Mi
+      # -- Folder name of this cluster inside the object store. Defaults to the
+      # Cluster name. Must differ from `recovery.serverName` when restoring
+      # from the same object store
+      # @section -- Database
+      serverName: ""
+    # -- CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`
+    # @section -- Database
+    volumeSnapshot: {}  # @schema additionalProperties: true; skipProperties
+  recovery:
+    # -- Bootstrap the CNPG cluster from a backup instead of an empty database.
+    # Only applies when the Cluster is created
+    # @section -- Database
+    enabled: false
+    # -- Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store
+    # @section -- Database
+    objectStoreName: ""
+    # -- Folder name of the source cluster inside the object store. Defaults to the Cluster name
+    # @section -- Database
+    serverName: ""
+    # -- Recover from CSI volume snapshots instead of an object store, in the CNPG
+    # `bootstrap.recovery.volumeSnapshots` format
+    # @section -- Database
+    volumeSnapshots: {}  # @schema additionalProperties: true; skipProperties
+    # -- Point-in-time recovery target in the CNPG `recoveryTarget` format
+    # (e.g. `targetTime: "2026-01-01 00:00:00+00"`). Empty restores the latest state
+    # @section -- Database
+    recoveryTarget: {}  # @schema additionalProperties: true; skipProperties
+  podMonitor:
+    # -- Create a Prometheus Operator PodMonitor for the PostgreSQL instances
+    # (replaces the deprecated CNPG `enablePodMonitor`)
+    # @section -- Database
+    enabled: false
+    # -- Extra labels to add to the PodMonitor
+    # @section -- Database
+    labels: {}  # @schema additionalProperties: true; skipProperties
+
 # -- Node labels for pod assignment
 # @section -- Scheduling
 nodeSelector: {}  # @schema additionalProperties: true; skipProperties

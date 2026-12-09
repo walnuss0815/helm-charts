@@ -236,6 +236,283 @@
             "type": "object",
             "additionalProperties": true
         },
+        "postgres": {
+            "type": "object",
+            "properties": {
+                "affinity": {
+                    "description": "Scheduling of the PostgreSQL instances in the CNPG `AffinityConfiguration` format (`enablePodAntiAffinity`, `topologyKey`, `nodeAffinity`, `additionalPodAntiAffinity`, ...). See the [CNPG docs](https://cloudnative-pg.io/docs/1.30/scheduling)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "annotations": {
+                    "description": "Annotations to add to the CNPG Cluster, e.g. `helm.sh/resource-policy: keep` to keep it when the release is uninstalled",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "backup": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Enable scheduled physical backups of the CNPG cluster (`ScheduledBackup`). Requires the [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) for `method: plugin`, or CSI volume snapshots for `method: volumeSnapshot`",
+                            "type": "boolean"
+                        },
+                        "immediate": {
+                            "description": "Take a backup immediately when the `ScheduledBackup` is created",
+                            "type": "boolean"
+                        },
+                        "method": {
+                            "description": "Backup method: `plugin` (Barman Cloud Plugin, object storage) or `volumeSnapshot` (Kubernetes CSI volume snapshots)",
+                            "type": "string"
+                        },
+                        "objectStore": {
+                            "type": "object",
+                            "properties": {
+                                "configuration": {
+                                    "description": "`ObjectStore` configuration (`destinationPath`, `endpointURL`, `s3Credentials`, `wal`, `data`, ...). See the [plugin docs](https://cloudnative-pg.io/plugin-barman-cloud/docs/object_stores/). When set, WAL archiving is enabled even with `method: volumeSnapshot`",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "create": {
+                                    "description": "Create a Barman Cloud `ObjectStore` named `\u003cfullname\u003e-postgresql` from `configuration`. Set to `false` to reference an existing one via `name`",
+                                    "type": "boolean"
+                                },
+                                "instanceSidecarConfiguration": {
+                                    "description": "Barman Cloud sidecar settings of the `ObjectStore`: `resources` and the other fields of the plugin's `instanceSidecarConfiguration`. The default resources are not measured: the plugin documents no numbers, so they are sized for reported backup peaks. An OOM-killed sidecar stops WAL archiving",
+                                    "type": "object",
+                                    "additionalProperties": true
+                                },
+                                "name": {
+                                    "description": "Name of an existing `ObjectStore`. Only used when `create` is `false`",
+                                    "type": "string"
+                                },
+                                "retentionPolicy": {
+                                    "description": "Recovery window of the backups in the `ObjectStore` (e.g. `30d`)",
+                                    "type": "string"
+                                },
+                                "serverName": {
+                                    "description": "Folder name of this cluster inside the object store. Defaults to the Cluster name. Must differ from `recovery.serverName` when restoring from the same object store",
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "schedule": {
+                            "description": "Backup schedule as a six-field cron expression including seconds (e.g. `0 0 3 * * *` = daily at 03:00)",
+                            "type": "string"
+                        },
+                        "target": {
+                            "description": "Instance to back up from: `prefer-standby` or `primary`. Empty uses the CNPG default (`prefer-standby`)",
+                            "type": "string"
+                        },
+                        "volumeSnapshot": {
+                            "description": "CNPG `volumeSnapshot` backup configuration (e.g. `className`). Only used with `method: volumeSnapshot`",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "bootstrapSecretOverride": {
+                    "description": "Name of an existing Secret of type `kubernetes.io/basic-auth` with `username` and `password` keys, used to bootstrap the CNPG cluster and as the Tandoor database password. Takes precedence over `password`",
+                    "type": "string"
+                },
+                "caSecretKeyRef": {
+                    "description": "Secret with the CA certificate (PEM) of the database server, as `name` and `key` (default `ca.crt`). Empty uses the CNPG CA Secret `\u003cfullname\u003e-postgresql-ca` with the bundled cluster. Required for `verify-ca` with an external database; `verify-full` without it needs a publicly trusted certificate",
+                    "type": "object",
+                    "properties": {
+                        "key": {
+                            "type": "string"
+                        },
+                        "name": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "database": {
+                    "description": "Name of the database",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Deploy a bundled CloudNativePG `Cluster`. If `false`, an external database configured with the keys below is used",
+                    "type": "boolean"
+                },
+                "host": {
+                    "description": "Host of the external database. Ignored if `enabled` is `true`. Required if `enabled` is `false`",
+                    "type": "string"
+                },
+                "image": {
+                    "type": "object",
+                    "properties": {
+                        "repository": {
+                            "description": "PostgreSQL image repository of the CNPG cluster instances",
+                            "type": "string"
+                        },
+                        "tag": {
+                            "description": "PostgreSQL image tag. Changing the major version triggers a CNPG major upgrade",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "inheritedMetadata": {
+                    "description": "Labels and annotations that CloudNativePG propagates to the resources it creates, in the CNPG `inheritedMetadata` format (`labels`, `annotations`)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "initdb": {
+                    "description": "Additional fields of the CNPG `bootstrap.initdb` section, e.g. `localeCollate`, `localeCType` or `postInitApplicationSQL`. `database`, `owner` and `secret` are set by the chart",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "instances": {
+                    "description": "Number of instances of the bundled `Cluster`. A PodDisruptionBudget is created if greater than 1. Use 2+ for high availability",
+                    "type": "integer"
+                },
+                "nodeSelector": {
+                    "description": "Node selector for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.nodeSelector`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "parameters": {
+                    "description": "PostgreSQL parameters (`postgresql.parameters` of the Cluster), e.g. `max_connections: \"200\"`",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "password": {
+                    "description": "Database password (`POSTGRES_PASSWORD`). Required for an external database; optional for the bundled `Cluster`, which generates one if not set (CloudNativePG stores it in the `\u003cfullname\u003e-postgresql-app` Secret). With the bundled `Cluster`, a `secretKeyRef` Secret also bootstraps the database: it must be of type `kubernetes.io/basic-auth` with the keys `username` (equal to `postgres.username.value`) and `password`, so `key` must be `password`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podMonitor": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Create a Prometheus Operator PodMonitor for the PostgreSQL instances (replaces the deprecated CNPG `enablePodMonitor`)",
+                            "type": "boolean"
+                        },
+                        "labels": {
+                            "description": "Extra labels to add to the PodMonitor",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "podSecurityContext": {
+                    "description": "Pod-level security context of the PostgreSQL instances. Empty applies the CloudNativePG defaults (UID/GID `26`). See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "port": {
+                    "description": "Port of the external database",
+                    "type": "integer"
+                },
+                "recovery": {
+                    "type": "object",
+                    "properties": {
+                        "enabled": {
+                            "description": "Bootstrap the CNPG cluster from a backup instead of an empty database. Only applies when the Cluster is created",
+                            "type": "boolean"
+                        },
+                        "objectStoreName": {
+                            "description": "Barman Cloud `ObjectStore` holding the backup. Defaults to the backup object store",
+                            "type": "string"
+                        },
+                        "recoveryTarget": {
+                            "description": "Point-in-time recovery target in the CNPG `recoveryTarget` format (e.g. `targetTime: \"2026-01-01 00:00:00+00\"`). Empty restores the latest state",
+                            "type": "object",
+                            "additionalProperties": true
+                        },
+                        "serverName": {
+                            "description": "Folder name of the source cluster inside the object store. Defaults to the Cluster name",
+                            "type": "string"
+                        },
+                        "volumeSnapshots": {
+                            "description": "Recover from CSI volume snapshots instead of an object store, in the CNPG `bootstrap.recovery.volumeSnapshots` format",
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "resources": {
+                    "description": "CPU and memory requests and limits of the PostgreSQL instances. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "securityContext": {
+                    "description": "Container-level security context of the PostgreSQL instance container. Merged with the CloudNativePG defaults. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "sslMode": {
+                    "description": "TLS mode of the database connection, one of the libpq `sslmode` values `disable`, `allow`, `prefer`, `require`, `verify-ca` and `verify-full`. Empty uses `verify-full` with the bundled cluster and `require` with an external database. Set `disable` for an external database without TLS",
+                    "type": "string"
+                },
+                "storage": {
+                    "type": "object",
+                    "properties": {
+                        "size": {
+                            "description": "Storage size of each instance of the bundled `Cluster`",
+                            "type": "string"
+                        },
+                        "storageClass": {
+                            "description": "Storage class of the PostgreSQL PVCs. Empty uses the cluster's default StorageClass",
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "tolerations": {
+                    "description": "Tolerations for PostgreSQL instance scheduling. Merged into the CNPG `spec.affinity`; do not also set `affinity.tolerations`",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "username": {
+                    "description": "Database user (`POSTGRES_USER`). Owns the database in the CNPG cluster, so only `value` is supported with the bundled `Cluster`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
         "priorityClassName": {
             "description": "Priority class name of the pod",
             "type": "string"

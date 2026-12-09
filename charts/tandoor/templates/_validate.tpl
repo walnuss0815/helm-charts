@@ -9,7 +9,8 @@ workload template.
 {{- if hasKey (.Values.env | default dict) "TANDOOR_PORT" }}
 {{- fail "env.TANDOOR_PORT is not supported: the container port, the Service and the probes use 8080" }}
 {{- end }}
-{{- range $name, $entry := dict "secretKey" .Values.secretKey }}
+{{- $pg := .Values.postgres }}
+{{- range $name, $entry := dict "secretKey" .Values.secretKey "postgres.username" .Values.postgres.username "postgres.password" .Values.postgres.password }}
 {{- $ref := ($entry | default dict).secretKeyRef | default dict }}
 {{- if and $ref.name (not $ref.key) }}
 {{- fail (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" $name $name) }}
@@ -20,5 +21,61 @@ workload template.
 {{- end }}
 {{- if and (not (hasKey (.Values.env | default dict) "SECRET_KEY")) (not (include "tandoor.secretConfigured" .Values.secretKey)) }}
 {{- fail "secretKey is required: set secretKey.generate, secretKey.value or secretKey.secretKeyRef.name and .key" }}
+{{- end }}
+{{- range $field := list "nodeSelector" "tolerations" }}
+{{- if and (index $.Values.postgres $field) (index ($.Values.postgres.affinity | default dict) $field) }}
+{{- fail (printf "postgres.%s and postgres.affinity.%s are both set: set only one. postgres.%s is merged into the CloudNativePG spec.affinity" $field $field $field) }}
+{{- end }}
+{{- end }}
+{{- if not (include "tandoor.secretConfigured" $pg.username) }}
+{{- fail "postgres.username is required: set value or secretKeyRef" }}
+{{- end }}
+{{- if and $pg.enabled (or (not $pg.username.value) ($pg.username.secretKeyRef | default dict).name) }}
+{{- fail "postgres.username: only value is supported with the bundled CloudNativePG cluster (it is the database owner)" }}
+{{- end }}
+{{- if not $pg.enabled }}
+{{- if not $pg.host }}
+{{- fail "postgres.host is required when postgres.enabled is false" }}
+{{- end }}
+{{- if not (include "tandoor.databasePasswordProvided" .) }}
+{{- fail "postgres.password (value or secretKeyRef) or postgres.bootstrapSecretOverride is required when postgres.enabled is false" }}
+{{- end }}
+{{- end }}
+{{- if and $pg.enabled ($pg.password.secretKeyRef | default dict).name (ne (toString $pg.password.secretKeyRef.key) "password") }}
+{{- fail "postgres.password.secretKeyRef.key must be \"password\" with the bundled CNPG cluster: the Secret also bootstraps the database and needs the keys username and password" }}
+{{- end }}
+{{- if not (has (include "tandoor.databaseSslMode" .) (list "disable" "allow" "prefer" "require" "verify-ca" "verify-full")) }}
+{{- fail (printf "postgres.sslMode must be one of disable, allow, prefer, require, verify-ca, verify-full or empty, got %q" (toString $pg.sslMode)) }}
+{{- end }}
+{{- if and (eq (include "tandoor.databaseSslMode" .) "verify-ca") (not (include "tandoor.databaseCaSecretName" .)) }}
+{{- fail "postgres.caSecretKeyRef.name is required for postgres.sslMode verify-ca with an external database" }}
+{{- end }}
+{{- if $pg.enabled }}
+{{- $bk := $pg.backup }}
+{{- $rec := $pg.recovery }}
+{{- if not (has (toString $bk.method) (list "plugin" "volumeSnapshot")) }}
+{{- fail (printf "postgres.backup.method must be plugin or volumeSnapshot, got %q" (toString $bk.method)) }}
+{{- end }}
+{{- if and $bk.enabled (eq $bk.method "plugin") $bk.objectStore.create (not $bk.objectStore.configuration) }}
+{{- fail "postgres.backup.objectStore.configuration is required for postgres.backup.method plugin (or set objectStore.create to false and objectStore.name)" }}
+{{- end }}
+{{- if and $bk.enabled (not $bk.objectStore.create) (eq $bk.method "plugin") (not $bk.objectStore.name) }}
+{{- fail "postgres.backup.objectStore.name is required when postgres.backup.objectStore.create is false" }}
+{{- end }}
+{{- if and $bk.enabled (eq $bk.method "volumeSnapshot") (not $bk.volumeSnapshot.className) }}
+{{- fail "postgres.backup.volumeSnapshot.className is required for postgres.backup.method volumeSnapshot" }}
+{{- end }}
+{{- if and $rec.enabled (not $rec.volumeSnapshots) (not $rec.objectStoreName) (not (include "tandoor.backupObjectStoreCreate" .)) (not $bk.objectStore.name) }}
+{{- fail "postgres.recovery requires recovery.objectStoreName, recovery.volumeSnapshots or a backup object store" }}
+{{- end }}
+{{- /* A WAL archive must start empty: never archive into the folder the cluster is restored from */}}
+{{- if and $rec.enabled (not $rec.volumeSnapshots) (include "tandoor.walArchivingEnabled" .) }}
+{{- $recStore := $rec.objectStoreName | default (include "tandoor.backupObjectStoreName" .) }}
+{{- $recServer := $rec.serverName | default (include "tandoor.databaseClusterName" .) }}
+{{- $bkServer := $bk.objectStore.serverName | default (include "tandoor.databaseClusterName" .) }}
+{{- if and (eq $recStore (include "tandoor.backupObjectStoreName" .)) (eq $recServer $bkServer) }}
+{{- fail "postgres.recovery restores from the folder the backup archives to: set postgres.backup.objectStore.serverName to a new folder name (e.g. <fullname>-postgresql-2)" }}
+{{- end }}
+{{- end }}
 {{- end }}
 {{- end }}

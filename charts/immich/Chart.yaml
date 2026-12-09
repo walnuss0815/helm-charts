@@ -2,7 +2,7 @@ apiVersion: v2
 name: immich
 description: A Helm chart for Immich, the high performance self-hosted photo and video management solution.
 type: application
-version: 2.0.3
+version: 2.1.0
 # renovate: image=ghcr.io/immich-app/immich-server
 appVersion: "v3.4.2"
 home: https://immich.app

@@ -10,49 +10,49 @@ tests:
       - matchRegexRaw:
           pattern: "http://test-handbrake-web-server.media.svc:9999 \\(inside the cluster\\)"
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace media test-webdav-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace media test-webdav-password -o jsonpath='\\{.data.password\\}' \\| base64 -d"
 
   - it: the webdav name follows the release name
     release:
       name: my-handbrake-web-webdav
     asserts:
       - matchRegexRaw:
-          pattern: "secret --namespace media my-handbrake-web-webdav-password-generated "
+          pattern: "secret --namespace media my-handbrake-web-webdav-password "
 
   - it: the webdav name follows webdav.fullnameOverride
     set:
       webdav.fullnameOverride: dav
     asserts:
       - matchRegexRaw:
-          pattern: "secret --namespace media dav-password-generated "
+          pattern: "secret --namespace media dav-password "
 
   - it: the webdav name follows webdav.nameOverride
     set:
       webdav.nameOverride: dav
     asserts:
       - matchRegexRaw:
-          pattern: "secret --namespace media test-dav-password-generated "
+          pattern: "secret --namespace media test-dav-password "
 
   - it: no password hint with a value
     set:
       webdav.user.password.value: s3cret
     asserts:
       - notMatchRegexRaw:
-          pattern: "password-generated"
+          pattern: "password of the WebDAV user was generated"
 
   - it: no password hint with a secretKeyRef
     set:
       webdav.user.password.secretKeyRef: {name: s, key: k}
     asserts:
       - notMatchRegexRaw:
-          pattern: "password-generated"
+          pattern: "password of the WebDAV user was generated"
 
   - it: no password hint without webdav
     set:
       webdav.enabled: false
     asserts:
       - notMatchRegexRaw:
-          pattern: "password-generated"
+          pattern: "password of the WebDAV user was generated"
 
   - it: shows the route hostnames
     set:

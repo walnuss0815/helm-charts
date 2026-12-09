@@ -43,11 +43,11 @@ A secret setting has the keys `generate` (only where the values table shows a ge
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
-3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-auth-password`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
 
 If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
-Immich Kiosk reads its secrets from files, so the chart mounts the Secret key as a file and sets the `*_FILE` variable. The chart-managed Secrets are `<fullname>-immich-api-key`, `<fullname>-password` and `<fullname>-weather-api-key`, each with a key of the same name as the suffix (`immich-api-key`, `password`, `weather-api-key`); the generated one is `<fullname>-password-generated` with the key `password`. Setting the `*_FILE` variable in `env` replaces the chart's mount.
+Immich Kiosk reads its secrets from files, so the chart mounts the Secret key as a file and sets the `*_FILE` variable. The chart-managed Secrets are `<fullname>-immich-api-key`, `<fullname>-password` and `<fullname>-weather-api-key`, each with a key of the same name as the suffix (`immich-api-key`, `password`, `weather-api-key`); the generated one is `<fullname>-auth-password` with the key `password`. Setting the `*_FILE` variable in `env` replaces the chart's mount.
 
 ### Probes
 

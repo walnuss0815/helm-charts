@@ -38,7 +38,7 @@ tests:
       webdav.enabled: true
       fullnameOverride: docs
       webdav.persistence.data.existingClaim: docs-consumption
-      valkey.auth.usersExistingSecret: docs-redis-password-generated
+      valkey.auth.usersExistingSecret: docs-valkey-password
     asserts:
       - notFailedTemplate: {}
 

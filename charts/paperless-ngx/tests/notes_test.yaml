@@ -16,9 +16,9 @@ tests:
       - matchRegexRaw:
           pattern: "CloudNativePG cluster \"test-paperless-ngx-postgresql\""
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace apps test-paperless-ngx-secret-key-generated -o jsonpath='\\{.data.secret-key\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace apps test-paperless-ngx-secret-key -o jsonpath='\\{.data.secret-key\\}' \\| base64 -d"
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace apps test-paperless-ngx-redis-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace apps test-paperless-ngx-valkey-password -o jsonpath='\\{.data.password\\}' \\| base64 -d"
 
   - it: SQLite and given secrets print no database or secret hint
     set:
@@ -39,7 +39,7 @@ tests:
       webdav.enabled: true
     asserts:
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace apps test-webdav-password-generated -o jsonpath='\\{.data.password\\}' \\| base64 -d"
+          pattern: "kubectl get secret --namespace apps test-webdav-password -o jsonpath='\\{.data.password\\}' \\| base64 -d"
 
   - it: the generated WebDAV password follows the subchart's fullnameOverride
     set:
@@ -47,7 +47,7 @@ tests:
       webdav.fullnameOverride: inbox
     asserts:
       - matchRegexRaw:
-          pattern: "kubectl get secret --namespace apps inbox-password-generated -o jsonpath"
+          pattern: "kubectl get secret --namespace apps inbox-password -o jsonpath"
 
   - it: no WebDAV password hint with a given password
     set:

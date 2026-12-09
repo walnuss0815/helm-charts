@@ -108,9 +108,16 @@ secretKeyRef:
   name: {{ tpl (toString $ref.name) .root | quote }}
   key: {{ tpl (toString (required (printf "%s.secretKeyRef.key is required when %s.secretKeyRef.name is set" .path .path) $ref.key)) .root | quote }}
   {{- else }}
-  name: {{ include "immich-optimizer.fullname" .root }}
+  name: {{ include "immich-optimizer.apiKeysSecretName" .root }}
   key: {{ .key | quote }}
   {{- end }}
+{{- end }}
+
+{{/*
+Name of the chart-managed Secret with the Immich API keys.
+*/}}
+{{- define "immich-optimizer.apiKeysSecretName" -}}
+{{- include "immich-optimizer.fullname" . }}-immich
 {{- end }}
 
 {{/*

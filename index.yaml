@@ -759,6 +759,35 @@ entries:
   immich:
   - apiVersion: v2
     appVersion: v3.4.2
+    created: "2026-12-09T18:02:11.314147327Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - alias: optimizer
+      condition: optimizer.enabled
+      name: immich-optimizer
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.1.1
+    description: A Helm chart for Immich, the high performance self-hosted photo and
+      video management solution.
+    digest: 3399673d959db6e8f8a6deab3eea361d24927ca879c298d33c76838a89a7f16e
+    home: https://immich.app
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich
+    sources:
+    - https://github.com/immich-app/immich
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-2.1.1/immich-2.1.1.tgz
+    version: 2.1.1
+  - apiVersion: v2
+    appVersion: v3.4.2
     created: "2026-12-09T15:13:09.834046229Z"
     dependencies:
     - condition: valkey.enabled
@@ -3857,6 +3886,47 @@ entries:
   paperless-ngx:
   - apiVersion: v2
     appVersion: 3.5.1
+    created: "2026-12-09T18:02:11.580224533Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.4
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.2
+    description: A Helm chart for Paperless-ngx, the document management system that
+      scans, indexes and archives your paper documents
+    digest: c2773ee952378cc4d2adee2cff596ed7deee149f1505eda8c1fef535ab233d65
+    home: https://docs.paperless-ngx.com
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    sources:
+    - https://github.com/paperless-ngx/paperless-ngx
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-7.0.1/paperless-ngx-7.0.1.tgz
+    version: 7.0.1
+  - apiVersion: v2
+    appVersion: 3.5.1
     created: "2026-12-09T10:42:32.445129612Z"
     dependencies:
     - condition: valkey.enabled
@@ -6658,6 +6728,30 @@ entries:
   tandoor:
   - apiVersion: v2
     appVersion: 2.7.8
+    created: "2026-12-09T18:02:11.772512712Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    description: A Helm chart for Tandoor Recipes, a recipe manager, meal planner
+      and shopping list
+    digest: ff813c864e3a422f918ed5de14d89f8bfae7ced1c8140ff767c126ffad06bbd1
+    home: https://tandoor.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tandoor
+    sources:
+    - https://github.com/TandoorRecipes/recipes
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tandoor-0.1.1/tandoor-0.1.1.tgz
+    version: 0.1.1
+  - apiVersion: v2
+    appVersion: 2.7.8
     created: "2026-12-09T15:31:03.668124747Z"
     dependencies:
     - condition: valkey.enabled
@@ -7430,4 +7524,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-09T15:31:03.668797794Z"
+generated: "2026-12-09T18:02:11.773062621Z"

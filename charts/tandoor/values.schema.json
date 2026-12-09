@@ -7,6 +7,35 @@
             "type": "object",
             "additionalProperties": true
         },
+        "ai": {
+            "type": "object",
+            "properties": {
+                "allowedUrls": {
+                    "description": "URLs AI providers may use (`AI_ALLOWED_URLS`), e.g. `https://ai.example.com/v1/`. Empty keeps the Tandoor default",
+                    "type": "string"
+                },
+                "creditsMonthly": {
+                    "description": "Monthly AI credits per space (`SPACE_AI_CREDITS_MONTHLY`). Not set keeps the Tandoor default",
+                    "type": [
+                        "integer",
+                        "null"
+                    ]
+                },
+                "enabled": {
+                    "description": "Enable the AI features (`SPACE_AI_ENABLED`). Providers and API keys are configured in the Tandoor UI",
+                    "type": "boolean"
+                },
+                "localModelCostMap": {
+                    "description": "Use the price map shipped with litellm (`LITELLM_LOCAL_MODEL_COST_MAP`) instead of fetching it from GitHub on every start",
+                    "type": "boolean"
+                },
+                "rateLimit": {
+                    "description": "Rate limit of the AI requests (`AI_RATELIMIT`), e.g. `10/hour`. Empty keeps the Tandoor default",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
         "env": {
             "description": "Additional environment variables as a map of variable name to a value, or to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name: my-secret, key: my-key}}`. A variable the chart sets is replaced by the entry of the same name",
             "type": "object",
@@ -162,6 +191,16 @@
             "description": "Liveness probe configuration. `null` disables the probe. Checks a static asset, so a database outage does not restart the pod. See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
+        },
+        "metrics": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "description": "Expose Prometheus metrics at `/metrics` (`ENABLE_METRICS`). The endpoint has no authentication and is reachable through the Ingress and HTTPRoute",
+                    "type": "boolean"
+                }
+            },
+            "additionalProperties": false
         },
         "nameOverride": {
             "description": "Override the chart name",
@@ -596,6 +635,80 @@
             "type": "object",
             "additionalProperties": true
         },
+        "s3": {
+            "type": "object",
+            "properties": {
+                "accessKey": {
+                    "description": "Access key ID (`S3_ACCESS_KEY`). Required if `enabled` is `true`. `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "bucketName": {
+                    "description": "Bucket name (`S3_BUCKET_NAME`). Required if `enabled` is `true`",
+                    "type": "string"
+                },
+                "customDomain": {
+                    "description": "Custom domain the media is served from (`S3_CUSTOM_DOMAIN`). Empty does not set it",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Store uploaded media in an S3-compatible bucket instead of on the media volume. Set `persistence.media.enabled: false` with it",
+                    "type": "boolean"
+                },
+                "endpointUrl": {
+                    "description": "Endpoint URL of an S3-compatible service (`S3_ENDPOINT_URL`). Empty does not set it",
+                    "type": "string"
+                },
+                "querystringAuth": {
+                    "description": "Sign media URLs (`S3_QUERYSTRING_AUTH`)",
+                    "type": "boolean"
+                },
+                "regionName": {
+                    "description": "Region (`S3_REGION_NAME`). Empty does not set it",
+                    "type": "string"
+                },
+                "secretAccessKey": {
+                    "description": "Secret access key (`S3_SECRET_ACCESS_KEY`). Required if `enabled` is `true`. `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                }
+            },
+            "additionalProperties": false
+        },
         "secretKey": {
             "description": "Django secret key (`SECRET_KEY`) that signs sessions and tokens; changing it signs every user out. `value` is rendered with `tpl`. A generated secret is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes)",
             "type": "object",
@@ -664,6 +777,122 @@
                 "name": {
                     "description": "Name of the service account to use. If not set and `create` is `true`, a name is generated using the fullname template",
                     "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "serviceMonitor": {
+            "type": "object",
+            "properties": {
+                "annotations": {
+                    "description": "Annotations to add to the ServiceMonitor",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "enabled": {
+                    "description": "Specifies whether a Prometheus Operator ServiceMonitor should be created. Requires `metrics.enabled`",
+                    "type": "boolean"
+                },
+                "interval": {
+                    "description": "Scrape interval",
+                    "type": "string"
+                },
+                "labels": {
+                    "description": "Extra labels to add to the ServiceMonitor",
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "metricRelabelings": {
+                    "description": "Relabeling rules applied to the samples before ingestion, in the Prometheus Operator `metricRelabelings` format",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "relabelings": {
+                    "description": "Relabeling rules applied to the targets before scraping, in the Prometheus Operator `relabelings` format",
+                    "type": "array",
+                    "items": {
+                        "additionalProperties": true
+                    }
+                },
+                "scrapeTimeout": {
+                    "description": "Scrape timeout",
+                    "type": "string"
+                }
+            },
+            "additionalProperties": false
+        },
+        "smtp": {
+            "type": "object",
+            "properties": {
+                "emailFrom": {
+                    "description": "Sender address (`DEFAULT_FROM_EMAIL`)",
+                    "type": "string"
+                },
+                "enabled": {
+                    "description": "Send email, e.g. for password resets and invitations",
+                    "type": "boolean"
+                },
+                "host": {
+                    "description": "SMTP server host name (`EMAIL_HOST`). Required if `enabled` is `true`",
+                    "type": "string"
+                },
+                "password": {
+                    "description": "SMTP password (`EMAIL_HOST_PASSWORD`). `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
+                },
+                "port": {
+                    "description": "SMTP server port (`EMAIL_PORT`)",
+                    "type": "integer"
+                },
+                "useSSL": {
+                    "description": "Use implicit TLS (`EMAIL_USE_SSL`)",
+                    "type": "boolean"
+                },
+                "useTLS": {
+                    "description": "Use STARTTLS (`EMAIL_USE_TLS`)",
+                    "type": "boolean"
+                },
+                "username": {
+                    "description": "SMTP user (`EMAIL_HOST_USER`). Not set sends without authentication. `value` is rendered with `tpl`. See [Value shapes](#value-shapes)",
+                    "type": "object",
+                    "properties": {
+                        "secretKeyRef": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "additionalProperties": false
+                        },
+                        "value": {
+                            "type": "string"
+                        }
+                    },
+                    "additionalProperties": false
                 }
             },
             "additionalProperties": false

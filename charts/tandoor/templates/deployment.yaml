@@ -36,6 +36,59 @@
 {{- $chartEnv = append $chartEnv (dict "name" "REDIS_PASSWORD" "valueFrom" (include "tandoor.redisPasswordRef" . | fromYaml)) }}
 {{- end }}
 {{- end }}
+{{- /* Tandoor parses booleans with int(): they must be 0 or 1 */}}
+{{- if .Values.metrics.enabled }}
+{{- $chartEnv = append $chartEnv (dict "name" "ENABLE_METRICS" "value" "1") }}
+{{- end }}
+{{- with .Values.smtp }}
+{{- if .enabled }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_HOST" "value" .host) }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_PORT" "value" (toString .port)) }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_USE_TLS" "value" (ternary "1" "0" .useTLS)) }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_USE_SSL" "value" (ternary "1" "0" .useSSL)) }}
+{{- if .emailFrom }}
+{{- $chartEnv = append $chartEnv (dict "name" "DEFAULT_FROM_EMAIL" "value" .emailFrom) }}
+{{- end }}
+{{- if include "tandoor.secretConfigured" .username }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_HOST_USER" "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" .username "path" "smtp.username" "key" "username" "managedName" (printf "%s-smtp" (include "tandoor.fullname" $))) | fromYaml)) }}
+{{- end }}
+{{- if include "tandoor.secretConfigured" .password }}
+{{- $chartEnv = append $chartEnv (dict "name" "EMAIL_HOST_PASSWORD" "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" .password "path" "smtp.password" "key" "password" "managedName" (printf "%s-smtp" (include "tandoor.fullname" $))) | fromYaml)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- with .Values.s3 }}
+{{- if .enabled }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_ACCESS_KEY" "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" .accessKey "path" "s3.accessKey" "key" "access-key" "managedName" (printf "%s-s3" (include "tandoor.fullname" $))) | fromYaml)) }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_SECRET_ACCESS_KEY" "valueFrom" (include "tandoor.secretKeyRef" (dict "root" $ "secret" .secretAccessKey "path" "s3.secretAccessKey" "key" "secret-access-key" "managedName" (printf "%s-s3" (include "tandoor.fullname" $))) | fromYaml)) }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_BUCKET_NAME" "value" .bucketName) }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_QUERYSTRING_AUTH" "value" (ternary "1" "0" .querystringAuth)) }}
+{{- if .regionName }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_REGION_NAME" "value" .regionName) }}
+{{- end }}
+{{- if .endpointUrl }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_ENDPOINT_URL" "value" .endpointUrl) }}
+{{- end }}
+{{- if .customDomain }}
+{{- $chartEnv = append $chartEnv (dict "name" "S3_CUSTOM_DOMAIN" "value" .customDomain) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- with .Values.ai }}
+{{- $chartEnv = append $chartEnv (dict "name" "SPACE_AI_ENABLED" "value" (ternary "1" "0" .enabled)) }}
+{{- if not (kindIs "invalid" .creditsMonthly) }}
+{{- $chartEnv = append $chartEnv (dict "name" "SPACE_AI_CREDITS_MONTHLY" "value" (int64 .creditsMonthly | toString)) }}
+{{- end }}
+{{- if .rateLimit }}
+{{- $chartEnv = append $chartEnv (dict "name" "AI_RATELIMIT" "value" .rateLimit) }}
+{{- end }}
+{{- if .allowedUrls }}
+{{- $chartEnv = append $chartEnv (dict "name" "AI_ALLOWED_URLS" "value" .allowedUrls) }}
+{{- end }}
+{{- if .localModelCostMap }}
+{{- $chartEnv = append $chartEnv (dict "name" "LITELLM_LOCAL_MODEL_COST_MAP" "value" "True") }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

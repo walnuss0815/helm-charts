@@ -46,11 +46,11 @@ A secret setting has the keys `generate` (only where the values table shows a ge
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in the Secret `<fullname>` the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
-3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-ui-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-ui-password`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
 
 If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
-The chart-managed Secret `<fullname>` holds the keys `ui-password`, `jwt-secret`, `tunnel-token`, `ngrok-authtoken` and `jev-api-key`; the generated Secrets are `<fullname>-ui-password-generated` (key `ui-password`) and `<fullname>-jwt-secret-generated` (key `jwt-secret`). The tunnel token, the ngrok token and the Jev API key are external credentials: they have no `generate`.
+The chart-managed Secret `<fullname>` holds the keys `ui-password`, `jwt-secret`, `tunnel-token`, `ngrok-authtoken` and `jev-api-key`; the generated Secrets are `<fullname>-ui-password` (key `ui-password`) and `<fullname>-jwt-secret` (key `jwt-secret`). The tunnel token, the ngrok token and the Jev API key are external credentials: they have no `generate`.
 
 `ssh.privateKey` is not a secret setting. It takes only `secretKeyRef`, because a private key in `values.yaml` would end up in the Helm release and in git. See [SSH key](#ssh-key).
 

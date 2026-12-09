@@ -1978,6 +1978,26 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/immich-kiosk-0.1.1/immich-kiosk-0.1.1.tgz
     version: 0.1.1
+  immich-optimizer:
+  - apiVersion: v2
+    appVersion: v0.4.3
+    created: "2026-12-09T10:57:03.459235402Z"
+    description: Immich Optimizer, a proxy, library and watcher service that converts
+      photos and videos to smaller formats before they reach Immich
+    digest: a78177e7c46fc68bc781edadb84a06317aa90131ad6252230d8f80be0561c106
+    home: https://github.com/miguelangel-nubla/immich-optimizer
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-optimizer
+    sources:
+    - https://github.com/miguelangel-nubla/immich-optimizer
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-optimizer-0.1.0/immich-optimizer-0.1.0.tgz
+    version: 0.1.0
   immich-upload-optimizer:
   - apiVersion: v2
     appVersion: v0.5.6
@@ -7319,4 +7339,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-09T10:42:32.445638824Z"
+generated: "2026-12-09T10:57:03.459659249Z"

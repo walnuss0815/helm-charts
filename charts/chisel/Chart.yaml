@@ -6,7 +6,7 @@ home: https://github.com/jpillora/chisel
 sources:
   - https://github.com/jpillora/chisel
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/chisel
-version: 1.0.0
+version: 1.0.1
 # renovate: image=jpillora/chisel
 appVersion: "1.12.1"
 maintainers:

@@ -6,7 +6,7 @@ home: https://github.com/hacdias/webdav
 sources:
   - https://github.com/hacdias/webdav
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav
-version: 3.0.2
+version: 3.0.3
 # renovate: image=hacdias/webdav
 appVersion: "v5.18.0"
 maintainers:

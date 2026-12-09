@@ -132,7 +132,7 @@ tests:
         keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: 'a"b'}}
     asserts:
       - failedTemplate:
-          errorMessage: 'sso.providers.keycloak.clientSecret.value must not contain " or \: it is inserted into JSON unescaped'
+          errorMessage: 'sso.providers.keycloak.clientSecret.value must not contain ", \ or line breaks: it is inserted into JSON unescaped'
 
   - it: backslash in a client ID value fails
     template: deployment.yaml
@@ -142,7 +142,7 @@ tests:
         keycloak: {serverUrl: https://sso.example.test, clientId: {value: 'a\b'}, clientSecret: {value: b}}
     asserts:
       - failedTemplate:
-          errorMessage: 'sso.providers.keycloak.clientId.value must not contain " or \: it is inserted into JSON unescaped'
+          errorMessage: 'sso.providers.keycloak.clientId.value must not contain ", \ or line breaks: it is inserted into JSON unescaped'
 
   - it: secretKeyRef.name without key fails for a provider
     template: deployment.yaml
@@ -153,3 +153,23 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: "sso.providers.keycloak.clientId.secretKeyRef.key is required when sso.providers.keycloak.clientId.secretKeyRef.name is set"
+
+  - it: line break in a client secret value fails
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {value: "secret\n"}}
+    asserts:
+      - failedTemplate:
+          errorMessage: 'sso.providers.keycloak.clientSecret.value must not contain ", \ or line breaks: it is inserted into JSON unescaped'
+
+  - it: secretKeyRef.key without name fails for a provider
+    template: deployment.yaml
+    set:
+      sso.enabled: true
+      sso.providers:
+        keycloak: {serverUrl: https://sso.example.test, clientId: {value: a}, clientSecret: {secretKeyRef: {key: k}}}
+    asserts:
+      - failedTemplate:
+          errorMessage: "sso.providers.keycloak.clientSecret.secretKeyRef.name is required when sso.providers.keycloak.clientSecret.secretKeyRef.key is set"

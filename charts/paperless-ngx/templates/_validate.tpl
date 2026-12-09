@@ -57,8 +57,8 @@ workload template.
 {{- fail (printf "%s.%s is required: set %s.%s.value or %s.%s.secretKeyRef.name and .key" $path $field $path $field $path $field) -}}
 {{- end -}}
 {{- /* Kubernetes inserts the value into the JSON with $(VAR), without escaping */ -}}
-{{- if and $secret.value (not $ref.name) (regexMatch `["\\]` (toString $secret.value)) -}}
-{{- fail (printf `%s.%s.value must not contain " or \: it is inserted into JSON unescaped` $path $field) -}}
+{{- if and $secret.value (not $ref.name) (regexMatch `["\\\x00-\x1f]` (toString $secret.value)) -}}
+{{- fail (printf `%s.%s.value must not contain ", \ or line breaks: it is inserted into JSON unescaped` $path $field) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

@@ -21,7 +21,7 @@ HandBrake Web with a server, transcoding workers and an optional WebDAV share of
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://walnuss0815.github.io/helm-charts | webdav | 3.0.2 |
+| https://walnuss0815.github.io/helm-charts | webdav | 3.0.4 |
 
 HandBrake Web runs as two workloads: the `server` (web UI, job queue and SQLite database) and one or more `worker`s that run HandBrakeCLI on the jobs. Both mount the video volume, and the chart bundles the [webdav chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav) to upload and download videos over WebDAV. The web UI has no login: restrict access to it, e.g. at the Ingress or Gateway.
 
@@ -54,7 +54,7 @@ A secret setting has the keys `generate` (only where the values table shows a ge
 
 1. `secretKeyRef.name`: the chart reads the key `secretKeyRef.key` of your Secret. `key` is required, `name` and `key` are rendered with `tpl`.
 2. `value`: plain text, stored in a Secret the chart manages and referenced through `secretKeyRef`. It is never written into the pod spec.
-3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>-generated` (for example `<fullname>-password-generated`). Read it with `kubectl get secret <fullname>-<purpose>-generated -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
+3. `generate: true`: the External Secrets Operator generates a random alphanumeric value of 32 characters once and stores it in the Secret `<fullname>-<purpose>` (for example `<fullname>-password`). Read it with `kubectl get secret <fullname>-<purpose> -o jsonpath='{.data.<key>}' | base64 -d`. Deleting the Secret generates a new value (rotation); the Secret survives `helm uninstall`.
 
 If none is set, rendering fails and names the key and the three options. Prefer `secretKeyRef`: a `value` is stored in the Helm release.
 
@@ -306,7 +306,7 @@ The bundled webdav chart moves from 2.0.1 to 3.0.2. Its [upgrade note](https://g
 
 - `webdav.persistence.data.keep` is removed. The parent never set it, and webdav mounts the video volume of this chart, so it creates no PVC.
 - `webdav` is validated by its schema: unknown keys and wrong types fail, for example `webdav.user.username: admin` (use `webdav.user.username.value`).
-- `webdav.user.password.generate` is `true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates the password (see [Prerequisites](#prerequisites)). Existing releases always set a password, so nothing changes for them. `kubectl get secret <webdav fullname>-password-generated -o jsonpath='{.data.password}' | base64 -d` reads a generated one.
+- `webdav.user.password.generate` is `true`: if neither `value` nor `secretKeyRef` is set, the External Secrets Operator generates the password (see [Prerequisites](#prerequisites)). Existing releases always set a password, so nothing changes for them. `kubectl get secret <webdav fullname>-password -o jsonpath='{.data.password}' | base64 -d` reads a generated one.
 - `webdav.user.username.value` defaults to `admin`.
 - webdav has TCP liveness and readiness probes (they were disabled), a CPU limit of `1` (there was none), and its pod and test pod set `automountServiceAccountToken`.
 - `webdav.replicaCount` above `1` fails rendering.

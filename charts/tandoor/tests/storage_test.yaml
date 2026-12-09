@@ -1,0 +1,177 @@
+suite: storage
+release:
+  name: test
+  namespace: apps
+templates:
+  - deployment.yaml
+  - pvc.yaml
+tests:
+  - it: scratch volumes are limited emptyDirs
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 512Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: staticfiles
+            emptyDir:
+              sizeLimit: 160Mi
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: http-d
+            emptyDir:
+              sizeLimit: 1Mi
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: staticfiles
+            mountPath: /opt/recipes/staticfiles
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: http-d
+            mountPath: /opt/recipes/http.d
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: media
+            mountPath: /opt/recipes/mediafiles
+
+  - it: an empty tmpSizeLimit has no limit
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      tmpSizeLimit: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
+  - it: media claim
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: test-tandoor-media
+
+  - it: media pvc
+    template: pvc.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      persistence.media.labels: {backup: daily}
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-tandoor-media
+      - equal:
+          path: spec.accessModes
+          value: [ReadWriteOnce]
+      - equal:
+          path: spec.resources.requests.storage
+          value: 5Gi
+      - equal:
+          path: metadata.labels.backup
+          value: daily
+      - equal:
+          path: metadata.labels["app.kubernetes.io/name"]
+          value: tandoor
+      - notExists:
+          path: metadata.annotations
+      - notExists:
+          path: spec.storageClassName
+
+  - it: pvc annotations
+    template: pvc.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      persistence.media.annotations: {helm.sh/resource-policy: keep}
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: a dash storage class sets an empty class name
+    template: pvc.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      persistence.media.storageClass: "-"
+    asserts:
+      - equal:
+          path: spec.storageClassName
+          value: ""
+
+  - it: disabled media uses a limited emptyDir
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      persistence.media.enabled: false
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            emptyDir:
+              sizeLimit: 1Gi
+
+  - it: disabled media creates no pvc
+    template: pvc.yaml
+    set:
+      persistence.media.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: an existing claim is mounted
+    template: deployment.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      persistence.media.existingClaim: "{{ .Release.Name }}-media"
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: media
+            persistentVolumeClaim:
+              claimName: test-media
+
+  - it: an existing claim creates no pvc
+    template: pvc.yaml
+    set:
+      persistence.media.existingClaim: "{{ .Release.Name }}-media"
+    asserts:
+      - hasDocuments:
+          count: 0

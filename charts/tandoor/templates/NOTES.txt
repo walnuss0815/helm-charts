@@ -1,0 +1,23 @@
+Tandoor is served at:
+{{- if .Values.httpRoute.enabled }}
+{{- range .Values.httpRoute.hostnames }}
+  http://{{ tpl . $ }}
+{{- end }}
+{{- else if .Values.ingress.enabled }}
+{{- range $host := .Values.ingress.hosts }}
+  {{- range .paths }}
+  http{{ if $.Values.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  {{- end }}
+{{- end }}
+{{- else }}
+  http://{{ include "tandoor.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }} (inside the cluster)
+{{- end }}
+
+Create the first user (there are no default credentials) on the /setup/ page, through one of the addresses above or with:
+  kubectl port-forward --namespace {{ .Release.Namespace }} svc/{{ include "tandoor.fullname" . }} 8080:{{ .Values.service.port }}
+and then open http://localhost:8080/setup/
+{{- $hosts := (.Values.env | default dict).ALLOWED_HOSTS }}
+{{- if and $hosts (kindIs "string" $hosts) (not (contains "$(POD_IP),[$(POD_IP)]" (toString $hosts))) }}
+
+WARNING: env.ALLOWED_HOSTS must keep $(POD_IP),[$(POD_IP)]. Without them the readiness probe gets a 400 response and the pod never becomes ready.
+{{- end }}

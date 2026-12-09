@@ -1,0 +1,303 @@
+# Default values for tandoor.
+# This is a YAML-formatted file.
+# Declare variables to be passed into your templates.
+
+# -- Number of pod replicas. Must be `1`: Tandoor runs database migrations on
+# every start and keeps media on a ReadWriteOnce volume
+# @section -- General
+replicaCount: 1
+
+image:
+  # -- Container image repository
+  # @section -- General
+  repository: ghcr.io/tandoorrecipes/recipes
+  # -- Image pull policy
+  # @section -- General
+  pullPolicy: IfNotPresent
+  # -- Image tag. Defaults to the chart's `appVersion` if not set
+  # @section -- General
+  tag: ""
+
+# -- Secrets for pulling images from a private registry
+# @section -- General
+imagePullSecrets: []
+
+# -- Override the chart name
+# @section -- General
+nameOverride: ""
+
+# -- Override the full resource name
+# @section -- General
+fullnameOverride: ""
+
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  # @section -- General
+  create: true
+  # -- Automatically mount the service account's API credentials. Tandoor does
+  # not need access to the Kubernetes API
+  # @section -- General
+  automount: false
+  # -- Annotations to add to the service account
+  # @section -- General
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Name of the service account to use. If not set and `create` is `true`,
+  # a name is generated using the fullname template
+  # @section -- General
+  name: ""
+
+# -- Annotations to add to the pod
+# @section -- General
+podAnnotations: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Labels to add to the pod
+# @section -- General
+podLabels: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Pod-level security context. Runs as UID and GID `1000`; `fsGroup` makes
+# the media volume writable for that user. Helm merges maps: set a key to
+# `null` to remove it, or the whole value to `null`. See
+# [Value shapes](#value-shapes)
+# @section -- Security
+podSecurityContext:  # @schema additionalProperties: true; skipProperties
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+# -- Container-level security context. The image runs as UID and GID `1000`
+# with a read-only root filesystem; every path Tandoor writes to is a volume.
+# See [Value shapes](#value-shapes)
+# @section -- Security
+securityContext:  # @schema additionalProperties: true; skipProperties
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+  allowPrivilegeEscalation: false
+
+service:
+  # -- Kubernetes Service type
+  # @section -- Networking
+  type: ClusterIP
+  # -- Service port. It targets the container port `http` (`8080`)
+  # @section -- Networking
+  port: 80
+  # -- Annotations to add to the Service
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+
+ingress:
+  # -- Specifies whether an Ingress should be created
+  # @section -- Networking
+  enabled: false
+  # -- Ingress class name
+  # @section -- Networking
+  className: ""
+  # -- Annotations to add to the Ingress
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Ingress hosts and their paths
+  # @section -- Networking
+  hosts:  # @schema itemAdditionalProperties: true
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- Ingress TLS configuration
+  # @section -- Networking
+  tls: []  # @schema itemAdditionalProperties: true
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+httpRoute:
+  # -- Specifies whether a Gateway API HTTPRoute should be created
+  # @section -- Networking
+  enabled: false
+  # -- Annotations to add to the HTTPRoute
+  # @section -- Networking
+  annotations: {}  # @schema additionalProperties: true; skipProperties
+  # -- Gateways the HTTPRoute attaches to
+  # @section -- Networking
+  parentRefs:  # @schema itemAdditionalProperties: true
+    - name: gateway
+      sectionName: http
+      # namespace: default
+  # -- Hostnames the HTTPRoute matches. Each entry is rendered with `tpl`
+  # @section -- Networking
+  hostnames:
+    - chart-example.local
+  # -- HTTPRoute rules, e.g. path matches and filters
+  # @section -- Networking
+  rules:  # @schema itemAdditionalProperties: true
+    - matches:  # @schema hidden
+        - path:
+            type: PathPrefix
+            value: /
+  #   filters:
+  #   - type: RequestHeaderModifier
+  #     requestHeaderModifier:
+  #       set:
+  #       - name: My-Overwrite-Header
+  #         value: this-is-the-only-value
+  #       remove:
+  #       - User-Agent
+  # - matches:
+  #   - path:
+  #       type: PathPrefix
+  #       value: /echo
+  #     headers:
+  #     - name: version
+  #       value: v2
+
+# -- CPU and memory requests and limits of the container. Measured with two
+# Gunicorn workers: about 570 MiB idle and about 300 MiB per worker, 860 MiB
+# for one 48 MP upload and 1640 MiB for four in parallel. CPU peaks at about
+# 2 cores during start-up and mixed load and at 3.7 cores with four parallel
+# uploads; the limit covers the first two with headroom. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+resources:  # @schema additionalProperties: true; skipProperties
+  requests:
+    cpu: 100m
+    memory: 640Mi
+  limits:
+    cpu: "3"
+    memory: 1536Mi
+
+# -- Startup probe configuration. `null` disables the probe. Checks a static
+# asset that answers once Gunicorn runs, because a fresh database takes about
+# 45 s to migrate. See [Value shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /static/vue3/manifest.json
+    port: http
+  periodSeconds: 10
+  failureThreshold: 60
+
+# -- Liveness probe configuration. `null` disables the probe. Checks a static
+# asset, so a database outage does not restart the pod. See
+# [Value shapes](#value-shapes)
+# @section -- Resources
+livenessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /static/vue3/manifest.json
+    port: http
+  periodSeconds: 30
+  failureThreshold: 3
+
+# -- Readiness probe configuration. `null` disables the probe. Checks the login
+# page, which needs the database and passes the host check through
+# `$(POD_IP)`. See [Value shapes](#value-shapes)
+# @section -- Resources
+readinessProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /account/login/
+    port: http
+  periodSeconds: 10
+  failureThreshold: 3
+
+# -- Additional environment variables as a map of variable name to a value, or
+# to a Kubernetes `valueFrom` object, e.g. `MY_SECRET: {secretKeyRef: {name:
+# my-secret, key: my-key}}`. A variable the chart sets is replaced by the
+# entry of the same name
+# @section -- Environment
+env: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Additional environment variables from ConfigMaps or Secrets, using the
+# Kubernetes `envFrom` list syntax
+# @section -- Environment
+envFrom: []
+
+persistence:
+  media:
+    # -- Create a PersistentVolumeClaim for this volume. If `false` and
+    # `existingClaim` is not set, an `emptyDir` is used
+    # @section -- Storage
+    enabled: true
+    # -- Name of an existing PersistentVolumeClaim to use instead of creating
+    # one. Rendered with `tpl`
+    # @section -- Storage
+    existingClaim: ""
+    # -- Annotations to add to the PersistentVolumeClaim, e.g.
+    # `helm.sh/resource-policy: keep` to keep it when the release is
+    # uninstalled
+    # @section -- Storage
+    annotations: {}  # @schema additionalProperties: true; skipProperties
+    # -- Labels to add to the PersistentVolumeClaim
+    # @section -- Storage
+    labels: {}  # @schema additionalProperties: true; skipProperties
+    # -- Storage class of the PersistentVolumeClaim. Empty omits the field,
+    # `-` sets `storageClassName: ""`
+    # @section -- Storage
+    storageClass: ""
+    # -- Access modes of the PersistentVolumeClaim
+    # @section -- Storage
+    accessModes:
+      - ReadWriteOnce
+    # -- Size of the PersistentVolumeClaim
+    # @section -- Storage
+    size: 5Gi
+    # -- Size limit of the `emptyDir` used if `enabled` is `false` and
+    # `existingClaim` is not set
+    # @section -- Storage
+    sizeLimit: 1Gi
+
+# -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Every
+# upload in flight takes about twice its size here, and an import needs
+# roughly twice the size of the archive
+# @section -- Storage
+tmpSizeLimit: 512Mi
+
+# -- Additional volumes, using the Kubernetes `volumes` syntax
+# @section -- Storage
+volumes: []
+
+# -- Additional volume mounts, using the Kubernetes `volumeMounts` syntax
+# @section -- Storage
+volumeMounts: []
+
+# -- Node labels for pod assignment
+# @section -- Scheduling
+nodeSelector: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Tolerations for pod assignment
+# @section -- Scheduling
+tolerations: []
+
+# -- Affinity rules for pod assignment
+# @section -- Scheduling
+affinity: {}  # @schema additionalProperties: true; skipProperties
+
+# -- Topology spread constraints for pod assignment
+# @section -- Scheduling
+topologySpreadConstraints: []
+
+# -- Priority class name of the pod
+# @section -- Scheduling
+priorityClassName: ""
+
+# -- Seconds the pod gets to shut down before it is killed
+# @section -- Scheduling
+terminationGracePeriodSeconds: 30
+
+# -- Additional init containers, using the Kubernetes `initContainers` syntax.
+# The list is rendered with `tpl` and runs after the chart's own init
+# containers
+# @section -- Extras
+initContainers: []
+
+# -- Extra Kubernetes manifests to deploy alongside the chart. Each entry is a
+# string or a map and is rendered with `tpl`
+# @section -- Extras
+extraManifests: []

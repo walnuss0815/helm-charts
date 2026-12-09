@@ -22,6 +22,7 @@ A Helm chart for Immich, the high performance self-hosted photo and video manage
 | Repository | Name | Version |
 |------------|------|---------|
 | https://valkey.io/valkey-helm/ | valkey | 1.1.0 |
+| https://walnuss0815.github.io/helm-charts | optimizer(immich-optimizer) | 0.1.1 |
 
 Immich runs as three workloads: `server` (web UI and API), `microservices` (background jobs such as thumbnails, metadata extraction and transcoding) and `machine-learning` (smart search, face recognition, OCR). The chart bundles a CloudNativePG database and Valkey.
 
@@ -41,12 +42,13 @@ Immich runs as three workloads: `server` (web UI and API), `microservices` (back
 | [Prometheus Operator](https://prometheus-operator.dev/) CRDs | `serviceMonitor.enabled`, `postgres.podMonitor.enabled` |
 | [Barman Cloud Plugin](https://cloudnative-pg.io/plugin-barman-cloud/) | `postgres.backup` with `method: plugin` and recovery from an object store |
 | [VolumeSnapshot](https://kubernetes-csi.github.io/docs/snapshot-controller.html) CRDs | `postgres.backup` with `method: volumeSnapshot` and `postgres.recovery.volumeSnapshots` |
-| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `server.httpRoute.enabled` |
+| [Gateway API](https://gateway-api.sigs.k8s.io/) CRDs | `server.httpRoute.enabled`, `optimizer.httpRoute.enabled` |
 
 Other requirements:
 
 - Storage with `ReadWriteMany` for the media volume and the model cache, unless all pods run on one node or you use `existingClaim` (see [Persistence](#persistence)).
 - An Ingress controller or a Gateway that allows large uploads (see [Reverse proxy](#reverse-proxy)).
+- A StorageClass that provisions volumes for `optimizer.enabled`: the optimizer's `/tmp` is a per-pod volume (`optimizer.tmpVolume.storageClass`, see [Upload optimizer](#upload-optimizer)).
 - [metrics-server](https://github.com/kubernetes-sigs/metrics-server) for the Horizontal Pod Autoscalers, and GPU device plugins for hardware acceleration.
 
 ## Value shapes
@@ -589,6 +591,66 @@ For an external Redis, set `redis.host` and `valkey.enabled: false` (rendering f
 
 The Valkey subchart's test pod `<release>-valkey-test-auth-existing` has no resources (the subchart offers no setting for them); it only runs with `helm test`.
 
+## Upload optimizer
+
+`optimizer.enabled: true` deploys the [immich-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer) next to Immich. The optimizer converts photos and videos to smaller formats on their way to Immich (`proxy` mode), and can shrink the assets already in the library (`library` mode). It is off by default and changes nothing for existing releases.
+
+Every key of the optimizer chart goes under `optimizer` and is validated by that chart's schema. Its README documents the modes, the tasks file, the API keys, the `/tmp` volume and the measured resources.
+
+```yaml
+optimizer:
+  enabled: true
+```
+
+The optimizer reaches Immich at the Service of the server, `http://<fullname>:2283`, which is the default of `optimizer.immich.url`. The subchart renders that default and cannot see `nameOverride`, `fullnameOverride` or `server.service.port`: if one of them is set, rendering fails and names the URL to set, for example `optimizer.immich.url: http://photos:2283`.
+
+### Route every client through the optimizer
+
+A converted file has a different checksum than the original. The official apps decide what to back up by that checksum, and the proxy tells them the checksums of the originals. A client that reaches Immich **directly**, even only part of the time, uploads the converted photos again. So the web app, the phones and every other client must reach Immich only through the optimizer.
+
+`server.ingress` and `server.httpRoute` keep pointing at the server. Enable the route of the optimizer for the host name your clients already use, and turn the route of the server off for that host:
+
+```yaml
+server:
+  ingress:
+    enabled: false
+optimizer:
+  enabled: true
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    hosts:
+      - host: immich.example.com
+        paths:
+          - path: /
+            pathType: Prefix
+```
+
+`optimizer.httpRoute` works the same way. To keep a direct route to Immich as a fallback, leave `server.ingress` (or `server.httpRoute`) enabled with a different host name that no phone uses. The settings of [Reverse proxy](#reverse-proxy) (body size, timeouts, `server.trustedProxies`) apply to the route of the optimizer. While the optimizer is the main route, a restart of its pod briefly interrupts Immich for clients.
+
+The direct peer of Immich is the optimizer pod, not the ingress controller. `server.trustedProxies` must therefore also cover the optimizer pods (for example the pod CIDR of the cluster, as in the example of [Reverse proxy](#reverse-proxy)), otherwise Immich logs the IP of the optimizer pod as the client IP.
+
+The optimizer keeps the originals of failed conversions in the PersistentVolumeClaim `<release>-optimizer-undone` (with the default names). Setting `optimizer.enabled: false` or running `helm uninstall` deletes it with the files in it. Before you do, set `optimizer.persistence.undone.annotations` to `{helm.sh/resource-policy: keep}`, or empty `/undone` first.
+
+### Library mode
+
+`library` mode converts the assets that are already in Immich, once you tag them. It needs Immich 3.2 or later and one API key per user (all permissions), one key per line:
+
+```yaml
+optimizer:
+  enabled: true
+  modes: [proxy, library]
+  immich:
+    apiKeys:
+      secretKeyRef:
+        name: immich-optimizer-keys
+        key: api-keys
+```
+
+Library mode moves the originals to the trash of Immich. Read the warnings in the [optimizer chart's README](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer#modes-and-api-keys) before you tag anything.
+
 ## Values
 
 ### General
@@ -844,6 +906,14 @@ The Valkey subchart's test pod `<release>-valkey-test-auth-existing` has no reso
 | machineLearning.terminationGracePeriodSeconds | int | `30` | Seconds the pod gets to shut down before it is killed |
 | machineLearning.runtimeClassName | string | `""` | RuntimeClass of the pod, e.g. `nvidia` for the CUDA image with the NVIDIA Container Toolkit. Empty uses the cluster default |
 | machineLearning.initContainers | list | `[]` | Additional init containers, using the Kubernetes `initContainers` syntax. The list is rendered with `tpl` |
+
+### Optimizer
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| optimizer | object | see the rows below | Configuration of the bundled [immich-optimizer chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer), which converts photos and videos on their way to Immich. Every key of that chart is accepted here and validated by its schema, e.g. `optimizer.modes`, `optimizer.immich.apiKeys`, `optimizer.ingress` and `optimizer.httpRoute` (see the optimizer chart's Value shapes and [Upload optimizer](#upload-optimizer)) |
+| optimizer.enabled | bool | `false` | Deploy the bundled optimizer subchart in front of the server |
+| optimizer.immich.url | string | `"http://{{ if contains \"immich\" .Release.Name }}{{ .Release.Name }}{{ else }}{{ .Release.Name }}-immich{{ end }}:2283"` | URL of the Immich server, rendered with `tpl` and exposed as `IO_IMMICH_URL`. The default is the Service of the server. The expression is rendered by the subchart and cannot see `nameOverride`, `fullnameOverride` or `server.service.port`: if one of them is set, set this key to the URL of the Service (rendering fails otherwise) |
 
 ## Upgrading to v2.0.0
 

@@ -32,7 +32,7 @@ dependencies:
     repository: https://walnuss0815.github.io/helm-charts
     condition: gotenberg.enabled
   - name: text-embeddings-inference
-    version: "2.0.0"
+    version: "2.0.2"
     repository: https://walnuss0815.github.io/helm-charts
     alias: embeddings
     condition: embeddings.enabled

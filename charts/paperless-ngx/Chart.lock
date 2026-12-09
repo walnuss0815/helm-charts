@@ -13,6 +13,6 @@ dependencies:
   version: 1.0.1
 - name: text-embeddings-inference
   repository: https://walnuss0815.github.io/helm-charts
-  version: 2.0.0
-digest: sha256:e72f5fa1be0886099352b7009be7d4eef523e43654fe6b05c193092f254997e5
-generated: "2026-12-08T15:25:05.178011611Z"
+  version: 2.0.2
+digest: sha256:944be83c4269953bd88a0f2fca135363fdd4f44183fd48b7d85b693c1b97fc50
+generated: "2026-12-09T10:42:32.610799482Z"

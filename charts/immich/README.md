@@ -21,7 +21,7 @@ A Helm chart for Immich, the high performance self-hosted photo and video manage
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://valkey.io/valkey-helm/ | valkey | 1.1.0 |
+| https://valkey.io/valkey-helm/ | valkey | 1.1.1 |
 | https://walnuss0815.github.io/helm-charts | optimizer(immich-optimizer) | 0.1.1 |
 
 Immich runs as three workloads: `server` (web UI and API), `microservices` (background jobs such as thumbnails, metadata extraction and transcoding) and `machine-learning` (smart search, face recognition, OCR). The chart bundles a CloudNativePG database and Valkey.

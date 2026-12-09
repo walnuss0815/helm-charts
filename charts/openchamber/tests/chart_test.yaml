@@ -65,10 +65,13 @@ tests:
 
   - it: the image is the official one without a v prefix
     template: deployment.yaml
+    # A fixed appVersion keeps the test independent of the release
+    chart:
+      appVersion: "1.2.3"
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/openchamber/openchamber:2.9.0
+          value: ghcr.io/openchamber/openchamber:1.2.3
 
   - it: both PVCs keep their names, access modes and sizes
     template: pvc.yaml

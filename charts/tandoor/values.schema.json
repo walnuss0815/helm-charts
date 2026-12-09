@@ -631,7 +631,7 @@
             "type": "integer"
         },
         "resources": {
-            "description": "CPU and memory requests and limits of the container. Measured with two Gunicorn workers: about 570 MiB idle and about 300 MiB per worker, 860 MiB for one 48 MP upload and 1640 MiB for four in parallel. CPU peaks at about 2 cores during start-up and mixed load and at 3.7 cores with four parallel uploads; the limit covers the first two with headroom. See [Value shapes](#value-shapes)",
+            "description": "CPU and memory requests and limits of the container. Measured with two Gunicorn workers: about 570 MiB idle and about 300 MiB per worker, 860 MiB for one 48 MP upload and 1640 MiB for four in parallel. CPU peaks at about 2 cores during start-up and mixed load and at 3.7 cores with four parallel uploads; the CPU limit covers the first two with headroom, and the memory limit is below the peak of four parallel uploads (see [Known issues](#known-issues)). See [Value shapes](#value-shapes)",
             "type": "object",
             "additionalProperties": true
         },

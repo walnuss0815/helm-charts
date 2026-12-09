@@ -24,6 +24,7 @@
         "/(^|/)charts/keycloak/values\\.yaml$/",
         "/(^|/)charts/linkwarden/values\\.yaml$/",
         "/(^|/)charts/paperless-ngx/values\\.yaml$/",
+        "/(^|/)charts/tandoor/values\\.yaml$/",
         "/^\\.github/workflows/[^/]+\\.ya?ml$/"
       ],
       "matchStrings": [
@@ -69,7 +70,8 @@
         "charts/immich/**",
         "charts/keycloak/**",
         "charts/linkwarden/**",
-        "charts/paperless-ngx/**"
+        "charts/paperless-ngx/**",
+        "charts/tandoor/**"
       ],
       "matchUpdateTypes": [
         "minor"

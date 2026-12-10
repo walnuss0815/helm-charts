@@ -4,7 +4,7 @@ description: A Helm chart for OpenChamber, a web workspace for running and revie
 type: application
 version: 2.0.3
 # renovate: image=ghcr.io/openchamber/openchamber
-appVersion: "2.9.0"
+appVersion: "2.9.1"
 home: https://openchamber.dev
 sources:
   - https://github.com/openchamber/openchamber

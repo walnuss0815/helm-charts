@@ -1,6 +1,6 @@
 # webdav
 
-![Version: 3.0.4](https://img.shields.io/badge/Version-3.0.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v5.18.0](https://img.shields.io/badge/AppVersion-v5.18.0-informational?style=flat-square)
+![Version: 3.0.4](https://img.shields.io/badge/Version-3.0.4-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v5.18.1](https://img.shields.io/badge/AppVersion-v5.18.1-informational?style=flat-square)
 
 WebDAV server (hacdias/webdav) with a persistent data volume
 

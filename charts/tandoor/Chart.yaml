@@ -8,7 +8,7 @@ sources:
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
 version: 0.1.2
 # renovate: image=ghcr.io/tandoorrecipes/recipes
-appVersion: "2.7.8"
+appVersion: "2.7.9"
 maintainers:
   - name: walnuss0815
     email: walnuss0815@gmail.com

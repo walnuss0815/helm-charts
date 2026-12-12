@@ -2,7 +2,7 @@ apiVersion: v2
 name: openchamber
 description: A Helm chart for OpenChamber, a web workspace for running and reviewing AI coding work with OpenCode
 type: application
-version: 2.0.4
+version: 2.0.5
 # renovate: image=ghcr.io/openchamber/openchamber
 appVersion: "2.10.0"
 home: https://openchamber.dev

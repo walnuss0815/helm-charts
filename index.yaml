@@ -2423,6 +2423,24 @@ entries:
     version: 0.1.0
   keycloak:
   - apiVersion: v2
+    appVersion: 26.8.3
+    created: "2026-12-17T07:32:00.890671019Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: f9a63def7a8003be0213239f3a3f8b99fad83dc0944c4578856d8b6c3b531fef
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-2.0.7/keycloak-2.0.7.tgz
+    version: 2.0.7
+  - apiVersion: v2
     appVersion: 26.8.2
     created: "2026-12-11T12:02:28.460119512Z"
     description: Keycloak, the open source identity and access management solution,
@@ -7847,4 +7865,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T02:34:02.374094603Z"
+generated: "2026-12-17T07:32:00.891022047Z"

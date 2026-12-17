@@ -22,7 +22,7 @@ env:
   # renovate: datasource=github-releases depName=losisin/helm-values-schema-json
   HELM_SCHEMA_VERSION: v2.6.1
   # renovate: datasource=github-releases depName=norwoodj/helm-docs
-  HELM_DOCS_VERSION: v1.15.1
+  HELM_DOCS_VERSION: v1.16.1
   # The three newest Kubernetes minors with schemas in kubeconform's default
   # location (yannh/kubernetes-json-schema); update by hand with each minor
   KUBERNETES_VERSIONS: 1.35.0 1.36.0 1.37.0

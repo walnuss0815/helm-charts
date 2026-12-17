@@ -16,7 +16,7 @@ env:
   # renovate: datasource=github-releases depName=helm/helm
   HELM4_VERSION: v4.3.3
   # renovate: datasource=github-releases depName=norwoodj/helm-docs
-  HELM_DOCS_VERSION: v1.15.1
+  HELM_DOCS_VERSION: v1.16.1
 
 jobs:
   release:

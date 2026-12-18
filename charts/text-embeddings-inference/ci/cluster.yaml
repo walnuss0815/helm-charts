@@ -2,6 +2,6 @@
 operators:
   - name: external-secrets
     repo: https://charts.external-secrets.io
-    version: 2.15.0
+    version: 3.0.0
     namespace: external-secrets
     optional: true

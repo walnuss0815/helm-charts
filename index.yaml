@@ -2,6 +2,25 @@ apiVersion: v1
 entries:
   chisel:
   - apiVersion: v2
+    appVersion: 1.13.1
+    created: "2026-12-21T04:58:46.858178621Z"
+    description: Chisel client that opens reverse TCP tunnels from a remote server
+      into the cluster
+    digest: 91647d43661b1e97ddf2e1d676c0f1b3faf6a165395297cba141041aae4021e2
+    home: https://github.com/jpillora/chisel
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: chisel
+    sources:
+    - https://github.com/jpillora/chisel
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/chisel
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/chisel-1.0.2/chisel-1.0.2.tgz
+    version: 1.0.2
+  - apiVersion: v2
     appVersion: 1.12.1
     created: "2026-12-09T09:10:58.840231861Z"
     description: Chisel client that opens reverse TCP tunnels from a remote server
@@ -8036,4 +8055,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-19T15:24:37.433876378Z"
+generated: "2026-12-21T04:58:46.858732537Z"

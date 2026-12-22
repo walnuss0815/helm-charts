@@ -477,6 +477,30 @@ entries:
   handbrake-web:
   - apiVersion: v2
     appVersion: 0.8.1
+    created: "2026-12-22T20:28:08.115708278Z"
+    dependencies:
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.5
+    description: HandBrake Web with a server, transcoding workers and an optional
+      WebDAV share of the video library
+    digest: 4a1ffa6da1114590648c2ec1b3288ec78a1a8a3d026b15945164b600f30d56dd
+    home: https://github.com/TheNickOfTime/handbrake-web
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: handbrake-web
+    sources:
+    - https://github.com/TheNickOfTime/handbrake-web
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/handbrake-web
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/handbrake-web-3.0.4/handbrake-web-3.0.4.tgz
+    version: 3.0.4
+  - apiVersion: v2
+    appVersion: 0.8.1
     created: "2026-12-22T20:27:40.178369874Z"
     dependencies:
     - condition: webdav.enabled
@@ -4472,6 +4496,47 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ai-0.1.0/paperless-ai-0.1.0.tgz
     version: 0.1.0
   paperless-ngx:
+  - apiVersion: v2
+    appVersion: 3.6.2
+    created: "2026-12-22T20:28:08.310495394Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.5
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.2
+    description: A Helm chart for Paperless-ngx, the document management system that
+      scans, indexes and archives your paper documents
+    digest: add362c190835f2da78d5dc33f131d261850efb3662c790713823dd3a8673aad
+    home: https://docs.paperless-ngx.com
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    sources:
+    - https://github.com/paperless-ngx/paperless-ngx
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-7.0.6/paperless-ngx-7.0.6.tgz
+    version: 7.0.6
   - apiVersion: v2
     appVersion: 3.6.2
     created: "2026-12-22T20:27:41.143731981Z"
@@ -8493,4 +8558,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-22T20:27:41.591539013Z"
+generated: "2026-12-22T20:28:08.31111268Z"

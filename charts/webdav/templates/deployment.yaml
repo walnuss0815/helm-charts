@@ -46,10 +46,19 @@ spec:
         {{- tpl (toYaml .) $ | nindent 8 }}
       {{- end }}
       containers:
+        {{- $userNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_USERNAME") }}
+        {{- $passwordNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_PASSWORD") }}
         - name: {{ .Chart.Name }}
+          {{- if $passwordNeeded }}
+          # webdav v6 accepts only bcrypt hashes, so a plain password is hashed at start
+          command: [sh, -c]
+          args:
+            - case "$USER_PASSWORD" in "{bcrypt}"*) ;; *) USER_PASSWORD="{bcrypt}$(printf '%s\n' "$USER_PASSWORD" | webdav bcrypt)" || exit 1 ;; esac; export USER_PASSWORD; exec webdav --config /config/config.yml
+          {{- else }}
           args:
             - --config
             - /config/config.yml
+          {{- end }}
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -60,8 +69,6 @@ spec:
             - name: http
               containerPort: {{ .Values.config.port }}
               protocol: TCP
-          {{- $userNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_USERNAME") }}
-          {{- $passwordNeeded := include "webdav.credentialNeeded" (dict "root" $ "var" "USER_PASSWORD") }}
           {{- if and $userNeeded (not (include "webdav.secretConfigured" .Values.user.username)) }}
           {{- fail "user.username is required: set user.username.value or user.username.secretKeyRef.name and .key" }}
           {{- end }}

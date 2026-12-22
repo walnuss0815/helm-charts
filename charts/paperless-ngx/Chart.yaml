@@ -2,7 +2,7 @@ apiVersion: v2
 name: paperless-ngx
 description: A Helm chart for Paperless-ngx, the document management system that scans, indexes and archives your paper documents
 type: application
-version: 7.0.5
+version: 7.0.6
 # renovate: image=ghcr.io/paperless-ngx/paperless-ngx
 appVersion: "3.6.2"
 home: https://docs.paperless-ngx.com

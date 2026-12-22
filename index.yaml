@@ -7162,6 +7162,30 @@ entries:
     version: 0.1.1
   tandoor:
   - apiVersion: v2
+    appVersion: 2.7.11
+    created: "2026-12-22T02:37:16.864793838Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    description: A Helm chart for Tandoor Recipes, a recipe manager, meal planner
+      and shopping list
+    digest: 912cd33a88e3ea579108a3553de6bd62d6d664a2ab466c346a7b3e25147f168b
+    home: https://tandoor.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tandoor
+    sources:
+    - https://github.com/TandoorRecipes/recipes
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tandoor-0.1.6/tandoor-0.1.6.tgz
+    version: 0.1.6
+  - apiVersion: v2
     appVersion: 2.7.10
     created: "2026-12-19T15:24:37.433400301Z"
     dependencies:
@@ -8073,4 +8097,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-21T18:57:13.272828798Z"
+generated: "2026-12-22T02:37:16.865131169Z"

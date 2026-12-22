@@ -2519,6 +2519,24 @@ entries:
     version: 0.1.0
   keycloak:
   - apiVersion: v2
+    appVersion: 26.8.4
+    created: "2026-12-22T18:44:37.372665077Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: dac40f14e96a571b0689d60046cd5fc14ab9ca950c721800d7ed39290163b927
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-2.0.8/keycloak-2.0.8.tgz
+    version: 2.0.8
+  - apiVersion: v2
     appVersion: 26.8.3
     created: "2026-12-17T07:32:00.890671019Z"
     description: Keycloak, the open source identity and access management solution,
@@ -3443,6 +3461,24 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/odoo-0.1.0/odoo-0.1.0.tgz
     version: 0.1.0
   openchamber:
+  - apiVersion: v2
+    appVersion: 2.11.2
+    created: "2026-12-22T18:44:37.605070459Z"
+    description: A Helm chart for OpenChamber, a web workspace for running and reviewing
+      AI coding work with OpenCode
+    digest: f4b8b3f844e5ad1154e762ee065f056d23098e4fe5d6c35003cb725ed0b19b9e
+    home: https://openchamber.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: openchamber
+    sources:
+    - https://github.com/openchamber/openchamber
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/openchamber-2.0.10/openchamber-2.0.10.tgz
+    version: 2.0.10
   - apiVersion: v2
     appVersion: 2.11.1
     created: "2026-12-21T18:57:13.271963537Z"
@@ -8145,4 +8181,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-22T18:03:48.219236716Z"
+generated: "2026-12-22T18:44:37.60547673Z"

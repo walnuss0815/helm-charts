@@ -1,6 +1,6 @@
 # webdav
 
-![Version: 3.0.5](https://img.shields.io/badge/Version-3.0.5-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v5.18.1](https://img.shields.io/badge/AppVersion-v5.18.1-informational?style=flat-square)
+![Version: 3.0.5](https://img.shields.io/badge/Version-3.0.5-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: v6.0.0](https://img.shields.io/badge/AppVersion-v6.0.0-informational?style=flat-square)
 
 WebDAV server (hacdias/webdav) with a persistent data volume
 
@@ -108,8 +108,8 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | resources | object | `{"limits":{"cpu":"1","memory":"128Mi"},"requests":{"cpu":"10m","memory":"32Mi"}}` | CPU and memory requests and limits of the container. The CPU limit is a whole core, because the Go runtime (1.25 or newer) sizes its threads (`GOMAXPROCS`) from the CPU limit. See [Value shapes](#value-shapes) |
-| livenessProbe | object | `{"tcpSocket":{"port":"http"}}` | Liveness probe configuration. `null` disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
-| readinessProbe | object | `{"tcpSocket":{"port":"http"}}` | Readiness probe configuration. `null` disables the probe. Every path of the server requires authentication, so the probe only checks the port. See [Value shapes](#value-shapes) |
+| livenessProbe | object | `{"httpGet":{"path":"/__webdav__/health","port":"http"}}` | Liveness probe configuration. `null` disables the probe. Checks the unauthenticated health endpoint; prefix the path with `config.prefix` if set, and set `scheme: HTTPS` with `config.tls`. See [Value shapes](#value-shapes) |
+| readinessProbe | object | `{"httpGet":{"path":"/__webdav__/health","port":"http"}}` | Readiness probe configuration. `null` disables the probe. Checks the unauthenticated health endpoint; prefix the path with `config.prefix` if set, and set `scheme: HTTPS` with `config.tls`. See [Value shapes](#value-shapes) |
 
 ### Environment
 
@@ -157,7 +157,40 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 |-----|------|---------|-------------|
 | user.username | object | `admin` | Username of the WebDAV user, exposed to the server as `USER_USERNAME` and required while `config.users` references `{env}USER_USERNAME`. See [Value shapes](#value-shapes) |
 | user.password | object | generated | Password of the WebDAV user, exposed to the server as `USER_PASSWORD` and required while `config.users` references `{env}USER_PASSWORD`. A generated password is created once and kept; delete its Secret to rotate it. See [Value shapes](#value-shapes) |
-| config | object | `{"behindProxy":true,"cors":{"enabled":false},"debug":false,"directory":"/data","log":{"format":"json"},"noSniff":false,"permissions":"CRUD","port":6060,"users":[{"password":"{env}USER_PASSWORD","username":"{env}USER_USERNAME"}]}` | WebDAV server configuration, rendered as the server's `config.yml`. `config.port` is the container's listen port |
+| config | object | `{"behind_proxy":true,"cors":{"enabled":false},"debug":false,"directory":"/data","log":{"format":"json"},"no_sniff":false,"permissions":"CRUD","port":6060,"users":[{"password":"{env}USER_PASSWORD","username":"{env}USER_USERNAME"}]}` | WebDAV server configuration, rendered as the server's `config.yml`. `config.port` is the container's listen port |
+
+## Upgrading to v4.0.0
+
+This version runs webdav v6. Read the [webdav v6.0.0 release notes](https://github.com/hacdias/webdav/releases/tag/v6.0.0) before upgrading.
+
+Before upgrading, keep the data volume, unless you already did for v3.0.0:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+webdav v6 uses snake_case config keys and stops at startup on unknown keys. Rendering fails if `config` still sets one of the old keys:
+
+| Old key | New key |
+|---------|---------|
+| `config.noSniff` | `config.no_sniff` |
+| `config.noPassword` | `config.no_password` |
+| `config.behindProxy` | `config.behind_proxy` |
+| `config.rulesBehavior` | `config.rules_behavior` |
+| `config.cors.allowed_hosts` | `config.cors.allowed_origins` |
+
+Behaviour changes:
+
+- webdav v6 accepts only bcrypt password hashes. The chart hashes `USER_PASSWORD` when the container starts, so `user.password` and its Secrets stay plain passwords and need no change; a value that already starts with `{bcrypt}` is used as it is. bcrypt limits passwords to 72 bytes and one line: a longer password stops the server at startup. Passwords you set yourself, through `env.USER_PASSWORD`, other `{env}` users or literal passwords in `config.users`, must be `{bcrypt}<hash>`, with the hash from `printf '%s\n' "$PASSWORD" | webdav bcrypt`.
+- `rules_behavior` defaults to `append`: global rules also apply to users with their own `rules`. Set `rules_behavior: overwrite` on these users to keep the old behaviour.
+- `path` rules and `prefix` match whole names, and `regex` rules are matched without the trailing slash.
+- `cors.allowed_origins` is required when CORS is enabled. Set `'*'` to keep the old behaviour.
+- `no_sniff` also applies to downloads.
+- `PROPFIND` on a collection with `Depth: infinity` or without `Depth` gets `403`.
+- `livenessProbe` and `readinessProbe` check the unauthenticated health endpoint `/__webdav__/health` instead of the TCP port. With `config.prefix` set, prefix the path in both probes; with `config.tls: true`, set `scheme: HTTPS` in both probes. The test pod checks the same endpoint and adds the prefix itself; with `config.tls: true` it checks only the port.
 
 ## Upgrading to v3.0.0
 

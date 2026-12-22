@@ -21,7 +21,7 @@ HandBrake Web with a server, transcoding workers and an optional WebDAV share of
 
 | Repository | Name | Version |
 |------------|------|---------|
-| https://walnuss0815.github.io/helm-charts | webdav | 3.0.4 |
+| https://walnuss0815.github.io/helm-charts | webdav | 3.0.5 |
 
 HandBrake Web runs as two workloads: the `server` (web UI, job queue and SQLite database) and one or more `worker`s that run HandBrakeCLI on the jobs. Both mount the video volume, and the chart bundles the [webdav chart](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav) to upload and download videos over WebDAV. The web UI has no login: restrict access to it, e.g. at the Ingress or Gateway.
 

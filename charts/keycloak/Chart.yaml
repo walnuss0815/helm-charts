@@ -4,7 +4,7 @@ description: Keycloak, the open source identity and access management solution, 
 type: application
 version: 2.0.7
 # renovate: image=quay.io/keycloak/keycloak
-appVersion: "26.8.3"
+appVersion: "26.8.4"
 home: https://www.keycloak.org
 sources:
   - https://github.com/keycloak/keycloak

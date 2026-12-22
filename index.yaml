@@ -477,6 +477,30 @@ entries:
   handbrake-web:
   - apiVersion: v2
     appVersion: 0.8.1
+    created: "2026-12-22T20:27:40.178369874Z"
+    dependencies:
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.4
+    description: HandBrake Web with a server, transcoding workers and an optional
+      WebDAV share of the video library
+    digest: 6ff214ea51664ce776f0a099b11b15030086dfb002c79fe836dc2e5193043f20
+    home: https://github.com/TheNickOfTime/handbrake-web
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: handbrake-web
+    sources:
+    - https://github.com/TheNickOfTime/handbrake-web
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/handbrake-web
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/handbrake-web-3.0.3/handbrake-web-3.0.3.tgz
+    version: 3.0.3
+  - apiVersion: v2
+    appVersion: 0.8.1
     created: "2026-12-09T10:41:41.567571514Z"
     dependencies:
     - condition: webdav.enabled
@@ -776,6 +800,35 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/handbrake-web-0.1.0/handbrake-web-0.1.0.tgz
     version: 0.1.0
   immich:
+  - apiVersion: v2
+    appVersion: v4.0.1
+    created: "2026-12-22T20:27:40.344737052Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - alias: optimizer
+      condition: optimizer.enabled
+      name: immich-optimizer
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.1.1
+    description: A Helm chart for Immich, the high performance self-hosted photo and
+      video management solution.
+    digest: 165a61e031c7fc1e31a0bfa0a72b9a9fcd66ffbb78fedecbd9339c90938b0464
+    home: https://immich.app
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich
+    sources:
+    - https://github.com/immich-app/immich
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-2.1.6/immich-2.1.6.tgz
+    version: 2.1.6
   - apiVersion: v2
     appVersion: v4.0.1
     created: "2026-12-22T20:25:57.147023419Z"
@@ -1699,6 +1752,24 @@ entries:
   immich-kiosk:
   - apiVersion: v2
     appVersion: 0.48.1
+    created: "2026-12-22T20:27:40.49377095Z"
+    description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
+    digest: bd54eac44275fb3ce142f65f281c84284b716455420842eaa5b772dc8a565a93
+    home: https://docs.immichkiosk.app/
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich-kiosk
+    sources:
+    - https://github.com/damongolding/immich-kiosk
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-kiosk
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-kiosk-2.0.3/immich-kiosk-2.0.3.tgz
+    version: 2.0.3
+  - apiVersion: v2
+    appVersion: 0.48.1
     created: "2026-12-09T10:03:45.793283579Z"
     description: Immich Kiosk slideshow for displaying Immich photos on kiosk devices
     digest: 94b1554c9ce553713c098698d5df243df8c77b8a873a7e553c458997f257fd3c
@@ -2549,6 +2620,24 @@ entries:
   keycloak:
   - apiVersion: v2
     appVersion: 26.8.4
+    created: "2026-12-22T20:27:40.654998155Z"
+    description: Keycloak, the open source identity and access management solution,
+      with a bundled CloudNativePG database
+    digest: ebb97fed9fbc78c7f932b389b3566332618e0ab11b06b16dc18f463ac552cc6d
+    home: https://www.keycloak.org
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: keycloak
+    sources:
+    - https://github.com/keycloak/keycloak
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-2.0.9/keycloak-2.0.9.tgz
+    version: 2.0.9
+  - apiVersion: v2
+    appVersion: 26.8.4
     created: "2026-12-22T18:44:37.372665077Z"
     description: Keycloak, the open source identity and access management solution,
       with a bundled CloudNativePG database
@@ -2854,6 +2943,25 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/keycloak-0.1.0/keycloak-0.1.0.tgz
     version: 0.1.0
   linkwarden:
+  - apiVersion: v2
+    appVersion: 2.18.0
+    created: "2026-12-22T20:27:40.824622993Z"
+    description: Linkwarden, a self-hosted collaborative bookmark manager that archives
+      web pages, with a bundled CloudNativePG database
+    digest: 7e587f2035132ee952e5377e2437bdfcb0d85847335c54b8d8593c1b3f171ed6
+    home: https://linkwarden.app
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: linkwarden
+    sources:
+    - https://github.com/linkwarden/linkwarden
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/linkwarden
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/linkwarden-3.0.5/linkwarden-3.0.5.tgz
+    version: 3.0.5
   - apiVersion: v2
     appVersion: 2.18.0
     created: "2026-12-22T20:26:29.99735072Z"
@@ -3509,6 +3617,24 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/odoo-0.1.0/odoo-0.1.0.tgz
     version: 0.1.0
   openchamber:
+  - apiVersion: v2
+    appVersion: 2.11.2
+    created: "2026-12-22T20:27:40.986121784Z"
+    description: A Helm chart for OpenChamber, a web workspace for running and reviewing
+      AI coding work with OpenCode
+    digest: 61adb3946d0ec936cfd57f794b92f237a2f04e2a03fcadd0dee8d7c42d158977
+    home: https://openchamber.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: openchamber
+    sources:
+    - https://github.com/openchamber/openchamber
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/openchamber-2.0.11/openchamber-2.0.11.tgz
+    version: 2.0.11
   - apiVersion: v2
     appVersion: 2.11.2
     created: "2026-12-22T18:44:37.605070459Z"
@@ -4346,6 +4472,47 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ai-0.1.0/paperless-ai-0.1.0.tgz
     version: 0.1.0
   paperless-ngx:
+  - apiVersion: v2
+    appVersion: 3.6.2
+    created: "2026-12-22T20:27:41.143731981Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - condition: webdav.enabled
+      name: webdav
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 3.0.4
+    - condition: tika.enabled
+      name: tika
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - condition: gotenberg.enabled
+      name: gotenberg
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 1.0.1
+    - alias: embeddings
+      condition: embeddings.enabled
+      name: text-embeddings-inference
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 2.0.2
+    description: A Helm chart for Paperless-ngx, the document management system that
+      scans, indexes and archives your paper documents
+    digest: f08aa2f811ec26a16f03cd51367ddb689c177c6a3a56b0098ae831de34860946
+    home: https://docs.paperless-ngx.com
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: paperless-ngx
+    sources:
+    - https://github.com/paperless-ngx/paperless-ngx
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/paperless-ngx
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/paperless-ngx-7.0.5/paperless-ngx-7.0.5.tgz
+    version: 7.0.5
   - apiVersion: v2
     appVersion: 3.6.2
     created: "2026-12-17T14:34:36.002237822Z"
@@ -7313,6 +7480,30 @@ entries:
   tandoor:
   - apiVersion: v2
     appVersion: 2.7.11
+    created: "2026-12-22T20:27:41.284029681Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    description: A Helm chart for Tandoor Recipes, a recipe manager, meal planner
+      and shopping list
+    digest: 8f2b72dcc9a9c45a702412af23fa94e3e5ce9355058462b8dcc5b3e9c7657f66
+    home: https://tandoor.dev
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: tandoor
+    sources:
+    - https://github.com/TandoorRecipes/recipes
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/tandoor
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/tandoor-0.1.7/tandoor-0.1.7.tgz
+    version: 0.1.7
+  - apiVersion: v2
+    appVersion: 2.7.11
     created: "2026-12-22T02:37:16.864793838Z"
     dependencies:
     - condition: valkey.enabled
@@ -7480,6 +7671,25 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/tandoor-0.1.0/tandoor-0.1.0.tgz
     version: 0.1.0
   text-embeddings-inference:
+  - apiVersion: v2
+    appVersion: cpu-1.9.4
+    created: "2026-12-22T20:27:41.429286358Z"
+    description: A Helm chart for Hugging Face Text Embeddings Inference, a fast server
+      for text embedding models with an OpenAI-compatible API
+    digest: 54dd3d9cd946f70d8f87d642790968b8399df6ba5e2e64022161e7bb89cf044d
+    home: https://huggingface.co/docs/text-embeddings-inference
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: text-embeddings-inference
+    sources:
+    - https://github.com/huggingface/text-embeddings-inference
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/text-embeddings-inference
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/text-embeddings-inference-2.0.3/text-embeddings-inference-2.0.3.tgz
+    version: 2.0.3
   - apiVersion: v2
     appVersion: cpu-1.9.4
     created: "2026-12-09T10:03:46.651315157Z"
@@ -7789,6 +7999,24 @@ entries:
     - https://github.com/walnuss0815/helm-charts/releases/download/tika-0.1.0/tika-0.1.0.tgz
     version: 0.1.0
   webdav:
+  - apiVersion: v2
+    appVersion: v6.0.0
+    created: "2026-12-22T20:27:41.590457077Z"
+    description: WebDAV server (hacdias/webdav) with a persistent data volume
+    digest: 550438a4cbe0e814b1eae92fce3f48be4f997458afad0dffd4622e5e873a07a1
+    home: https://github.com/hacdias/webdav
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: webdav
+    sources:
+    - https://github.com/hacdias/webdav
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/webdav-4.0.1/webdav-4.0.1.tgz
+    version: 4.0.1
   - apiVersion: v2
     appVersion: v6.0.0
     created: "2026-12-22T19:06:27.350180925Z"
@@ -8265,4 +8493,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-22T20:26:29.997792228Z"
+generated: "2026-12-22T20:27:41.591539013Z"

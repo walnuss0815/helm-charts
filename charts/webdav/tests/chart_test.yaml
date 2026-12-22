@@ -7,6 +7,7 @@ templates:
   - service.yaml
   - config-cm.yaml
   - secret.yaml
+  - tests/test-connection.yaml
 tests:
   - it: null disables a probe, an empty object does not
     template: deployment.yaml
@@ -17,7 +18,7 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].livenessProbe
       - equal:
-          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
           value: http
 
   - it: accepts the enabled key a parent chart's condition sets
@@ -92,10 +93,10 @@ tests:
           path: spec.template.spec.containers[0].resources.limits.cpu
           value: "1"
       - equal:
-          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
           value: http
       - equal:
-          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
           value: http
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
@@ -120,3 +121,124 @@ tests:
       - equal:
           path: spec.template.spec.initContainers[0].image
           value: test
+
+  - it: hashes the chart-wired password before starting
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [sh, -c]
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'USER_PASSWORD="\{bcrypt\}\$\(printf .%s\\n. "\$USER_PASSWORD" \| webdav bcrypt\)"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'exec webdav --config /config/config.yml$'
+
+  - it: no wrapper when env sets USER_PASSWORD
+    template: deployment.yaml
+    set:
+      env:
+        USER_PASSWORD: "{bcrypt}x"
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].command
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [--config, /config/config.yml]
+
+  - it: v5 config key noSniff fails
+    template: deployment.yaml
+    set:
+      config.noSniff: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.noSniff was renamed to config.no_sniff in webdav v6"
+
+  - it: v5 config key noPassword fails
+    template: deployment.yaml
+    set:
+      config.noPassword: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.noPassword was renamed to config.no_password in webdav v6"
+
+  - it: v5 config key behindProxy fails
+    template: deployment.yaml
+    set:
+      config.behindProxy: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.behindProxy was renamed to config.behind_proxy in webdav v6"
+
+  - it: v5 config key rulesBehavior fails
+    template: deployment.yaml
+    set:
+      config.rulesBehavior: overwrite
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.rulesBehavior was renamed to config.rules_behavior in webdav v6"
+
+  - it: v5 config key cors.allowed_hosts fails
+    template: deployment.yaml
+    set:
+      config.cors.allowed_hosts: ["*"]
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.cors.allowed_hosts was renamed to config.cors.allowed_origins in webdav v6"
+
+  - it: v5 user key fails
+    template: deployment.yaml
+    set:
+      config.users:
+        - username: a
+          password: "{bcrypt}x"
+          rulesBehavior: overwrite
+    asserts:
+      - failedTemplate:
+          errorMessage: "config.users[0].rulesBehavior was renamed to config.users[0].rules_behavior in webdav v6"
+
+  - it: probes use the health endpoint
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value: {path: /__webdav__/health, port: http}
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value: {path: /__webdav__/health, port: http}
+
+  - it: test pod checks the health endpoint
+    template: tests/test-connection.yaml
+    asserts:
+      - equal:
+          path: spec.containers[0].args
+          value: [-q, -T, "10", -O, /dev/null, http://test-webdav:6060/__webdav__/health]
+
+  - it: test pod honours config.prefix
+    template: tests/test-connection.yaml
+    set:
+      config.prefix: dav/
+    asserts:
+      - contains:
+          path: spec.containers[0].args
+          content: http://test-webdav:6060/dav/__webdav__/health
+
+  - it: an existing bcrypt hash is not hashed again
+    template: deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '^case "\$USER_PASSWORD" in "\{bcrypt\}"\*\) ;;'
+
+  - it: test pod checks the port with TLS
+    template: tests/test-connection.yaml
+    set:
+      config.tls: true
+    asserts:
+      - equal:
+          path: spec.containers[0].command
+          value: [nc]
+      - equal:
+          path: spec.containers[0].args
+          value: [-z, -w, "10", test-webdav, "6060"]

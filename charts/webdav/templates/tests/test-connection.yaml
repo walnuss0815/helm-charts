@@ -15,6 +15,8 @@ spec:
     seccompProfile:
       type: RuntimeDefault
   containers:
+    {{- if .Values.config.tls }}
+    # busybox's TLS client cannot negotiate with the server, so only the port is checked
     - name: nc
       # renovate: datasource=docker depName=busybox
       image: busybox:1.38.0
@@ -25,6 +27,19 @@ spec:
         - '10'
         - '{{ include "webdav.fullname" . }}'
         - '{{ .Values.service.port }}'
+    {{- else }}
+    - name: wget
+      # renovate: datasource=docker depName=busybox
+      image: busybox:1.38.0
+      command: ['wget']
+      args:
+        - '-q'
+        - '-T'
+        - '10'
+        - '-O'
+        - '/dev/null'
+        - 'http://{{ include "webdav.fullname" . }}:{{ .Values.service.port }}{{ with trimAll "/" (.Values.config.prefix | default "") }}/{{ . }}{{ end }}/__webdav__/health'
+    {{- end }}
       resources:
         requests:
           cpu: 10m

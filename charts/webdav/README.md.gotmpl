@@ -56,6 +56,39 @@ If none is set, rendering fails and names the key and the three options. Prefer 
 
 {{ template "chart.valuesSectionMd" . }}
 
+## Upgrading to v4.0.0
+
+This version runs webdav v6. Read the [webdav v6.0.0 release notes](https://github.com/hacdias/webdav/releases/tag/v6.0.0) before upgrading.
+
+Before upgrading, keep the data volume, unless you already did for v3.0.0:
+
+```yaml
+persistence:
+  data:
+    annotations:
+      helm.sh/resource-policy: keep
+```
+
+webdav v6 uses snake_case config keys and stops at startup on unknown keys. Rendering fails if `config` still sets one of the old keys:
+
+| Old key | New key |
+|---------|---------|
+| `config.noSniff` | `config.no_sniff` |
+| `config.noPassword` | `config.no_password` |
+| `config.behindProxy` | `config.behind_proxy` |
+| `config.rulesBehavior` | `config.rules_behavior` |
+| `config.cors.allowed_hosts` | `config.cors.allowed_origins` |
+
+Behaviour changes:
+
+- webdav v6 accepts only bcrypt password hashes. The chart hashes `USER_PASSWORD` when the container starts, so `user.password` and its Secrets stay plain passwords and need no change; a value that already starts with `{bcrypt}` is used as it is. bcrypt limits passwords to 72 bytes and one line: a longer password stops the server at startup. Passwords you set yourself, through `env.USER_PASSWORD`, other `{env}` users or literal passwords in `config.users`, must be `{bcrypt}<hash>`, with the hash from `printf '%s\n' "$PASSWORD" | webdav bcrypt`.
+- `rules_behavior` defaults to `append`: global rules also apply to users with their own `rules`. Set `rules_behavior: overwrite` on these users to keep the old behaviour.
+- `path` rules and `prefix` match whole names, and `regex` rules are matched without the trailing slash.
+- `cors.allowed_origins` is required when CORS is enabled. Set `'*'` to keep the old behaviour.
+- `no_sniff` also applies to downloads.
+- `PROPFIND` on a collection with `Depth: infinity` or without `Depth` gets `403`.
+- `livenessProbe` and `readinessProbe` check the unauthenticated health endpoint `/__webdav__/health` instead of the TCP port. With `config.prefix` set, prefix the path in both probes; with `config.tls: true`, set `scheme: HTTPS` in both probes. The test pod checks the same endpoint and adds the prefix itself; with `config.tls: true` it checks only the port.
+
 ## Upgrading to v3.0.0
 
 Before upgrading, keep the data volume. `persistence.data.keep` was `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaim. The key is removed, so the next upgrade drops the annotation and `helm uninstall` would delete your data. To keep the old behaviour, set it in your values before you upgrade:

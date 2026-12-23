@@ -23,7 +23,7 @@ A Helm chart for Paperless-ngx, the document management system that scans, index
 |------------|------|---------|
 | https://valkey.io/valkey-helm/ | valkey | 1.1.1 |
 | https://walnuss0815.github.io/helm-charts | gotenberg | 1.0.1 |
-| https://walnuss0815.github.io/helm-charts | embeddings(text-embeddings-inference) | 2.0.2 |
+| https://walnuss0815.github.io/helm-charts | embeddings(text-embeddings-inference) | 2.0.3 |
 | https://walnuss0815.github.io/helm-charts | tika | 1.0.1 |
 | https://walnuss0815.github.io/helm-charts | webdav | 3.0.5 |
 

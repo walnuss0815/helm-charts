@@ -165,6 +165,8 @@ spec:
           volumeMounts:
             - name: media
               mountPath: /data
+            - name: tmp
+              mountPath: /tmp
             {{- if include "immich.configFileEnabled" . }}
             - name: config
               mountPath: /config
@@ -181,6 +183,8 @@ spec:
       volumes:
         - name: media
           {{- include "immich.volumeSource" (dict "root" $ "name" "media" "shared" true) | nindent 10 }}
+        - name: tmp
+          emptyDir: {{ ternary (dict "sizeLimit" $c.tmpSizeLimit) (dict) (not (empty $c.tmpSizeLimit)) | toJson }}
         {{- if include "immich.configFileEnabled" . }}
         - name: config-template
           configMap:

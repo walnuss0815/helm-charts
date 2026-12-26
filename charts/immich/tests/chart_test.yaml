@@ -331,6 +331,58 @@ tests:
             name: tmp
             mountPath: /tmp
 
+  - it: server and microservices get a limited /tmp
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 64Mi
+        template: server-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+        template: server-deployment.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 512Mi
+        template: microservices-deployment.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+        template: microservices-deployment.yaml
+
+  - it: microservices tmpSizeLimit sets the limit of /tmp
+    set:
+      microservices.tmpSizeLimit: 2Gi
+    template: microservices-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir:
+              sizeLimit: 2Gi
+
+  - it: an empty microservices tmpSizeLimit removes the limit
+    set:
+      microservices.tmpSizeLimit: ""
+    template: microservices-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tmp
+            emptyDir: {}
+
   - it: an env entry replaces a chart variable without a duplicate
     set:
       machineLearning.env:

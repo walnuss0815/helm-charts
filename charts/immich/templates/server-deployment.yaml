@@ -172,6 +172,8 @@ spec:
           volumeMounts:
             - name: media
               mountPath: /data
+            - name: tmp
+              mountPath: /tmp
             {{- if include "immich.configFileEnabled" . }}
             - name: config
               mountPath: /config
@@ -188,6 +190,10 @@ spec:
       volumes:
         - name: media
           {{- include "immich.volumeSource" (dict "root" $ "name" "media" "shared" true) | nindent 10 }}
+        - name: tmp
+          # libvips writes temporary files of HDR profile pictures here; nothing else grows
+          emptyDir:
+            sizeLimit: 64Mi
         {{- if include "immich.configFileEnabled" . }}
         - name: config-template
           configMap:

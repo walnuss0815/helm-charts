@@ -593,7 +593,7 @@ server:
     fsGroupChangePolicy: OnRootMismatch
   # -- Container-level security context of the server and `config-init`
   # containers. The root filesystem is read-only: the server writes to the
-  # media volume only. See [Value shapes](#value-shapes)
+  # media volume and to `/tmp`. See [Value shapes](#value-shapes)
   # @section -- Server
   securityContext:  # @schema additionalProperties: true; skipProperties
     allowPrivilegeEscalation: false
@@ -783,8 +783,8 @@ microservices:
     fsGroupChangePolicy: OnRootMismatch
   # -- Container-level security context of the microservices and
   # `config-init` containers. The root filesystem is read-only: the jobs
-  # (thumbnails, transcoding, database dumps) write to the media volume only.
-  # See [Value shapes](#value-shapes)
+  # (thumbnails, transcoding, database dumps) write to the media volume and to
+  # `/tmp`. See [Value shapes](#value-shapes)
   # @section -- Microservices
   securityContext:  # @schema additionalProperties: true; skipProperties
     allowPrivilegeEscalation: false
@@ -865,6 +865,13 @@ microservices:
   # Kubernetes `envFrom` list syntax
   # @section -- Microservices
   envFrom: []  # @schema itemAdditionalProperties: true
+  # -- Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit.
+  # Immich writes temporary files there while it saves JPEG previews and
+  # full-size images of HDR photos (up to about 35 MB for a noisy 24 MP photo at
+  # quality 80), and the pod is evicted if they grow beyond the limit. Raise it
+  # for a high thumbnail concurrency or very large photos
+  # @section -- Microservices
+  tmpSizeLimit: 512Mi
   # -- Additional volumes, using the Kubernetes `volumes` syntax, e.g. an
   # external library or host devices
   # @section -- Microservices

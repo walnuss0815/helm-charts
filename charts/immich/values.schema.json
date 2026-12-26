@@ -416,7 +416,7 @@
                     "type": "string"
                 },
                 "securityContext": {
-                    "description": "Container-level security context of the microservices and `config-init` containers. The root filesystem is read-only: the jobs (thumbnails, transcoding, database dumps) write to the media volume only. See [Value shapes](#value-shapes)",
+                    "description": "Container-level security context of the microservices and `config-init` containers. The root filesystem is read-only: the jobs (thumbnails, transcoding, database dumps) write to the media volume and to `/tmp`. See [Value shapes](#value-shapes)",
                     "type": "object",
                     "additionalProperties": true
                 },
@@ -447,6 +447,10 @@
                 "terminationGracePeriodSeconds": {
                     "description": "Seconds the pod gets to shut down before it is killed",
                     "type": "integer"
+                },
+                "tmpSizeLimit": {
+                    "description": "Size limit of the `emptyDir` mounted at `/tmp`. Empty for no limit. Immich writes temporary files there while it saves JPEG previews and full-size images of HDR photos (up to about 35 MB for a noisy 24 MP photo at quality 80), and the pod is evicted if they grow beyond the limit. Raise it for a high thumbnail concurrency or very large photos",
+                    "type": "string"
                 },
                 "tolerations": {
                     "description": "Tolerations for pod assignment",
@@ -1143,7 +1147,7 @@
                     "additionalProperties": true
                 },
                 "securityContext": {
-                    "description": "Container-level security context of the server and `config-init` containers. The root filesystem is read-only: the server writes to the media volume only. See [Value shapes](#value-shapes)",
+                    "description": "Container-level security context of the server and `config-init` containers. The root filesystem is read-only: the server writes to the media volume and to `/tmp`. See [Value shapes](#value-shapes)",
                     "type": "object",
                     "additionalProperties": true
                 },

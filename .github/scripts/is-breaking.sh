@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Exits 0 if a commit in <rev-range> touching <chart-dir> is a breaking
 # change (`!:` or a `BREAKING CHANGE` footer), 1 if none is, 2 on misuse.
-# The single definition of "breaking", shared by bump-versions.sh and CI.
+# CI skips the upgrade test for breaking charts. release-please finds breaking
+# changes itself, with its own parser.
 set -euo pipefail
 
 if [[ $# -ne 2 ]]; then

@@ -44,7 +44,7 @@ jobs:
 
       - name: Test CI scripts
         run: |
-          for t in .github/scripts/*.test.sh; do bash "$t"; done
+          for t in .github/scripts/*.test.sh .github/actions/*/*.test.sh; do bash "$t"; done
 
       - name: Set up chart-testing
         uses: helm/chart-testing-action@720270857a28afd41e2426521a7801db09e9b510 # v2.9.0
@@ -90,7 +90,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" helm-docs
           "$RUNNER_TEMP/helm-docs" --chart-search-root charts --sort-values-order file --sort-sections-order file
 
-      # Stages only the changed charts, like the release workflow
+      # Stages only the changed charts
       - name: Commit and push
         env:
           CHARTS: ${{ needs.list-changed.outputs.upgrade-charts }}
@@ -108,7 +108,8 @@ jobs:
   lint-test:
     name: Test and lint Helm Charts
     needs: list-changed
-    if: ${{ needs.list-changed.outputs.changed-charts != '[]' }}
+    # Not for release PRs: the change was tested in its own PR, and forks must not skip tests by branch name
+    if: ${{ needs.list-changed.outputs.changed-charts != '[]' && !(startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -172,7 +173,7 @@ jobs:
         run: .github/scripts/install-operators.sh "charts/$CHART"
 
       # --upgrade only for charts this PR changes, and not if a commit
-      # breaks them on purpose (bump-versions.sh then releases a major)
+      # breaks them on purpose (release-please then proposes a major)
       - name: Run chart-testing (install)
         env:
           UPGRADE_CHARTS: ${{ needs.list-changed.outputs.upgrade-charts }}

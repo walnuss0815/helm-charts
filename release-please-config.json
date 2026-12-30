@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "helm",
+  "separate-pull-requests": true,
+  "always-update": true,
+  "include-v-in-tag": false,
+  "initial-version": "0.1.0",
+  "ignore-pull-request-overrides": true,
+  "pull-request-title-pattern": "chore(${component}): release ${version}",
+  "changelog-sections": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "perf", "section": "Performance" },
+    { "type": "revert", "section": "Reverts" },
+    { "type": "refactor", "section": "Refactoring" },
+    { "type": "chore", "section": "Maintenance" },
+    { "type": "docs", "section": "Documentation", "hidden": true },
+    { "type": "test", "section": "Tests", "hidden": true },
+    { "type": "ci", "section": "CI", "hidden": true },
+    { "type": "build", "section": "Build", "hidden": true },
+    { "type": "style", "section": "Style", "hidden": true }
+  ],
+  "packages": {
+    "charts/chisel": { "exclude-paths": ["charts/chisel/ci", "charts/chisel/tests"] },
+    "charts/gotenberg": { "exclude-paths": ["charts/gotenberg/ci", "charts/gotenberg/tests"] },
+    "charts/handbrake-web": { "exclude-paths": ["charts/handbrake-web/ci", "charts/handbrake-web/tests"] },
+    "charts/immich": { "exclude-paths": ["charts/immich/ci", "charts/immich/tests"] },
+    "charts/immich-kiosk": { "exclude-paths": ["charts/immich-kiosk/ci", "charts/immich-kiosk/tests"] },
+    "charts/immich-optimizer": { "exclude-paths": ["charts/immich-optimizer/ci", "charts/immich-optimizer/tests"] },
+    "charts/kavita": { "exclude-paths": ["charts/kavita/ci", "charts/kavita/tests"] },
+    "charts/keycloak": { "exclude-paths": ["charts/keycloak/ci", "charts/keycloak/tests"] },
+    "charts/linkwarden": { "exclude-paths": ["charts/linkwarden/ci", "charts/linkwarden/tests"] },
+    "charts/openchamber": { "exclude-paths": ["charts/openchamber/ci", "charts/openchamber/tests"] },
+    "charts/paperless-ai": { "exclude-paths": ["charts/paperless-ai/ci", "charts/paperless-ai/tests"] },
+    "charts/paperless-ngx": { "exclude-paths": ["charts/paperless-ngx/ci", "charts/paperless-ngx/tests"] },
+    "charts/tandoor": { "exclude-paths": ["charts/tandoor/ci", "charts/tandoor/tests"] },
+    "charts/text-embeddings-inference": { "exclude-paths": ["charts/text-embeddings-inference/ci", "charts/text-embeddings-inference/tests"] },
+    "charts/tika": { "exclude-paths": ["charts/tika/ci", "charts/tika/tests"] },
+    "charts/webdav": { "exclude-paths": ["charts/webdav/ci", "charts/webdav/tests"] }
+  }
+}

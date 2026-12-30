@@ -1,0 +1,18 @@
+{
+  "charts/chisel": "1.0.2",
+  "charts/gotenberg": "1.0.1",
+  "charts/handbrake-web": "3.0.4",
+  "charts/immich": "2.1.8",
+  "charts/immich-kiosk": "2.0.3",
+  "charts/immich-optimizer": "0.1.2",
+  "charts/kavita": "2.0.0",
+  "charts/keycloak": "2.0.9",
+  "charts/linkwarden": "3.0.5",
+  "charts/openchamber": "2.0.12",
+  "charts/paperless-ai": "3.0.7",
+  "charts/paperless-ngx": "7.0.8",
+  "charts/tandoor": "0.1.8",
+  "charts/text-embeddings-inference": "2.0.3",
+  "charts/tika": "1.0.1",
+  "charts/webdav": "4.0.2"
+}

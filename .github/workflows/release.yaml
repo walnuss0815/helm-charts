@@ -15,14 +15,28 @@ concurrency:
 env:
   # renovate: datasource=github-releases depName=helm/helm
   HELM4_VERSION: v4.3.3
-  # renovate: datasource=github-releases depName=norwoodj/helm-docs
-  HELM_DOCS_VERSION: v1.16.1
 
 jobs:
-  release:
-    permissions:
-      contents: write
+  # Needs no permissions: it only uses ACTIONS_TOKEN
+  release-please:
     runs-on: ubuntu-latest
+    outputs:
+      releases_created: ${{ steps.release-please.outputs.releases_created }}
+    steps:
+      - name: Run release-please
+        id: release-please
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ secrets.ACTIONS_TOKEN }}
+
+  # A manual run publishes what an earlier run failed to publish
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,65 +45,14 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.ACTIONS_TOKEN }}
 
-      - name: Configure Git
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-      - name: Bump chart versions
-        id: bump
-        run: |
-          charts=$(.github/scripts/bump-versions.sh)
-          if [[ -n $charts ]]; then
-            { echo 'charts<<EOF'; echo "$charts"; echo EOF; } >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Run helm-docs
-        if: ${{ steps.bump.outputs.charts != '' }}
-        run: |
-          release="https://github.com/norwoodj/helm-docs/releases/download/$HELM_DOCS_VERSION"
-          archive="helm-docs_${HELM_DOCS_VERSION#v}_Linux_x86_64.tar.gz"
-          .github/scripts/fetch.sh "$release/$archive" "$release/checksums.txt" "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" helm-docs
-          "$RUNNER_TEMP/helm-docs" --chart-search-root charts --sort-values-order file --sort-sections-order file
-
-      # A rejected push fails the run: the run queued for the newer push redoes it
-      - name: Commit and push
-        if: ${{ steps.bump.outputs.charts != '' }}
-        env:
-          CHARTS: ${{ steps.bump.outputs.charts }}
-        run: |
-          # shellcheck disable=SC2086
-          git add -- $CHARTS
-          if git diff --staged --quiet; then
-            echo "No changes to commit, skipping."
-            exit 0
-          fi
-          {
-            echo "chore(release): update chart versions [skip ci]"
-            echo
-            for dir in $CHARTS; do
-              echo "${dir#charts/} $(sed -n 's/^version: *//p' "$dir/Chart.yaml")"
-            done
-          } | git commit -F -
-          git push
-
       - name: Set up Helm
-        if: ${{ steps.bump.outputs.charts != '' }}
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.3
 
-      - name: Add Helm repositories
-        if: ${{ steps.bump.outputs.charts != '' }}
-        run: |
-          helm repo add valkey https://valkey.io/valkey-helm/
-          helm repo add walnuss0815 https://walnuss0815.github.io/helm-charts
-
-      - name: Run chart-releaser
-        if: ${{ steps.bump.outputs.charts != '' }}
-        uses: helm/chart-releaser-action@92c6b97fa9f664492a2592e0d1d80bc6bf378957 # v1.9.0
+      - name: Publish charts
+        uses: ./.github/actions/publish-charts
         with:
-          charts: ${{ steps.bump.outputs.charts }}
-        env:
-          CR_TOKEN: "${{ secrets.ACTIONS_TOKEN }}"
+          token: ${{ secrets.ACTIONS_TOKEN }}
+          registry-token: ${{ secrets.GITHUB_TOKEN }}
+          oci-repository: oci://ghcr.io/walnuss0815/helm-charts

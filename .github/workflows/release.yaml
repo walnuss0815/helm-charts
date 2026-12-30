@@ -20,19 +20,17 @@ jobs:
   # Needs no permissions: it only uses ACTIONS_TOKEN
   release-please:
     runs-on: ubuntu-latest
-    outputs:
-      releases_created: ${{ steps.release-please.outputs.releases_created }}
     steps:
       - name: Run release-please
-        id: release-please
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ secrets.ACTIONS_TOKEN }}
 
-  # A manual run publishes what an earlier run failed to publish
+  # Runs even if release-please failed or released nothing, so it also
+  # publishes what an earlier run missed
   publish:
     needs: release-please
-    if: ${{ needs.release-please.outputs.releases_created == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

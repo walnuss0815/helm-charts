@@ -1,7 +1,7 @@
 # ⎈ Helm Charts
 
 A collection of Helm Charts for self-hosted applications on Kubernetes.
-Charts live in the `charts/` directory and are published via GitHub Pages.
+Charts live in the `charts/` directory and are published via GitHub Pages and the GitHub Container Registry.
 
 ## Repository
 
@@ -10,6 +10,14 @@ helm repo add walnuss0815 https://walnuss0815.github.io/helm-charts
 helm repo update
 helm search repo walnuss0815
 ```
+
+Or install a chart from the OCI registry, without adding the repository:
+
+```bash
+helm install <release> oci://ghcr.io/walnuss0815/helm-charts/<chart>
+```
+
+The OCI registry has only versions released since it was added; older versions are only in the repository above.
 
 ## Local Development
 
@@ -54,7 +62,18 @@ Contributions are welcome! Please follow these steps:
    ct lint --config ct.yaml --charts charts/<chart-name>
    ```
 
-4. **Open a Pull Request** against `main`. Use a [Conventional Commits](https://www.conventionalcommits.org/) title; if a related issue exists, append it, e.g. `(#123)`. The CI pipeline lints and installs all changed charts. Do not bump `version`. For branches in this repository, CI regenerates the chart `README.md` in the pull request and may push a `docs:` commit to your branch, so pull before pushing again; for forks this happens after the merge. After the merge, CI on `main` bumps the chart version from the commit messages since the chart's last release (major for `!` or `BREAKING CHANGE`, minor for `feat`, otherwise patch) and releases the chart. Commits of pull requests land on `main` as they are, so every commit message counts. A `version` set by hand in `Chart.yaml` is released as is. A chart that depends on a new version of a sibling chart can only be updated once that sibling is released.
+4. **Open a Pull Request** against `main`. Use a [Conventional Commits](https://www.conventionalcommits.org/) title; if a related issue exists, append it, e.g. `(#123)`. The CI pipeline lints and installs all changed charts. For branches in this repository, CI regenerates the chart `README.md` in the pull request and may push a `docs:` commit to your branch, so pull before pushing again; for forks this happens in the chart's next release pull request at the latest.
+
+### Releases
+
+[release-please](https://github.com/googleapis/release-please) keeps one release pull request per chart up to date, with the new version and the changelog. Merging it releases the chart.
+
+- Do not edit `version` in `Chart.yaml`, `CHANGELOG.md` or existing versions in `.release-please-manifest.json`.
+- Commits land on `main` as they are, so every commit message counts. A commit counts for every chart whose files it changes.
+- `!` or `BREAKING CHANGE` is a major release, `feat` a minor and `fix`, `perf`, `revert`, `refactor` and `chore` a patch release. Other types release nothing unless they are breaking, and neither do commits that change only a chart's `ci/` or `tests/`.
+- A new chart needs an entry in `release-please-config.json` and the version `0.0.0` in `.release-please-manifest.json`. Its first release is `0.1.0`. To remove a chart, remove both entries.
+- A chart that depends on a new version of a sibling chart can only be updated once that sibling is released.
+- If publishing a release fails, the next run of the `Release Charts` workflow repairs it. Run it by hand to do that sooner.
 
 ### Commit Style
 

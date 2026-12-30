@@ -1,0 +1,32 @@
+name: Publish charts
+description: >-
+  Publishes every chart version that has a tag but is missing in the gh-pages
+  index. Needs a checkout with full history, tags and push credentials, and Helm
+  on the PATH.
+
+inputs:
+  token:
+    description: Token with contents write, to upload release assets
+    required: true
+  registry-token:
+    description: Token with packages write, to push to ghcr.io
+    required: true
+  oci-repository:
+    description: OCI repository for the charts, e.g. oci://ghcr.io/walnuss0815/helm-charts
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Log in to ghcr.io
+      shell: bash
+      env:
+        REGISTRY_TOKEN: ${{ inputs.registry-token }}
+      run: helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$REGISTRY_TOKEN"
+
+    - name: Publish charts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        OCI_REPOSITORY: ${{ inputs.oci-repository }}
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'

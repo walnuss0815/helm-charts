@@ -1,6 +1,6 @@
 # kavita
 
-![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.9.1](https://img.shields.io/badge/AppVersion-0.9.1-informational?style=flat-square)
+![Version: 2.0.0](https://img.shields.io/badge/Version-2.0.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 0.9.2](https://img.shields.io/badge/AppVersion-0.9.2-informational?style=flat-square)
 
 Kavita, a self-hosted reader and server for books, comics and manga
 
@@ -55,7 +55,11 @@ Kavita can be served below a path (Settings → Base URL, for example `/kavita/`
 
 ## Temporary directory
 
-Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLimit`). `/tmp` must not be a volume: the image keeps the initial `appsettings.json` there, and Kavita does not start without it. Do not mount anything over `/tmp` through `volumes` and `volumeMounts`.
+Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLimit`).
+
+## Initial configuration
+
+At the first start Kavita moves its initial `appsettings.json` from the image to the config volume, which a read-only root filesystem forbids. The init container therefore copies the file if the config volume has none; an existing `appsettings.json` is never changed. It needs Kavita 0.9.2 or later: with an older `image.tag` a new installation fails in the init container.
 
 ## Values
 
@@ -138,7 +142,7 @@ Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLi
 | persistence.library.accessModes | list | `["ReadWriteOnce"]` | Access modes of the PersistentVolumeClaim |
 | persistence.library.size | string | `"1Gi"` | Size of the PersistentVolumeClaim |
 | persistence.library.sizeLimit | string | `"1Gi"` | Size limit of the `emptyDir` used if `enabled` is `false` and `existingClaim` is not set |
-| tmpSizeLimit | string | `"256Mi"` | Size limit of the `emptyDir` mounted at `/scratch`, the temporary directory (`TMPDIR`) of Kavita. It is not `/tmp`: that would hide the initial `appsettings.json` the image keeps there. Empty for no limit |
+| tmpSizeLimit | string | `"256Mi"` | Size limit of the `emptyDir` mounted at `/scratch`, the temporary directory (`TMPDIR`) of Kavita. Empty for no limit |
 | volumes | list | `[]` | Additional volumes, using the Kubernetes `volumes` syntax |
 | volumeMounts | list | `[]` | Additional volume mounts, using the Kubernetes `volumeMounts` syntax |
 

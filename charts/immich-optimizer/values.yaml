@@ -181,6 +181,19 @@ resources:  # @schema additionalProperties: true; skipProperties
     cpu: "4"
     memory: 6Gi
 
+# -- Startup probe configuration. `null` disables the probe. The optimizer
+# opens its port only once Immich answers, so the default allows an hour;
+# after that the pod restarts and waits again. Without `proxy` in `modes` the
+# chart replaces its `httpGet` like that of the liveness probe. See [Value
+# shapes](#value-shapes)
+# @section -- Resources
+startupProbe:  # @schema additionalProperties: true; skipProperties
+  httpGet:
+    path: /_immich-optimizer/health
+    port: http
+  periodSeconds: 5
+  failureThreshold: 720
+
 # -- Liveness probe configuration. `null` disables the probe. The default is
 # an `httpGet` of the proxy's health path; without `proxy` in `modes` the chart
 # replaces its `httpGet` with `exec: immich-optimizer -healthcheck`, which only

@@ -280,8 +280,7 @@ persistence:
     sizeLimit: 1Gi
 
 # -- Size limit of the `emptyDir` mounted at `/scratch`, the temporary
-# directory (`TMPDIR`) of Kavita. It is not `/tmp`: that would hide the
-# initial `appsettings.json` the image keeps there. Empty for no limit
+# directory (`TMPDIR`) of Kavita. Empty for no limit
 # @section -- Storage
 tmpSizeLimit: 256Mi
 

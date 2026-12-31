@@ -97,7 +97,7 @@ spec:
           envFrom:
             {{- toYaml . | nindent 12 }}
           {{- end }}
-          {{- range $key, $probe := dict "livenessProbe" .Values.livenessProbe "readinessProbe" .Values.readinessProbe }}
+          {{- range $key, $probe := dict "livenessProbe" .Values.livenessProbe "readinessProbe" .Values.readinessProbe "startupProbe" .Values.startupProbe }}
           {{- with $probe }}
           {{ $key }}:
             {{- if and (not $proxy) (hasKey . "httpGet") }}

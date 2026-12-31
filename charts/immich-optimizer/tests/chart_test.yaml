@@ -42,6 +42,18 @@ tests:
             path: /_immich-optimizer/health
             port: http
 
+  - it: startup probe waits an hour for Immich
+    template: deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            httpGet:
+              path: /_immich-optimizer/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 720
+
   - it: modes are joined
     template: deployment.yaml
     set:
@@ -115,6 +127,14 @@ tests:
           value:
             exec:
               command: [immich-optimizer, -healthcheck]
+        template: deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].startupProbe
+          value:
+            exec:
+              command: [immich-optimizer, -healthcheck]
+            periodSeconds: 5
+            failureThreshold: 720
         template: deployment.yaml
 
   - it: probe settings are kept without proxy

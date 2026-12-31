@@ -19,7 +19,7 @@ Immich Optimizer sits between your Immich clients and Immich and converts photos
 - `library`: converts the assets that are already in Immich, once you tag them. It needs an API key per user.
 - `watcher`: converts the files you copy into a folder and uploads them to Immich. It needs an API key.
 
-`immich.url` is required. The other upstream settings are `IO_*` environment variables: set them in `env`, as [the upstream documentation](https://github.com/miguelangel-nubla/immich-optimizer/blob/main/docs/configuration.md) lists them.
+`immich.url` is required. Immich must be 3.0 or later, 3.2 or later for `library`: the optimizer reads the version at startup and every five minutes, and stops with an error if it is older. The other upstream settings are `IO_*` environment variables: set them in `env`, as [the upstream documentation](https://github.com/miguelangel-nubla/immich-optimizer/blob/main/docs/configuration.md) lists them.
 
 ## Prerequisites
 
@@ -50,7 +50,7 @@ The optimizer reads its API keys from a file, so the chart mounts the Secret key
 
 `livenessProbe`, `readinessProbe` and `startupProbe` (where the chart has them) take a Kubernetes probe object and are documented once as a whole. `null` disables a probe; an empty object (`{}`) does not, because Helm merges it into the default. Helm merges maps, so a probe type in your values is added to the default one: set the default type to `null` to replace it, for example `httpGet: null` before you set an `exec` probe.
 
-With `proxy` in `modes` both probes call the proxy's own health path `/_immich-optimizer/health`, which answers `200` and does not ask Immich (`503` while the proxy shuts down). Without `proxy` nothing listens, so the chart replaces `httpGet` by `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys of the probe (`periodSeconds` and so on). There is no `startupProbe`: the optimizer starts in about 0.3 seconds, and library mode, which retries while Immich is unreachable, does not fail to start. A health request is answered in a few milliseconds even while the CPU limit is saturated by conversions, so the default timeouts hold.
+With `proxy` in `modes` all three probes call the proxy's own health path `/_immich-optimizer/health`, which answers `200` and does not ask Immich (`503` while the proxy shuts down). Without `proxy` nothing listens, so the chart replaces `httpGet` by `exec: immich-optimizer -healthcheck`, which only confirms that the process runs, and keeps the other keys of the probe (`periodSeconds` and so on). The optimizer waits for Immich before it starts and keeps the proxy's port closed until then. The `startupProbe` gives it an hour, during which the pod is not ready but is not restarted; after that the pod restarts and waits again. Once started, an Immich that goes away does not fail the probes. A health request is answered in a few milliseconds even while the CPU limit is saturated by conversions, so the default timeouts hold.
 
 ### Resources
 
@@ -81,7 +81,7 @@ So every client must reach Immich only through the proxy: the web app, the phone
 - **`library`** converts what you tag `immich-optimizer/convert` in Immich. Phones that back up with the Immich app must also use `proxy` and go through it. Needs Immich 3.2 or later and stops at startup with an older one. Before you tag anything:
   - **Android: turn off "Sync remote deletions"** in the Immich app (Settings, Advanced). With it on, the app deletes a photo from the phone when the server moves it to the trash, which is what library mode does with every original.
   - **The originals go to Immich's trash**, and the space is freed when Immich empties it (after 30 days by default). Until then they can be restored.
-  - Library mode retries every 30 seconds while Immich is unreachable instead of failing, so the pod stays ready.
+  - Without `proxy` in `modes` the pod is ready even while the optimizer waits for Immich: the probes only confirm that the process runs.
 - **`watcher`** converts every file that appears in `/watch`, uploads it as the user of the API key and deletes it. It needs `persistence.watch.enabled: true` or `persistence.watch.existingClaim`: files must reach the folder from outside the pod, and an `emptyDir` cannot be filled that way. The watch folder must be on a local file system. Rendering fails without a volume.
 
 `immich.apiKeys` holds the API keys, **one per line** (blank lines and lines starting with `#` are ignored). Immich lets a key act on its owner's photos only, so each user whose photos should be converted creates a key (Account Settings, API Keys) with **all permissions**.

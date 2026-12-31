@@ -394,6 +394,11 @@
             },
             "additionalProperties": false
         },
+        "startupProbe": {
+            "description": "Startup probe configuration. `null` disables the probe. The optimizer opens its port only once Immich answers, so the default allows an hour; after that the pod restarts and waits again. Without `proxy` in `modes` the chart replaces its `httpGet` like that of the liveness probe. See [Value shapes](#value-shapes)",
+            "type": "object",
+            "additionalProperties": true
+        },
         "tasks": {
             "description": "Content of the tasks file (YAML), mounted at `/etc/immich-optimizer/config/tasks.yaml` in place of the bundled `lossless` profile. Empty uses the image default. The mount hides everything else in that folder: put scripts the tasks call into `volumes` and `volumeMounts` at another path",
             "type": "string"

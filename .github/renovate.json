@@ -95,6 +95,16 @@
       "automerge": false
     },
     {
+      "description": "A new major of a chart dependency is a breaking change for the charts that bundle it: the ! makes release-please propose a major",
+      "matchManagers": [
+        "helmv3"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "commitMessagePrefix": "chore(deps)!:"
+    },
+    {
       "description": "Operator updates in ci/cluster.yaml only change CI and are tested by every chart that uses them",
       "matchFileNames": [
         "charts/*/ci/cluster.yaml"

@@ -4,7 +4,7 @@
   "charts/handbrake-web": "3.0.5",
   "charts/immich": "2.1.8",
   "charts/immich-kiosk": "2.0.3",
-  "charts/immich-optimizer": "0.1.2",
+  "charts/immich-optimizer": "0.2.0",
   "charts/kavita": "2.0.0",
   "charts/keycloak": "2.0.9",
   "charts/linkwarden": "3.0.5",

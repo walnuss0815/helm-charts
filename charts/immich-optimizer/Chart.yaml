@@ -1,12 +1,13 @@
 apiVersion: v2
 name: immich-optimizer
-description: Immich Optimizer, a proxy, library and watcher service that converts photos and videos to smaller formats before they reach Immich
+description: Immich Optimizer, a proxy, library and watcher service that
+  converts photos and videos to smaller formats before they reach Immich
 type: application
 home: https://github.com/miguelangel-nubla/immich-optimizer
 sources:
   - https://github.com/miguelangel-nubla/immich-optimizer
   - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich-optimizer
-version: 0.1.2
+version: 0.2.0
 # renovate: image=ghcr.io/miguelangel-nubla/immich-optimizer
 appVersion: "v0.5.0"
 maintainers:

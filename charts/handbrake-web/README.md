@@ -265,6 +265,27 @@ The web UI talks to the server over WebSockets (Socket.IO) on the same port. Ing
 | worker.runtimeClassName | string | `""` | Runtime class of the pod, e.g. `nvidia` for NVENC (see the README) |
 | worker.initContainers | list | `[]` | Additional init containers, using the Kubernetes `initContainers` syntax. The list is rendered with `tpl` |
 
+## Upgrading to v4.0.0
+
+No PVC changes: no keep step is needed.
+
+The bundled webdav chart, enabled by default, moves from 3.0.5 to 4.0.2, which runs webdav v6. Version 3.0.5 of this chart already contains this change. The [upgrade note](https://github.com/walnuss0815/helm-charts/tree/main/charts/webdav#upgrading-to-v400) of the webdav chart applies to the `webdav` key. In short:
+
+- **Renamed config keys.** Rendering fails if `webdav.config` still sets one of the old keys:
+
+  | Old key | New key |
+  |---------|---------|
+  | `webdav.config.noSniff` | `webdav.config.no_sniff` |
+  | `webdav.config.noPassword` | `webdav.config.no_password` |
+  | `webdav.config.behindProxy` | `webdav.config.behind_proxy` |
+  | `webdav.config.rulesBehavior` | `webdav.config.rules_behavior` |
+  | `webdav.config.cors.allowed_hosts` | `webdav.config.cors.allowed_origins` |
+
+- **Access rules.** Check `rules` in `webdav.config` before upgrading, because nothing fails at startup: global rules now also apply to users with their own `rules` (set `rules_behavior: overwrite` on these users to keep the old behaviour), `path` rules match whole names, so `/alice` no longer covers `/alice-private`, and `regex` rules are matched without the trailing slash. A path that was denied only through the old matching becomes accessible.
+- **Passwords.** `webdav.user.password` and its Secrets stay plain passwords; the server does not start with a password longer than 72 bytes. Passwords set through `webdav.env.USER_PASSWORD` or `webdav.config.users` must be `{bcrypt}<hash>`.
+- **Clients.** `PROPFIND` on a folder with `Depth: infinity` or without `Depth` gets `403`, and locks last at most an hour unless the client refreshes them.
+- **Probes.** The webdav probes check `/__webdav__/health` instead of the TCP port. With `webdav.config.prefix` or `webdav.config.tls`, adjust them as the webdav upgrade note describes.
+
 ## Upgrading to v3.0.0
 
 Before upgrading, keep both volumes. `persistence.data.keep` and `persistence.video.keep` were `true` by default and set `helm.sh/resource-policy: keep` on the PersistentVolumeClaims. The keys are removed, so the next upgrade drops the annotation and `helm uninstall` (or pruning by a GitOps tool) would delete the database and the video library. To keep the old behaviour, set them in your values before you upgrade:

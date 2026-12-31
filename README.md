@@ -68,12 +68,13 @@ Contributions are welcome! Please follow these steps:
 
 [release-please](https://github.com/googleapis/release-please) keeps one release pull request per chart up to date, with the new version and the changelog. Merging it releases the chart.
 
+- Merge a release pull request only after the latest `Release Charts` run has finished. Otherwise newer commits ship under the old version and without a changelog entry.
 - Do not edit `version` in `Chart.yaml`, `CHANGELOG.md` or existing versions in `.release-please-manifest.json`.
 - Commits land on `main` as they are, so every commit message counts. A commit counts for every chart whose files it changes.
-- `!` or `BREAKING CHANGE` is a major release, `feat` a minor and `fix`, `perf`, `revert`, `refactor` and `chore` a patch release. Other types release nothing unless they are breaking, and neither do commits that change only a chart's `ci/` or `tests/`.
+- `!` or `BREAKING CHANGE` is a major release, `feat` a minor and `fix`, `perf`, `revert`, `refactor` and `chore` a patch release. Other types release nothing unless they are breaking. Commits that change only a chart's `ci/` or `tests/` never release it, not even breaking ones.
 - A new chart needs an entry in `release-please-config.json` and the version `0.0.0` in `.release-please-manifest.json`. Its first release is `0.1.0`. To remove a chart, remove both entries.
 - A chart that depends on a new version of a sibling chart can only be updated once that sibling is released.
-- If publishing a release fails, the next run of the `Release Charts` workflow repairs it. Run it by hand to do that sooner.
+- If publishing a release fails, the next run of the `Release Charts` workflow repairs it, but only as long as no newer version of that chart was released. Run it by hand to do that sooner.
 
 ### Commit Style
 

@@ -270,13 +270,21 @@ tests:
 
   - it: an init container makes index.html writable for the base url
     template: deployment.yaml
+    # A fixed appVersion keeps the test independent of the release
+    chart:
+      appVersion: "1.2.3"
     asserts:
       - equal:
           path: spec.template.spec.initContainers[0].image
-          value: jvmilazz0/kavita:0.9.1
+          value: jvmilazz0/kavita:1.2.3
       - equal:
           path: spec.template.spec.initContainers[0].command
-          value: [cp, /kavita/wwwroot/index.html, /index/index.html]
+          value:
+            - sh
+            - -ec
+            - |
+              cp /kavita/wwwroot/index.html /index/index.html
+              [ -f /kavita/config/appsettings.json ] || cp /kavita/appsettings-init.json /kavita/config/appsettings.json
       - equal:
           path: spec.template.spec.initContainers[0].resources
           value:

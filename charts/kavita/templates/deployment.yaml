@@ -40,12 +40,19 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
+        # Kavita moves its initial appsettings.json out of the image at the first
+        # start, which a read-only root filesystem forbids, so it is copied here
         # Kavita rewrites <base href> in index.html at every start, so the
         # file lives on a writable volume while the root filesystem is read-only
         - name: index-html
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: [cp, /kavita/wwwroot/index.html, /index/index.html]
+          command:
+            - sh
+            - -ec
+            - |
+              cp /kavita/wwwroot/index.html /index/index.html
+              [ -f /kavita/config/appsettings.json ] || cp /kavita/appsettings-init.json /kavita/config/appsettings.json
           {{- with .Values.securityContext }}
           securityContext:
             {{- toYaml . | nindent 12 }}
@@ -60,6 +67,8 @@ spec:
           volumeMounts:
             - name: index-html
               mountPath: /index
+            - name: config
+              mountPath: /kavita/config
         {{- with .Values.initContainers }}
         {{- tpl (toYaml .) $ | nindent 8 }}
         {{- end }}

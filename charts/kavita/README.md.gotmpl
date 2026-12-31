@@ -51,7 +51,11 @@ Kavita can be served below a path (Settings → Base URL, for example `/kavita/`
 
 ## Temporary directory
 
-Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLimit`). `/tmp` must not be a volume: the image keeps the initial `appsettings.json` there, and Kavita does not start without it. Do not mount anything over `/tmp` through `volumes` and `volumeMounts`.
+Kavita writes its temporary files to `/scratch` (`TMPDIR`, limited by `tmpSizeLimit`).
+
+## Initial configuration
+
+At the first start Kavita moves its initial `appsettings.json` from the image to the config volume, which a read-only root filesystem forbids. The init container therefore copies the file if the config volume has none; an existing `appsettings.json` is never changed. It needs Kavita 0.9.2 or later: with an older `image.tag` a new installation fails in the init container.
 
 {{ template "chart.valuesSectionMd" . }}
 

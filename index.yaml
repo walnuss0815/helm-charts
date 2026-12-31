@@ -2585,6 +2585,24 @@ entries:
     version: 0.1.0
   kavita:
   - apiVersion: v2
+    appVersion: 0.9.2
+    created: "2026-12-31T14:15:21.768434909Z"
+    description: Kavita, a self-hosted reader and server for books, comics and manga
+    digest: 4dd5ccdfaa7d4799d3479f78edf76d5efe610b65d026dd85211db047a6da36dd
+    home: https://github.com/Kareadita/Kavita
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: kavita
+    sources:
+    - https://github.com/Kareadita/Kavita
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/kavita
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/kavita-2.0.1/kavita-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
     appVersion: 0.9.1
     created: "2026-12-07T19:37:11.880009427Z"
     description: Kavita, a self-hosted reader and server for books, comics and manga
@@ -8837,4 +8855,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-31T14:11:41.558536536Z"
+generated: "2026-12-31T14:15:21.767458968Z"

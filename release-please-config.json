@@ -4,9 +4,11 @@
   "separate-pull-requests": true,
   "always-update": true,
   "include-v-in-tag": false,
+  "include-v-in-release-name": false,
   "initial-version": "0.1.0",
   "ignore-pull-request-overrides": true,
   "pull-request-title-pattern": "chore(${component}): release ${version}",
+  "component-no-space": true,
   "changelog-sections": [
     { "type": "feat", "section": "Features" },
     { "type": "fix", "section": "Bug Fixes" },

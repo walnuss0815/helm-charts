@@ -4,6 +4,6 @@ dependencies:
   version: 1.1.1
 - name: immich-optimizer
   repository: https://walnuss0815.github.io/helm-charts
-  version: 0.1.2
-digest: sha256:93c3e8ed1c2a8c97cf25b60290de1af43624849b7075517cfc06ce5028a229c1
-generated: "2026-12-23T05:13:45.396707858Z"
+  version: 0.2.0
+digest: sha256:288f6f88b4c03a1bcd84137d1779c7e032c2e4bec307f708adb1db951073dddb
+generated: "2026-12-31T14:46:02.358656768Z"

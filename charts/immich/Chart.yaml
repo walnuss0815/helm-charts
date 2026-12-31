@@ -20,7 +20,7 @@ dependencies:
     repository: https://valkey.io/valkey-helm/
     condition: valkey.enabled
   - name: immich-optimizer
-    version: "0.1.2"
+    version: "0.2.0"
     repository: https://walnuss0815.github.io/helm-charts
     alias: optimizer
     condition: optimizer.enabled

@@ -9,7 +9,7 @@
   "charts/keycloak": "2.0.9",
   "charts/linkwarden": "3.0.5",
   "charts/openchamber": "2.0.12",
-  "charts/paperless-ai": "3.0.8",
+  "charts/paperless-ai": "3.0.9",
   "charts/paperless-ngx": "8.0.0",
   "charts/tandoor": "0.1.8",
   "charts/text-embeddings-inference": "2.0.3",

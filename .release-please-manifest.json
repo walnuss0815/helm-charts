@@ -14,5 +14,5 @@
   "charts/tandoor": "0.1.8",
   "charts/text-embeddings-inference": "2.0.3",
   "charts/tika": "1.0.1",
-  "charts/webdav": "4.0.2"
+  "charts/webdav": "4.0.3"
 }

@@ -874,6 +874,35 @@ entries:
   immich:
   - apiVersion: v2
     appVersion: v4.0.1
+    created: "2027-01-01T10:07:57.360100492Z"
+    dependencies:
+    - condition: valkey.enabled
+      name: valkey
+      repository: https://valkey.io/valkey-helm/
+      version: 1.1.1
+    - alias: optimizer
+      condition: optimizer.enabled
+      name: immich-optimizer
+      repository: https://walnuss0815.github.io/helm-charts
+      version: 0.2.0
+    description: A Helm chart for Immich, the high performance self-hosted photo and
+      video management solution.
+    digest: c75bd00db15e8f2d213ce21faa386f54a5c4c2b100ed96676eecfa585dcb2daa
+    home: https://immich.app
+    maintainers:
+    - email: walnuss0815@gmail.com
+      name: walnuss0815
+      url: https://github.com/walnuss0815
+    name: immich
+    sources:
+    - https://github.com/immich-app/immich
+    - https://github.com/walnuss0815/helm-charts/tree/main/charts/immich
+    type: application
+    urls:
+    - https://github.com/walnuss0815/helm-charts/releases/download/immich-2.1.9/immich-2.1.9.tgz
+    version: 2.1.9
+  - apiVersion: v2
+    appVersion: v4.0.1
     created: "2026-12-26T15:43:30.470086814Z"
     dependencies:
     - condition: valkey.enabled
@@ -8920,4 +8949,4 @@ entries:
     urls:
     - https://github.com/walnuss0815/helm-charts/releases/download/webdav-0.1.0/webdav-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-31T15:33:20.218975954Z"
+generated: "2027-01-01T10:07:57.351836361Z"

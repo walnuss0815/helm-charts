@@ -1,6 +1,6 @@
 dependencies:
 - name: webdav
   repository: https://walnuss0815.github.io/helm-charts
-  version: 4.0.2
-digest: sha256:2fbe451aef136aa845b477563c7097b9a51ba4a116af0a6eaa91eeefbd4b1b42
-generated: "2026-12-28T08:34:43.616149604Z"
+  version: 4.0.3
+digest: sha256:3f142a719831476b6b6e1334c2ccb6d3bcfbf921dd4f0c118b8b0cfb6359411d
+generated: "2027-01-02T00:42:14.099354546Z"
